@@ -85,7 +85,7 @@ it has no real GPU backend in the tree.
 
 ### DynamisSky
 - Defines its own `GpuMemoryOps` interface in `dynamissky-vulkan/.../lut/GpuMemoryOps.java`. It
-  has the same shape as Terrain's interface (create and destroy images, buffers and samplers).
+  allocates 2D and 3D images with explicit formats. Terrain's interface also allocates buffers and samplers, and describes a 2D image by bytes per pixel.
 - `LwjglGpuMemoryOps` implements it on top of DynamisGPU's `VulkanImageAlloc` and `VulkanImageOps`.
 - DynamisSky does not use noise.
 
@@ -146,7 +146,7 @@ neither leaf depends on DynamisGPU.
 4. Optional, render only: `GpuWorldNoise` adds detail layers with a declared maximum amplitude
    (W7).
 
-Status: step 1 works today. Steps 2 and 3 have no real GPU backend (W6).
+Status: steps 1 and 2 use CPU height data. Step 3 requires production GPU wiring (W6).
 
 ### B. Generated and loaded meshes (roads, foliage, rocks, later voxel chunks)
 1. Build or load the mesh on the CPU: `Meshes.builder(...)`, `MeshLoaders`, or
@@ -158,8 +158,7 @@ Status: step 1 works today. Steps 2 and 3 have no real GPU backend (W6).
 4. Upload with `MeshForgeRuntimePlanAdapter.borrowPlan(payload)` or `toApiPlan(payload)`, then
    `GpuUploadExecutor.upload(...)`.
 
-Status: steps 1 to 3 exist in MeshForge. Step 4 exists on the DynamisGPU branch. Terrain does not
-use any of it yet (W4).
+Status: steps 1 to 3 exist in MeshForge. Step 4 is on DynamisGPU main. The W4 Terrain review branch uses steps 1 to 3 for roads and authored foliage.
 
 ### C. Visual-only fields (clouds, VFX turbulence, surface detail)
 `dynamis-gpu-noise` writes into a `GpuBuffer` or 3D texture. There is no CPU copy and MeshForge is
@@ -284,7 +283,7 @@ The implementer prepares branches and pull requests. The owner merges and releas
 - **Repos:** DynamisGPU, DynamisTerrain and DynamisSky.
 - **Depends on:** W1.
 - **Problem:**
-  - Terrain and Sky each define a `GpuMemoryOps` interface with the same shape.
+  - Terrain and Sky each define a `GpuMemoryOps` interface. The overlapping image ownership and their distinct resource requirements belong in the ADR.
   - Terrain has no real implementation, and its backend adapter is a no-op.
   - `docs/architecture/subsystem-authority.md` assigns staging memory and GPU resources to
     DynamisGPU.
