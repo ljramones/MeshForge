@@ -1,9 +1,9 @@
-package org.dynamisengine.meshforge.gpu.cache;
+package org.dynamisengine.meshforge.runtime.cache;
 
 import org.dynamisengine.meshforge.api.Packers;
-import org.dynamisengine.meshforge.gpu.GpuGeometryUploadPlan;
-import org.dynamisengine.meshforge.gpu.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.gpu.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
+import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
+import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

@@ -1,4 +1,4 @@
-package org.dynamisengine.meshforge.gpu;
+package org.dynamisengine.meshforge.runtime;
 
 import org.dynamisengine.meshforge.api.Meshes;
 import org.dynamisengine.meshforge.api.Packers;

@@ -1,9 +1,9 @@
-package org.dynamisengine.meshforge.gpu.cache;
+package org.dynamisengine.meshforge.runtime.cache;
 
 import org.dynamisengine.meshforge.api.Pipelines;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
-import org.dynamisengine.meshforge.gpu.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.gpu.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
+import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.pack.packer.RuntimeMeshPacker;
 import org.dynamisengine.meshforge.pack.packer.RuntimePackPlan;

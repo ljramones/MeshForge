@@ -1,4 +1,4 @@
-package org.dynamisengine.meshforge.gpu.cache;
+package org.dynamisengine.meshforge.runtime.cache;
 
 import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.core.attr.AttributeKey;

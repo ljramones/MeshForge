@@ -86,3 +86,5 @@ PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
 - `README.md`
 - `docs/meshforge-architecture.md`
 - `docs/stress-guarantees.md`
+
+The optional `org.dynamisengine:meshforge-runtime:1.2.0` module provides runtime payloads and cache I/O. [1.2.0 migration](docs/releases/1.2.0.md)

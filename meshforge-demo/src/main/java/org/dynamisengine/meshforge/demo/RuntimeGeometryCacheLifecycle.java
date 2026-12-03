@@ -1,7 +1,7 @@
 package org.dynamisengine.meshforge.demo;
 
-import org.dynamisengine.meshforge.gpu.RuntimeGeometryPayload;
-import org.dynamisengine.meshforge.gpu.cache.RuntimeGeometryLoader;
+import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.runtime.cache.RuntimeGeometryLoader;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
 

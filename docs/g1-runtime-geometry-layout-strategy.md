@@ -65,7 +65,7 @@ Canonical runtime payload remains:
 - index type
 - submesh ranges
 
-This contract is persisted in runtime cache and consumed by `meshforge-dynamisgpu`.
+This contract is persisted in runtime cache and consumed by `meshforge-runtime`.
 
 ## Consequences by Layer
 

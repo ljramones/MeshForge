@@ -27,8 +27,7 @@ Treat the three libraries as siblings, not a chain:
 Only data crosses between the libraries: float grids from noise, and runtime payloads from
 MeshForge.
 
-Most of this structure exists. DynamisGPU's `feat/meshforge-upload` branch adds both adapter
-modules. The largest gaps are in DynamisTerrain: its MeshForge module does not call MeshForge, and
+Both adapters are on DynamisGPU main as of [PR #4](https://github.com/ljramones/DynamicGPU/pull/4). The largest gaps are in DynamisTerrain: its MeshForge module does not call MeshForge, and
 it has no real GPU backend in the tree.
 
 ## 2. Current state (verified 2026-12-03)
@@ -45,25 +44,18 @@ it has no real GPU backend in the tree.
 
 ### MeshForge
 - No module depends on DynamisGPU or fastnoiselitenouveau in the default build.
-- `meshforge-dynamisgpu` requires only `org.dynamisengine.meshforge` and
+- `meshforge-runtime` requires only `org.dynamisengine.meshforge` and
   `org.dynamisengine.meshforge.loader`. It produces backend-neutral data:
   `RuntimeGeometryPayload`, `GpuGeometryUploadPlan` and the `.mfgc` cache. Despite its name, it
   does not depend on DynamisGPU.
 - `meshforge-demo` depends on `dynamis-gpu-bench` only inside the `dynamisgpu-demos` profile.
-- `scripts/ci_guardrails.sh` checks only `meshforge/src/main`, and only for LWJGL imports.
-- The working tree has about 20 uncommitted modified files: loader, packer, cache and docs.
+- `scripts/ci_guardrails.sh` checks production imports and the default Maven dependency tree.
+- The loader, packer and cache changes landed in MeshForge PR #1.
 
 ### DynamisGPU
-- **Local `main`** (`Layer2-Geometry-Animation/DynamisGPU`) has no noise module and no MeshForge
-  connector. Its `dynamis-gpu-bench` depends on `meshforge-dynamisgpu`.
-- **Branch `feat/meshforge-upload`** (worktree `Layer2-Geometry-Animation/DynamisGPU-meshforge-upload`)
-  is 3 commits ahead of local `main`. It adds:
-  - `dynamis-gpu-noise`: `GpuNoise`, `GpuWorldNoise`, `GpuNoiseGraph` and `GpuNoiseReference`.
-    Its module requires `org.dynamisengine.gpu.api` and `com.cognitivedynamics.noisegen`.
-  - `dynamis-gpu-meshforge`: `MeshForgeRuntimePlanAdapter`.
-  - Metal and Vulkan upload executors.
-
-  `docs/runtime-geometry-flow.md` in MeshForge already documents this branch.
+- Remote `main` includes `dynamis-gpu-noise`, `dynamis-gpu-meshforge`, and the native Metal and Vulkan upload executors.
+  The original connector is based on MeshForge 1.1.0. W3 updates it for the MeshForge 1.2.0 runtime module.
+  See [the integration guide](runtime-geometry-flow.md).
 - **GPU noise does not match the CPU exactly.** `GpuNoise.contract()` bounds GPU output against
   `GpuNoiseReference` with an FP32 error formula. The bound is not bit equality. The contract
   also states that, compared with the CPU facade's double pipeline, the difference includes
@@ -216,18 +208,16 @@ The implementer prepares branches and pull requests. The owner merges and releas
   - Each script fails when a forbidden import or dependency is added. Show this with a temporary
     edit and record the output in the pull request description.
 
-### W3. Rename `meshforge-dynamisgpu` (decision D1)
+### W3. Rename the runtime payload module (decision D1)
 - **Repo:** MeshForge, then its consumers.
 - **Depends on:**
   - W1, so the connector is renamed once, on `main`.
   - The current uncommitted MeshForge work must be committed first.
 - **Change (default for D1):**
 
-  | Item | Current | New |
-  |---|---|---|
-  | artifactId | `meshforge-dynamisgpu` | `meshforge-runtime` |
-  | JPMS module | `org.dynamisengine.meshforge.gpu` | `org.dynamisengine.meshforge.runtime` |
-  | Packages | `org.dynamisengine.meshforge.gpu[.cache]` | `org.dynamisengine.meshforge.runtime[.cache]` |
+  The new artifact is `meshforge-runtime`. The module and package are
+  `org.dynamisengine.meshforge.runtime`, with cache classes in its `.cache` package.
+  The [migration notes](releases/1.2.0.md) list the original identifiers.
 
   Class names stay the same.
 
@@ -238,18 +228,17 @@ The implementer prepares branches and pull requests. The owner merges and releas
   - **DynamisLightEngine:** `engine-impl-common`, `engine-impl-opengl` and `engine-impl-vulkan`.
     The Vulkan module only has Java imports, through a transitive dependency.
 
-  If `meshforge-dynamisgpu` 1.1.0 was published to Maven Central, ship a relocation POM for one
+  The previous artifact was published at 1.1.0 on Maven Central. Ship a relocation POM for one
   release.
 - **Acceptance:**
-  - `grep -r "meshforge-dynamisgpu\|meshforge\.gpu"` finds no matches outside the relocation POM
-    and release notes.
+  - Search tracked sources and documentation for the previous artifact and package. Only the relocation POM and release notes may use their names.
   - Every consumer listed above builds with `mvn verify`.
   - MeshForge's minor version is bumped.
 - **Out of scope:** Renaming classes such as `MeshForgeGpuBridge`.
 
 ### W4. Make `dynamisterrain-meshforge` use MeshForge
 - **Repo:** DynamisTerrain.
-- **Depends on:** nothing. It uses the current `meshforge-dynamisgpu` name. If W3 lands first,
+- **Depends on:** nothing. It uses the current `meshforge-runtime` name. If W3 lands first,
   update the name.
 - **Roads:** `RoadMeshGenerator`:
   - Build a `MeshData` through `Meshes.builder(Topology.TRIANGLES)` (see MeshForge `API.md`).
@@ -357,7 +346,7 @@ The implementer prepares branches and pull requests. The owner merges and releas
 
 | ID | Question | Default if not answered |
 |---|---|---|
-| D1 | Rename `meshforge-dynamisgpu`, and how far: artifact only, or artifact, module and packages? | Rename artifact, module and packages (W3) |
+| D1 | Rename the runtime payload module, and how far: artifact only, or artifact, module and packages? | Rename artifact, module and packages (W3) |
 | D2 | Who owns GPU images, samplers and buffer allocation for Layer 4? | DynamisGPU `dynamis-gpu-api` (W6) |
 | D3 | Do Sky, VFX or Terrain need Metal? | Not yet. Their direct use of Vulkan helpers in `*-vulkan` modules stays. |
 | D4 | Where do foliage LODs come from? | Authored LOD files. Generated LODs wait for a MeshForge simplification op. |

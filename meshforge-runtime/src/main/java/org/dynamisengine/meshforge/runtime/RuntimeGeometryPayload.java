@@ -1,4 +1,4 @@
-package org.dynamisengine.meshforge.gpu;
+package org.dynamisengine.meshforge.runtime;
 
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.layout.VertexLayout;

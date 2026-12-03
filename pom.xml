@@ -13,7 +13,7 @@
 
     <groupId>org.dynamisengine</groupId>
     <artifactId>meshforge-parent</artifactId>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <packaging>pom</packaging>
     <name>MeshForge Parent</name>
     <description>MeshForge parent build for mesh processing and packing modules.</description>
@@ -45,7 +45,8 @@
         <module>meshforge</module>
         <module>meshforge-loader</module>
         <module>meshforge-mgi</module>
-        <module>meshforge-dynamisgpu</module>
+        <module>meshforge-runtime</module>
+        <module>meshforge-runtime-relocation</module>
         <module>meshforge-demo</module>
     </modules>
 

@@ -1,9 +1,9 @@
-package org.dynamisengine.meshforge.gpu.cache;
+package org.dynamisengine.meshforge.runtime.cache;
 
 import org.dynamisengine.meshforge.core.attr.AttributeKey;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
-import org.dynamisengine.meshforge.gpu.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.layout.VertexLayout;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;

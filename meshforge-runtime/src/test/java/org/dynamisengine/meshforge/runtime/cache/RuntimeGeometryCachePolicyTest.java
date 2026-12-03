@@ -1,4 +1,4 @@
-package org.dynamisengine.meshforge.gpu.cache;
+package org.dynamisengine.meshforge.runtime.cache;
 
 import org.junit.jupiter.api.Test;
 
