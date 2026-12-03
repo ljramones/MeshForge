@@ -481,7 +481,7 @@ public final class MeshPacker {
         }
 
         vertexBuffer.rewind();
-        return new PackedMesh(
+        return PackedMesh.takeOwnership(
             layout,
             vertexBuffer,
             indexBuffer,

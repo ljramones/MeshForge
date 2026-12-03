@@ -168,6 +168,12 @@ class MeshPackerTest {
         PackedMesh packed = MeshPacker.pack(mesh, PackSpec.realtime());
         assertNotNull(packed.indexBuffer());
         assertEquals(PackedMesh.IndexType.UINT32, packed.indexBuffer().type());
+        var bytes = packed.indexBuffer().buffer();
+        assertEquals(3 * Integer.BYTES, bytes.remaining());
+        assertEquals(0, bytes.getInt());
+        assertEquals(1, bytes.getInt());
+        assertEquals(69999, bytes.getInt());
+
     }
 
     @Test

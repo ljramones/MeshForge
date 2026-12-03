@@ -76,12 +76,32 @@ public final class PackedMesh {
         ByteBuffer meshletDescriptorBuffer,
         int meshletDescriptorStrideBytes
     ) {
+        this(snapshot(vertexBuffer), layout, indexBuffer, submeshes,
+            meshlets, meshletDescriptorBuffer == null ? null : snapshot(meshletDescriptorBuffer),
+            meshletDescriptorStrideBytes);
+    }
+
+    /**
+     * Adopts freshly packed vertex and descriptor bytes. The caller transfers exclusive ownership
+     * of the remaining ranges and must discard every writable alias. Use the constructors for
+     * buffers owned or reused by application code.
+     */
+    public static PackedMesh takeOwnership(VertexLayout layout, ByteBuffer vertices, IndexBufferView indices,
+                                          List<SubmeshRange> submeshes, MeshletBufferView meshlets,
+                                          ByteBuffer descriptors, int descriptorStride) {
+        return new PackedMesh(vertices, layout, indices, submeshes, meshlets, descriptors, descriptorStride);
+    }
+
+    private PackedMesh(ByteBuffer vertices, VertexLayout layout, IndexBufferView indexBuffer,
+                       List<SubmeshRange> submeshes, MeshletBufferView meshlets, ByteBuffer descriptors,
+                       int meshletDescriptorStrideBytes) {
         this.layout = layout;
-        this.vertexBuffer = snapshot(vertexBuffer);
+        this.vertexBuffer = vertices.slice().asReadOnlyBuffer().order(vertices.order());
         this.indexBuffer = indexBuffer;
         this.submeshes = List.copyOf(submeshes);
         this.meshlets = meshlets == null ? null : MeshletBufferView.of(meshlets.asList());
-        this.meshletDescriptorBuffer = meshletDescriptorBuffer == null ? null : snapshot(meshletDescriptorBuffer);
+        this.meshletDescriptorBuffer = descriptors == null ? null
+            : descriptors.slice().asReadOnlyBuffer().order(descriptors.order());
         this.meshletDescriptorStrideBytes = meshletDescriptorStrideBytes;
     }
 

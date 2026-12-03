@@ -43,10 +43,7 @@ final class IndexPacker {
         } catch (ArithmeticException ex) {
             throw new IllegalStateException("Index buffer size overflow for UINT32 with indexCount=" + indices.length, ex);
         }
-        for (int value : indices) {
-            data.putInt(value);
-        }
-        data.flip();
+        data.asIntBuffer().put(indices);
         return new PackedMesh.IndexBufferView(PackedMesh.IndexType.UINT32, data, indices.length);
     }
 
@@ -81,10 +78,8 @@ final class IndexPacker {
             throw new IllegalStateException("Index buffer size overflow for UINT32 with indexCount=" + indices.length, ex);
         }
         data.position(0);
-        for (int value : indices) {
-            data.putInt(value);
-        }
-        workspace.setIndexPayload(PackedMesh.IndexType.UINT32, indices.length, data.position());
+        data.asIntBuffer().put(indices);
+        workspace.setIndexPayload(PackedMesh.IndexType.UINT32, indices.length, indices.length * Integer.BYTES);
     }
 
     private static boolean canUse16Bit(int[] indices) {
