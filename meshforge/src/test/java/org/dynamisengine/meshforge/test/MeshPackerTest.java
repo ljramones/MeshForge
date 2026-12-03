@@ -18,7 +18,6 @@ import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
 import org.dynamisengine.vectrix.core.Vector3f;
 import org.dynamisengine.vectrix.gpu.OctaNormal;
-import org.dynamisengine.vectrix.gpu.PackedNorm;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -340,6 +339,6 @@ class MeshPackerTest {
         int expectedJoints = (2 & 0xFF) | ((7 & 0xFF) << 8) | ((13 & 0xFF) << 16) | ((255 & 0xFF) << 24);
         assertEquals(expectedJoints, packedJoints);
         int packedWeights = vb.getInt(weightsOff);
-        assertEquals(PackedNorm.packUnorm8x4(0.5f, 0.25f, 0.25f, 0.0f), packedWeights);
+        assertEquals(128 | (63 << 8) | (64 << 16), packedWeights);
     }
 }

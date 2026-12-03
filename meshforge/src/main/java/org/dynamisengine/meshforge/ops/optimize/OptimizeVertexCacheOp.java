@@ -2,10 +2,10 @@ package org.dynamisengine.meshforge.ops.optimize;
 
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
+import org.dynamisengine.meshforge.core.mesh.SubmeshRanges;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -46,37 +46,20 @@ public final class OptimizeVertexCacheOp implements MeshOp {
         }
 
         int vertexCount = mesh.vertexCount();
-        int[] reorderedOldIndices;
         List<Submesh> remappedSubmeshes = mesh.submeshes();
-        List<Submesh> sourceSubmeshes = mesh.submeshes();
-        if (sourceSubmeshes.isEmpty()) {
-            reorderedOldIndices = optimizeOrder(indices, vertexCount, cacheSize);
-        } else {
-            reorderedOldIndices = new int[indices.length];
-            remappedSubmeshes = new ArrayList<>(sourceSubmeshes.size());
-            int write = 0;
-            for (Submesh submesh : sourceSubmeshes) {
-                int first = submesh.firstIndex();
-                int count = submesh.indexCount();
-                if (first < 0 || count < 0 || first + count > indices.length) {
-                    throw new IllegalStateException("Submesh range exceeds index buffer");
-                }
-                if ((count % 3) != 0) {
-                    throw new IllegalStateException("Submesh indexCount must be divisible by 3");
-                }
-
-                int[] slice = Arrays.copyOfRange(indices, first, first + count);
-                int[] reorderedSlice = optimizeOrder(slice, vertexCount, cacheSize);
-                System.arraycopy(reorderedSlice, 0, reorderedOldIndices, write, reorderedSlice.length);
-                remappedSubmeshes.add(new Submesh(write, reorderedSlice.length, submesh.materialId()));
-                write += reorderedSlice.length;
-            }
-        }
+        int[] reorderedOldIndices = SubmeshRanges.reorder(indices, remappedSubmeshes,
+            slice -> optimizeOrder(slice, vertexCount, cacheSize));
 
         int[] oldToNew = new int[vertexCount];
         Arrays.fill(oldToNew, -1);
         int[] compactedIndices = new int[reorderedOldIndices.length];
         int nextVertex = 0;
+        // Preserve the vertex addressing of uncovered draws as well as their index bytes.
+        if (!remappedSubmeshes.isEmpty()
+            && remappedSubmeshes.stream().mapToInt(Submesh::indexCount).sum() < indices.length) {
+            for (int i = 0; i < vertexCount; i++) oldToNew[i] = i;
+            nextVertex = vertexCount;
+        }
         for (int i = 0; i < reorderedOldIndices.length; i++) {
             int oldIndex = reorderedOldIndices[i];
             int mapped = oldToNew[oldIndex];

@@ -17,7 +17,6 @@ import org.dynamisengine.meshforge.ops.optimize.OptimizeVertexCacheOp;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
-import org.dynamisengine.vectrix.gpu.Half;
 import org.dynamisengine.vectrix.gpu.PackedNorm;
 
 import java.util.Arrays;
@@ -118,7 +117,7 @@ class MeshEdgeCasesTest {
         uv.set2f(3, 0.0f, 1.0f);
 
         MeshData out = Pipelines.realtime(mesh);
-        assertEquals(4, out.vertexCount());
+        assertEquals(6, out.vertexCount()); // Two shared corners have opposite UV handedness.
         var resultUv = out.attribute(AttributeSemantic.UV, 0);
         int[] indices = out.indicesOrNull();
         assertEquals(0.0f, resultUv.getFloat(indices[0], 0));
@@ -192,8 +191,8 @@ class MeshEdgeCasesTest {
 
         assertEquals(PackedNorm.packSnorm8x4(0.0f, 0.0f, 1.0f, 0.0f), vb.getInt(nOff));
         assertEquals(PackedNorm.packSnorm8x4(1.0f, 0.0f, 0.0f, 1.0f), vb.getInt(tOff));
-        assertEquals(Half.pack(0.5f), vb.getShort(uvOff));
-        assertEquals(Half.pack(0.25f), vb.getShort(uvOff + 2));
+        assertEquals((short) 32768, vb.getShort(uvOff));
+        assertEquals((short) 16384, vb.getShort(uvOff + 2));
     }
 
     @Test

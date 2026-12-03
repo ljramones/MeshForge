@@ -55,13 +55,30 @@ final class RuntimeGeometryCacheIOTest {
     }
 
     @Test
-    void readsReleasedV2AndWritesV3(@TempDir Path dir) throws Exception {
+    void readsReleasedV2AndWritesV4(@TempDir Path dir) throws Exception {
         Path old = Path.of(getClass().getResource("/compatibility/cube-v2.mfgc").toURI());
         var payload = RuntimeGeometryCacheIO.read(old);
         assertEquals(36, payload.indexCount());
         Path current = dir.resolve("current.mfgc");
         RuntimeGeometryCacheIO.write(current, payload);
-        assertEquals(3, ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
+        assertEquals(4, ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
+    }
+
+    @Test
+    void rewritesOddLengthV3IndicesWithV4Padding(@TempDir Path dir) throws Exception {
+        // Written by c11c730 using the golden OBJ and the public standalone writer.
+        var old = Path.of(getClass().getResource("/compatibility/triangle-v3.mfgc").toURI());
+        var legacy = RuntimeGeometryCacheIO.read(old);
+        assertEquals(3, legacy.indexCount());
+        assertEquals(6, legacy.indexBytes().remaining());
+        var path = dir.resolve("triangle.mfgc");
+        RuntimeGeometryCacheIO.write(path, legacy);
+        var upgraded = RuntimeGeometryCacheIO.read(path);
+        assertEquals(legacy.vertexBytes(), upgraded.vertexBytes());
+        assertEquals(legacy.submeshes(), upgraded.submeshes());
+        assertEquals(8, upgraded.indexBytes().remaining());
+        assertEquals(legacy.indexBytes(), upgraded.indexBytes().slice(0, 6));
+        assertEquals(0, upgraded.indexBytes().getShort(6));
     }
 
     @Test
@@ -69,7 +86,7 @@ final class RuntimeGeometryCacheIOTest {
         var payload = MeshForgeGpuBridge.payloadFromPackedMesh(MeshPacker.pack(Meshes.cube(1), Packers.realtime()));
         Path path = dir.resolve("cube.mfgc");
         RuntimeGeometryCacheIO.write(path, payload);
-        // The v2 prefix is shared with v3. Locate the submesh table by walking its lengths.
+        // The v2 prefix is shared with v3 and v4. Locate the submesh table by walking its lengths.
         try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "rw")) {
             file.seek(38); // unkeyed header, vertex/index counts, index type and stride
             int entries = file.readInt();

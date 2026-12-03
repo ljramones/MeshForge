@@ -1,6 +1,6 @@
 # MeshForge API Guide
 
-Last updated: 2026-02-23
+Last updated December 3, 2026
 
 This document is the top-level API reference for MeshForge v1.
 
@@ -23,7 +23,7 @@ This document is the top-level API reference for MeshForge v1.
 - `VertexSchema`: semantic and format contract for attributes
 - `VertexAttributeView`: typed attribute access and write surface
 - `MorphTarget`: per-vertex delta streams (`POSITION` required, `NORMAL`/`TANGENT` optional)
-- `Submesh`: index-range partition and material binding
+- `Submesh`: draw range and material binding
 - `Topology`: primitive topology enum
 
 ## Ops (`org.dynamisengine.meshforge.ops.*`)
@@ -39,6 +39,15 @@ Common op families:
 - Degenerate removal and weld/compact. Welding compares position XYZ within the supplied tolerance and preserves distinct attribute values and morph deltas.
 - Index reorder and meshlet clustering/order
 
+Triangle submeshes may leave gaps. Material-aware reorder operations preserve uncovered spans.
+Overlapping draw ranges fail validation. Welding compares each vertex to the first eligible
+representative and removes triangles that collapse during remapping.
+
+Use the mesh returned by `MeshPipeline.run`. Normal generation shares area-weighted face
+normals across exact position matches, including UV seams. A sharp crease can split a shared
+index. Tangent generation can also split indices at a mirrored UV boundary and writes F32x4.
+Both operations duplicate authored attributes and morph deltas when splitting a vertex.
+
 ## Packing (`org.dynamisengine.meshforge.pack.*`)
 
 - `PackSpec`: pack contract (layout, index policy, target formats, meshlet options)
@@ -52,6 +61,16 @@ Current behavior notes:
 - v1 pack implementation currently supports interleaved output (`INTERLEAVED`) only and fails fast for unsupported layout modes.
 - Each packed buffer accessor returns an independent read-only view positioned at the first payload byte.
 - Morph targets are preserved in `MeshData`; packed output in v1 is base-mesh only.
+
+Read the format from each packed layout entry. The realtime presets use UNORM16x2 for UVs
+within [0, 1] and F32x2 when any coordinate falls outside that range. A custom pack spec can
+request F16x2 explicitly. Joint indices above 255 widen the stream to U16. UNORM8 skin
+weights sum to 255 per vertex. An all-zero tuple assigns the first joint full weight.
+
+UINT16 supports indices through 65534. Larger indices use UINT32. Index buffers include zero
+padding to a four-byte boundary. Use `indexCount` for the draw count. Building a
+`RuntimePackPlan` snapshots vertex data, indices and draw ranges. Build another plan after
+editing a mesh, or use `RuntimeMeshPacker.packInto` to pack the current values directly.
 
 ## Loader Surface (`meshforge-loader`)
 
@@ -89,8 +108,8 @@ PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
 
 The optional `org.dynamisengine:meshforge-runtime:1.2.0` module provides runtime payloads and cache I/O. [1.2.0 migration](docs/releases/1.2.0.md)
 
-On current main, `RuntimeGeometryLoader` writes cache v3 next to the complete source filename
-(for example `mesh.obj.mfgc`). `BAKE_VERSION` starts at 1. A change in source size, timestamp,
+On current main, `RuntimeGeometryLoader` writes cache v4 next to the complete source filename
+(for example `mesh.obj.mfgc`). The current bake version is 2. A change in source size, timestamp,
 registry identity, prep operations or pack spec triggers a rebuild. `load` returns usable
 geometry even if persistence fails. `prebuild` reports the write failure. [Cache lifecycle](docs/runtime-geometry-cache-lifecycle.md)
 

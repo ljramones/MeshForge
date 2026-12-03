@@ -1,6 +1,5 @@
 package org.dynamisengine.meshforge.pack.packer;
 
-import org.dynamisengine.meshforge.core.attr.AttributeKey;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
@@ -9,7 +8,6 @@ import org.dynamisengine.meshforge.pack.spec.PackSpec;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
@@ -21,6 +19,8 @@ public final class RuntimePackWorkspace {
     private PackedMesh.IndexType indexType;
     private int indexCount;
     private VertexLayout cachedLayout;
+    private VertexFormat cachedUvFormat;
+    private VertexFormat cachedJointsFormat;
     private PackSpec cachedSpec;
     private int cachedLayoutMask = Integer.MIN_VALUE;
     private int[] submeshFirst = new int[0];
@@ -88,33 +88,15 @@ public final class RuntimePackWorkspace {
         VertexFormat jointsFormat,
         VertexFormat weightsFormat
     ) {
-        if (cachedLayout != null && cachedSpec == spec && cachedLayoutMask == layoutMask) {
+        if (cachedLayout != null && cachedSpec == spec && cachedLayoutMask == layoutMask
+            && cachedUvFormat == uvFormat && cachedJointsFormat == jointsFormat) {
             return cachedLayout;
         }
 
-        int offset = 0;
-        LinkedHashMap<AttributeKey, VertexLayout.Entry> entries = new LinkedHashMap<>();
-        offset = MeshPacker.add(entries, offset, MeshPacker.POSITION_0, positionFormat);
-        if ((layoutMask & MeshPacker.MASK_NORMAL) != 0) {
-            offset = MeshPacker.add(entries, offset, MeshPacker.NORMAL_0, normalFormat);
-        }
-        if ((layoutMask & MeshPacker.MASK_TANGENT) != 0) {
-            offset = MeshPacker.add(entries, offset, MeshPacker.TANGENT_0, tangentFormat);
-        }
-        if ((layoutMask & MeshPacker.MASK_UV) != 0) {
-            offset = MeshPacker.add(entries, offset, MeshPacker.UV_0, uvFormat);
-        }
-        if ((layoutMask & MeshPacker.MASK_COLOR) != 0) {
-            offset = MeshPacker.add(entries, offset, MeshPacker.COLOR_0, colorFormat);
-        }
-        if ((layoutMask & MeshPacker.MASK_JOINTS) != 0) {
-            offset = MeshPacker.add(entries, offset, MeshPacker.JOINTS_0, jointsFormat);
-        }
-        if ((layoutMask & MeshPacker.MASK_WEIGHTS) != 0) {
-            offset = MeshPacker.add(entries, offset, MeshPacker.WEIGHTS_0, weightsFormat);
-        }
-        int stride = MeshPacker.align(offset, spec.alignmentBytes());
-        cachedLayout = new VertexLayout(stride, entries);
+        cachedLayout = MeshPacker.buildLayout(spec, layoutMask, positionFormat, normalFormat, tangentFormat,
+            uvFormat, colorFormat, jointsFormat, weightsFormat);
+        cachedUvFormat = uvFormat;
+        cachedJointsFormat = jointsFormat;
         cachedSpec = spec;
         cachedLayoutMask = layoutMask;
         return cachedLayout;

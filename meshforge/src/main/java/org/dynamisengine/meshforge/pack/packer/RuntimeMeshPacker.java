@@ -130,9 +130,9 @@ public final class RuntimeMeshPacker {
             positionFormat,
             spec.targetFormat(NORMAL_0),
             spec.targetFormat(TANGENT_0),
-            spec.targetFormat(UV_0),
+            uvFormat(spec, uv0),
             spec.targetFormat(COLOR_0),
-            spec.targetFormat(JOINTS_0),
+            jointsFormat(spec, joints0),
             spec.targetFormat(WEIGHTS_0)
         );
 
@@ -258,9 +258,9 @@ public final class RuntimeMeshPacker {
             positionFormat,
             spec.targetFormat(NORMAL_0),
             spec.targetFormat(TANGENT_0),
-            spec.targetFormat(UV_0),
+            uvFormat(spec, uv0),
             spec.targetFormat(COLOR_0),
-            spec.targetFormat(JOINTS_0),
+            jointsFormat(spec, joints0),
             spec.targetFormat(WEIGHTS_0)
         );
 
@@ -400,7 +400,7 @@ public final class RuntimeMeshPacker {
             plan.colorData,
             plan.colorEntry,
             plan.jointsData,
-            plan.jointsView,
+            null,
             plan.jointsEntry,
             plan.weightsData,
             plan.weightsEntry

@@ -56,8 +56,12 @@ public class Repro1 {
         MeshData m = new MeshData(Topology.TRIANGLES, pos(), 3, new int[] {0, 1, 2},
             List.of(new Submesh(0, 3, "a"), new Submesh(0, 3, "b")));
         setPos(m, new float[] {0,0,0, 1,0,0, 0,1,0});
-        MeshPipeline.run(m, Ops.validate());
-        System.out.println("[submeshOverlap] ValidateOp accepted overlapping submeshes");
+        try {
+            MeshPipeline.run(m, Ops.validate());
+            System.out.println("[submeshOverlap] ValidateOp accepted overlapping submeshes");
+        } catch (IllegalStateException ex) {
+            System.out.println("[submeshOverlap] " + ex.getMessage());
+        }
         try {
             MeshPipeline.run(m, Ops.optimizeVertexCache());
             System.out.println("[submeshOverlap] optimizeVertexCache OK");

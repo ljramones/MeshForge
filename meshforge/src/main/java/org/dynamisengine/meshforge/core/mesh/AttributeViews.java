@@ -155,19 +155,29 @@ final class ShortAttributeView implements VertexAttributeView {
     @Override
     public float getFloat(int vertexIndex, int component) {
         int off = ViewChecks.offset(vertexIndex, component, vertexCount, components);
-        return data[off];
+        return switch (format) {
+            case F16x2 -> Float.float16ToFloat(data[off]);
+            case UNORM16x2 -> Short.toUnsignedInt(data[off]) / 65535f;
+            case U16x4 -> Short.toUnsignedInt(data[off]);
+            default -> data[off];
+        };
     }
 
     @Override
     public void setFloat(int vertexIndex, int component, float value) {
         int off = ViewChecks.offset(vertexIndex, component, vertexCount, components);
-        data[off] = (short) value;
+        data[off] = switch (format) {
+            case F16x2 -> Float.floatToFloat16(value);
+            case UNORM16x2 -> (short) Math.round(Math.clamp(value, 0f, 1f) * 65535f);
+            default -> (short) value;
+        };
     }
 
     @Override
     public int getInt(int vertexIndex, int component) {
         int off = ViewChecks.offset(vertexIndex, component, vertexCount, components);
-        return data[off];
+        return format == VertexFormat.U16x4 || format == VertexFormat.UNORM16x2
+            ? Short.toUnsignedInt(data[off]) : data[off];
     }
 
     @Override
@@ -210,7 +220,7 @@ final class ByteAttributeView implements VertexAttributeView {
     @Override
     public float getFloat(int vertexIndex, int component) {
         int off = ViewChecks.offset(vertexIndex, component, vertexCount, components);
-        return data[off];
+        return format == VertexFormat.U8x4 ? Byte.toUnsignedInt(data[off]) : data[off];
     }
 
     @Override
@@ -222,7 +232,7 @@ final class ByteAttributeView implements VertexAttributeView {
     @Override
     public int getInt(int vertexIndex, int component) {
         int off = ViewChecks.offset(vertexIndex, component, vertexCount, components);
-        return data[off];
+        return format == VertexFormat.U8x4 ? Byte.toUnsignedInt(data[off]) : data[off];
     }
 
     @Override

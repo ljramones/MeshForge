@@ -28,11 +28,9 @@ public final class RuntimeGeometryCachePolicy {
     }
 
     /**
-     * Returns whether the cache should be rebuilt.
-     * Rebuild triggers:
-     * - forced rebuild
-     * - missing cache
-     * - missing provenance or source size or timestamp differs
+     * Checks forced rebuild, sidecar presence, cache version, source size and modification time,
+     * and bake version. A false result is provisional. {@link RuntimeGeometryLoader#load(Path)}
+     * also verifies the loader pipeline, pack specification and payload integrity.
      *
      * @param sourceAsset source asset path
      * @param cacheFile cache file path

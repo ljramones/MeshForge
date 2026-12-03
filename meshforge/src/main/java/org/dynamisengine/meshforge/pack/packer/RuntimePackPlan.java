@@ -9,7 +9,7 @@ import org.dynamisengine.meshforge.pack.spec.PackSpec;
 import java.util.List;
 
 /**
- * Precomputed runtime packing plan bound to one mesh + spec shape.
+ * Independent snapshot of the geometry and layout at plan creation.
  * This removes repeated per-call attribute/layout/index/submesh resolution.
  */
 public final class RuntimePackPlan {
@@ -29,7 +29,6 @@ public final class RuntimePackPlan {
     final float[] colorData;
     final VertexLayout.Entry colorEntry;
     final int[] jointsData;
-    final VertexAttributeView jointsView;
     final VertexLayout.Entry jointsEntry;
     final float[] weightsData;
     final VertexLayout.Entry weightsEntry;
@@ -65,26 +64,34 @@ public final class RuntimePackPlan {
         this.layout = layout;
         this.vertexCount = vertexCount;
         this.stride = stride;
-        this.positionData = positionData;
+        this.positionData = positionData == null ? null : positionData.clone();
         this.posOff = posOff;
-        this.normalData = normalData;
+        this.normalData = normalData == null ? null : normalData.clone();
         this.hasNormal = hasNormal;
         this.normalOff = normalOff;
         this.normalFormat = normalFormat;
-        this.tangentData = tangentData;
+        this.tangentData = tangentData == null ? null : tangentData.clone();
         this.tangentEntry = tangentEntry;
-        this.uvData = uvData;
+        this.uvData = uvData == null ? null : uvData.clone();
         this.uvEntry = uvEntry;
-        this.colorData = colorData;
+        this.colorData = colorData == null ? null : colorData.clone();
         this.colorEntry = colorEntry;
-        this.jointsData = jointsData;
-        this.jointsView = jointsView;
+        if (jointsEntry == null) {
+            this.jointsData = null;
+        } else if (jointsData != null) {
+            this.jointsData = jointsData.clone();
+        } else {
+            this.jointsData = new int[Math.multiplyExact(vertexCount, 4)];
+            for (int i = 0; i < vertexCount; i++) {
+                for (int c = 0; c < 4; c++) this.jointsData[4 * i + c] = jointsView.getInt(i, c);
+            }
+        }
         this.jointsEntry = jointsEntry;
-        this.weightsData = weightsData;
+        this.weightsData = weightsData == null ? null : weightsData.clone();
         this.weightsEntry = weightsEntry;
-        this.indices = indices;
+        this.indices = indices == null ? null : indices.clone();
         this.indexPolicy = indexPolicy;
-        this.submeshes = submeshes;
+        this.submeshes = List.copyOf(submeshes);
     }
 
     /**

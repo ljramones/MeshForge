@@ -21,8 +21,8 @@ public class Repro6 {
         float[][] P = {{0,0},{0,1},{1,0},{1,1},{-1,0},{-1,1}};
         float[][] UV = {{0,0},{0,1},{1,0},{1,1},{1,0},{1,1}}; // left half mirrors U
         for (int i = 0; i < 6; i++) { float c=0.8660254f, sn=0.5f; p.set3f(i, c*P[i][0]-sn*P[i][1], sn*P[i][0]+c*P[i][1], 0); n.set3f(i, 0, 0, 1); uv.set2f(i, UV[i][0], UV[i][1]); }
-        MeshPipeline.run(m, Ops.tangents());
+        m = MeshPipeline.run(m, Ops.tangents());
         var t = m.attribute(AttributeSemantic.TANGENT, 0);
-        for (int i = 0; i < 6; i++) System.out.printf("[mirror] v%d tangent=(%.2f,%.2f,%.2f) w=%.0f%n", i, t.getFloat(i,0), t.getFloat(i,1), t.getFloat(i,2), t.getFloat(i,3));
+        for (int i = 0; i < m.vertexCount(); i++) System.out.printf("[mirror] v%d tangent=(%.2f,%.2f,%.2f) w=%.0f%n", i, t.getFloat(i,0), t.getFloat(i,1), t.getFloat(i,2), t.getFloat(i,3));
     }
 }

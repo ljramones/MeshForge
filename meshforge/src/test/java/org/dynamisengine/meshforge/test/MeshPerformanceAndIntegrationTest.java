@@ -15,7 +15,6 @@ import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.layout.VertexLayout;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
-import org.dynamisengine.vectrix.gpu.Half;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
@@ -108,14 +107,14 @@ class MeshPerformanceAndIntegrationTest {
 
         short hu = vb.getShort(base + uvOff);
         short hv = vb.getShort(base + uvOff + 2);
-        float u = Half.unpack(hu);
-        float v = Half.unpack(hv);
+        float u = Short.toUnsignedInt(hu) / 65535f;
+        float v = Short.toUnsignedInt(hv) / 65535f;
 
         assertEquals(-1.0f, x, 1.0e-6f);
         assertEquals(0.5f, y, 1.0e-6f);
         assertEquals(2.0f, z, 1.0e-6f);
-        assertEquals(0.25f, u, 5.0e-3f);
-        assertEquals(0.75f, v, 5.0e-3f);
+        assertEquals(0.25f, u, 1f / 65535f);
+        assertEquals(0.75f, v, 1f / 65535f);
     }
 
     private static MeshData createPositionGrid(int cellsX, int cellsY) {

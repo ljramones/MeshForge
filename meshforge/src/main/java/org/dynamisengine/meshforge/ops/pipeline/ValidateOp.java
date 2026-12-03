@@ -3,7 +3,7 @@ package org.dynamisengine.meshforge.ops.pipeline;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
-import org.dynamisengine.meshforge.core.mesh.Submesh;
+import org.dynamisengine.meshforge.core.mesh.SubmeshRanges;
 import org.dynamisengine.meshforge.core.topology.Topology;
 
 /**
@@ -41,23 +41,23 @@ public final class ValidateOp implements MeshOp {
             }
         }
 
-        int indexCount = indices == null ? 0 : indices.length;
-        for (Submesh submesh : mesh.submeshes()) {
-            if (submesh.firstIndex() < 0) {
-                throw new IllegalStateException("Submesh firstIndex must be >= 0");
-            }
-            if (submesh.indexCount() < 0) {
-                throw new IllegalStateException("Submesh indexCount must be >= 0");
-            }
-            long end = (long) submesh.firstIndex() + submesh.indexCount();
-            if (indices != null && end > indexCount) {
-                throw new IllegalStateException("Submesh range exceeds index buffer");
-            }
-        }
-
+        SubmeshRanges.ordered(mesh.submeshes(), indices == null ? vertexCount : indices.length,
+            mesh.topology() == Topology.TRIANGLES);
+        validateFinite(mesh.attribute(AttributeSemantic.POSITION, 0));
+        if (mesh.has(AttributeSemantic.NORMAL, 0)) validateFinite(mesh.attribute(AttributeSemantic.NORMAL, 0));
         validateTangents(mesh);
 
         return mesh;
+    }
+
+    private static void validateFinite(VertexAttributeView view) {
+        for (int vertex = 0; vertex < view.vertexCount(); vertex++) {
+            for (int c = 0; c < view.format().components(); c++) {
+                if (!Float.isFinite(view.getFloat(vertex, c))) {
+                    throw new IllegalStateException(view.key() + " contains a non-finite value at vertex " + vertex);
+                }
+            }
+        }
     }
 
     private static void validateTangents(MeshData mesh) {
@@ -75,7 +75,13 @@ public final class ValidateOp implements MeshOp {
             throw new IllegalStateException("TANGENT[0] must have at least 4 components (xyz + handedness)");
         }
 
+        int[] indices = mesh.indicesOrNull();
+        boolean[] referenced = indices == null ? null : new boolean[mesh.vertexCount()];
+        if (indices != null) {
+            for (int index : indices) referenced[index] = true;
+        }
         for (int i = 0; i < mesh.vertexCount(); i++) {
+            if (referenced != null && !referenced[i]) continue;
             float nx = normal.getFloat(i, 0);
             float ny = normal.getFloat(i, 1);
             float nz = normal.getFloat(i, 2);

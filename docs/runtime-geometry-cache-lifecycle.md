@@ -13,56 +13,16 @@ models/lucy.obj
 models/lucy.obj.mfgc
 ```
 
-Policy helper:
-
-- `RuntimeGeometryCachePolicy.sidecarPathFor(sourceAsset)`
-
-Optional override:
-
-- tools/benchmarks may pass an explicit cache directory.
-
-## Validation Rules
-
-Cache is accepted only when all checks pass:
-
-- magic matches (`MFGC`)
-- version matches supported reader version
-- endianness is supported
-- flags are supported and consistent with payload
-- layout hash matches decoded layout metadata
-- byte counts agree with the layout, indices and submesh ranges fit the geometry, and the CRC32C matches
-
-Validation implementation:
-
-- `RuntimeGeometryCacheIO.read(...)`
-
-## Rebuild Triggers
-
-Rebuild when any condition is true:
-
-- forced rebuild requested
-- cache file missing
-- source size or modification time differs from the recorded value, including an older timestamp
-- bake version, loader-registry identity or prep operations differ
-- the stored packing fingerprint is missing or differs from the requested pack specification
-- cache validation fails (header/flags/hash/corruption mismatch)
-
-Policy helper:
-
-- `RuntimeGeometryCachePolicy.shouldRebuild(source, cache, forceRebuild)`
+`RuntimeGeometryCachePolicy.shouldRebuild(source, cache, forceRebuild)` checks the force flag,
+sidecar presence and format version, source size and mtime, and bake version. A `false` result
+means those fields match. Only the configured loader checks the pipeline identity, pack-spec
+fingerprint and payload integrity.
 
 ## Lifecycle Flow
 
-```text
-load(asset):
-    cache = sidecarPathFor(asset)
-    if shouldRebuild(asset, cache, forceRebuild):
-        rebuild cache from source import path
-    else:
-        try read cache
-        if read fails:
-            rebuild cache from source import path
-```
+`RuntimeGeometryLoader.load` reads the source metadata and computes the complete expected key.
+When the cache passes validation it returns the cached payload. A forced rebuild, miss or
+validation failure runs source import, realtime prep and packing, then writes the replacement.
 
 Canonical integration utility:
 

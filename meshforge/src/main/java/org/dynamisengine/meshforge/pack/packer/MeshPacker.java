@@ -199,13 +199,13 @@ public final class MeshPacker {
             offset = add(entries, offset, TANGENT_0, spec.targetFormat(TANGENT_0));
         }
         if (uv0 != null) {
-            offset = add(entries, offset, UV_0, spec.targetFormat(UV_0));
+            offset = add(entries, offset, UV_0, uvFormat(spec, uv0));
         }
         if (color0 != null) {
             offset = add(entries, offset, COLOR_0, spec.targetFormat(COLOR_0));
         }
         if (joints0 != null) {
-            offset = add(entries, offset, JOINTS_0, spec.targetFormat(JOINTS_0));
+            offset = add(entries, offset, JOINTS_0, jointsFormat(spec, joints0));
         }
         if (weights0 != null) {
             offset = add(entries, offset, WEIGHTS_0, spec.targetFormat(WEIGHTS_0));
@@ -508,7 +508,7 @@ public final class MeshPacker {
             case NORMAL -> format == VertexFormat.F32x3 || format == VertexFormat.SNORM8x4
                 || format == VertexFormat.OCTA_SNORM16x2;
             case TANGENT -> format == VertexFormat.F32x4 || format == VertexFormat.SNORM8x4;
-            case UV -> format == VertexFormat.F32x2 || format == VertexFormat.F16x2;
+            case UV -> format == VertexFormat.F32x2 || format == VertexFormat.F16x2 || format == VertexFormat.UNORM16x2;
             case COLOR, WEIGHTS -> format == VertexFormat.F32x4 || format == VertexFormat.UNORM8x4;
             case JOINTS -> format == VertexFormat.I32x4 || format == VertexFormat.U16x4 || format == VertexFormat.U8x4;
             default -> false;
@@ -576,11 +576,43 @@ public final class MeshPacker {
         return mesh.attributeOrNull(key);
     }
 
+    static VertexFormat uvFormat(PackSpec spec, VertexAttributeView uv) {
+        VertexFormat target = spec.targetFormat(UV_0);
+        if (target == VertexFormat.UNORM16x2 && uv != null) {
+            for (int i = 0; i < uv.vertexCount(); i++) {
+                for (int c = 0; c < 2; c++) {
+                    float value = uv.getFloat(i, c);
+                    if (!(value >= 0 && value <= 1)) return VertexFormat.F32x2;
+                }
+            }
+        }
+        return target;
+    }
+
+    static VertexFormat jointsFormat(PackSpec spec, VertexAttributeView joints) {
+        VertexFormat target = spec.targetFormat(JOINTS_0);
+        if (target == VertexFormat.U8x4 && joints != null && joints.format() != VertexFormat.U8x4) {
+            for (int i = 0; i < joints.vertexCount(); i++) {
+                for (int c = 0; c < 4; c++) {
+                    if (joints.getInt(i, c) > 255) return VertexFormat.U16x4;
+                }
+            }
+        }
+        return target;
+    }
+
     static float[] floatSource(VertexAttributeView view, VertexFormat target, int components) {
         if (view == null || target == null) {
             return null;
         }
         float[] values = view.rawFloatArrayOrNull();
+        if (view.format() == VertexFormat.F16x2 || view.format() == VertexFormat.UNORM16x2) {
+            values = new float[Math.multiplyExact(view.vertexCount(), 2)];
+            for (int i = 0; i < view.vertexCount(); i++) {
+                values[2 * i] = view.getFloat(i, 0);
+                values[2 * i + 1] = view.getFloat(i, 1);
+            }
+        }
         if (values == null || view.format().components() != components) {
             throw new IllegalStateException(view.key() + " requires " + components + " float components for packing");
         }
