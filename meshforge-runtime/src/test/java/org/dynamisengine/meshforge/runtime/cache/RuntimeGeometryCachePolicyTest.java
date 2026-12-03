@@ -16,7 +16,7 @@ final class RuntimeGeometryCachePolicyTest {
     void resolvesSidecarPath() {
         Path source = Path.of("models", "lucy.obj");
         Path cache = RuntimeGeometryCachePolicy.sidecarPathFor(source);
-        assertEquals(Path.of("models", "lucy.mfgc"), cache);
+        assertEquals(Path.of("models", "lucy.obj.mfgc"), cache);
     }
 
     @Test

@@ -22,6 +22,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class RuntimeGeometryLoaderTest {
 
     @Test
+    void rebuildsForOlderSourceAndDifferentRegistry(@TempDir Path dir) throws Exception {
+        Path source = writeMinimalObj(dir.resolve("triangle.obj"));
+        var loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
+        loader.load(source);
+        Files.setLastModifiedTime(source, FileTime.from(Instant.now().minusSeconds(500)));
+        assertEquals(RuntimeGeometryLoader.Source.REBUILT, loader.load(source).source());
+        var other = new RuntimeGeometryLoader(MeshLoaders.defaultsLegacy(), Packers.realtime());
+        assertEquals(RuntimeGeometryLoader.Source.REBUILT, other.load(source).source());
+    }
+
+    @Test
+    void cacheWriteFailureStillReturnsGeometry(@TempDir Path dir) throws Exception {
+        Path source = writeMinimalObj(dir.resolve("triangle.obj"));
+        var loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
+        // A regular file as the parent makes the destination unwritable even as root.
+        var result = loader.load(source, source.resolve("cache"), false);
+        assertEquals(RuntimeGeometryLoader.Source.REBUILT, result.source());
+        assertEquals(3, result.payload().indexCount());
+    }
+
+    @Test
     void loadOrBuildUsesCacheOnSecondCall(@TempDir Path dir) throws Exception {
         Path source = writeMinimalObj(dir.resolve("triangle.obj"));
         RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtimeFast());

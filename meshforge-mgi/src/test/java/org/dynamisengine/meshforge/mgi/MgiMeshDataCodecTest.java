@@ -32,6 +32,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MgiMeshDataCodecTest {
 
     @Test
+    void preservesSkinColorAndTypedMaterials() throws Exception {
+        MeshData mesh = new MeshData(Topology.TRIANGLES, VertexSchema.standardSkinned(), 3,
+            new int[]{0, 1, 2, 0, 1, 2, 0, 1, 2},
+            List.of(new Submesh(0, 3, 0), new Submesh(3, 3, "stone"), new Submesh(6, 3, null)));
+        mesh.addAttribute(AttributeSemantic.COLOR, 0, VertexFormat.F32x4);
+        mesh.attribute(AttributeSemantic.COLOR, 0).set4f(0, 0, 1, 0.25f, 1);
+        mesh.attribute(AttributeSemantic.JOINTS, 0).setInt(1, 2, 513);
+        mesh.attribute(AttributeSemantic.WEIGHTS, 0).set4f(1, 0, 0.25f, 0.75f, 0);
+        mesh.attribute(AttributeSemantic.TANGENT, 0).set4f(2, 1, 0, 0, -1);
+        MgiMeshDataCodec codec = new MgiMeshDataCodec();
+        MeshData back = codec.read(codec.write(mesh));
+        assertEquals(mesh.attributeFormats(), back.attributeFormats());
+        assertEquals(mesh.submeshes(), back.submeshes());
+        assertEquals(513, back.attribute(AttributeSemantic.JOINTS, 0).getInt(1, 2));
+        for (var semantic : List.of(AttributeSemantic.COLOR, AttributeSemantic.WEIGHTS, AttributeSemantic.TANGENT)) {
+            assertAttrEquals(mesh, back, semantic, 0, 4);
+        }
+    }
+
+    @Test
     void roundTripsCanonicalMeshDataThroughMgi() throws Exception {
         MeshData input = sampleTriangleMeshWithNormalsUv();
         MgiMeshDataCodec codec = new MgiMeshDataCodec();

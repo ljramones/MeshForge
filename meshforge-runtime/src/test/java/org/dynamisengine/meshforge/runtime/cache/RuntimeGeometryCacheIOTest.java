@@ -25,6 +25,46 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 final class RuntimeGeometryCacheIOTest {
     @Test
+    void readsReleasedV2AndWritesV3(@TempDir Path dir) throws Exception {
+        Path old = Path.of(getClass().getResource("/compatibility/cube-v2.mfgc").toURI());
+        var payload = RuntimeGeometryCacheIO.read(old);
+        assertEquals(36, payload.indexCount());
+        Path current = dir.resolve("current.mfgc");
+        RuntimeGeometryCacheIO.write(current, payload);
+        assertEquals(3, java.nio.ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
+    }
+
+    @Test
+    void rejectsSubmeshCountBeyondPayload(@TempDir Path dir) throws Exception {
+        var payload = MeshForgeGpuBridge.payloadFromPackedMesh(MeshPacker.pack(Meshes.cube(1), Packers.realtime()));
+        Path path = dir.resolve("cube.mfgc");
+        RuntimeGeometryCacheIO.write(path, payload);
+        // The v2 prefix is shared with v3. Locate the submesh table by walking its lengths.
+        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "rw")) {
+            file.seek(38); // unkeyed header, vertex/index counts, index type and stride
+            int entries = file.readInt();
+            file.seek(file.getFilePointer() + 16L * entries);
+            int vertices = file.readInt();
+            file.seek(file.getFilePointer() + vertices);
+            int indices = file.readInt();
+            file.seek(file.getFilePointer() + indices);
+            file.writeInt(-1);
+        }
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(3),
+            () -> assertThrows(IOException.class, () -> RuntimeGeometryCacheIO.read(path)));
+    }
+
+    @Test
+    void cacheIsReadableByOtherUsers(@TempDir Path dir) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+        Path path = dir.resolve("mesh.mfgc");
+        var payload = MeshForgeGpuBridge.payloadFromPackedMesh(MeshPacker.pack(Meshes.cube(1), Packers.realtime()));
+        RuntimeGeometryCacheIO.write(path, payload);
+        var permissions = Files.getPosixFilePermissions(path);
+        org.junit.jupiter.api.Assertions.assertTrue(permissions.contains(java.nio.file.attribute.PosixFilePermission.OTHERS_READ));
+    }
+
+    @Test
     void roundTripsPayload() throws Exception {
         MeshData mesh = Meshes.cube(1.0f);
         PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());

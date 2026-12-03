@@ -22,6 +22,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MgiTrustedRuntimeFastPathTest {
 
     @Test
+    void rejectsNonFiniteAndOutsideStoredBounds() throws Exception {
+        var mesh = sampleTrustedMeshData();
+        var codec = new MgiMeshDataCodec();
+        for (float invalid : new float[]{Float.NaN, Float.POSITIVE_INFINITY, 2f}) {
+            mesh.attribute(AttributeSemantic.POSITION, 0).setFloat(1, 0, invalid);
+            byte[] bytes = codec.write(mesh);
+            org.junit.jupiter.api.Assertions.assertThrows(MgiValidationException.class, () -> codec.readForRuntime(bytes));
+        }
+    }
+
+    @Test
     void trustedAssetUsesFastPathWhenEnabled() throws Exception {
         MgiMeshDataCodec codec = new MgiMeshDataCodec();
         byte[] bytes = codec.write(sampleTrustedMeshData());

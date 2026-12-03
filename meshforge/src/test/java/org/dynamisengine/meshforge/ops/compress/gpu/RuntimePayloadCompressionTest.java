@@ -24,6 +24,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RuntimePayloadCompressionTest {
     @Test
+    void rejectsExcessOutputAndTruncatedTrailer() {
+        var mode = RuntimePayloadCompressionMode.DEFLATE;
+        byte[] compressed = RuntimePayloadCompression.compress(new byte[64], mode);
+        var excess = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+            () -> RuntimePayloadCompression.decompress(compressed, 3, mode));
+        assertTrue(excess.getMessage().contains("exceeds"));
+        byte[] truncated = java.util.Arrays.copyOf(compressed, compressed.length - 1);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+            () -> RuntimePayloadCompression.decompress(truncated, 64, mode));
+    }
+
+    @Test
     void roundTripsDeflateCompression() {
         byte[] raw = new byte[32 * 1024];
         for (int i = 0; i < raw.length; i++) {
