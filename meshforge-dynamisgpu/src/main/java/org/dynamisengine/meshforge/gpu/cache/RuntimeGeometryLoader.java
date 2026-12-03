@@ -5,7 +5,6 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.gpu.MeshForgeGpuBridge;
 import org.dynamisengine.meshforge.gpu.RuntimeGeometryPayload;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
-import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.dynamisengine.meshforge.pack.packer.RuntimeMeshPacker;
 import org.dynamisengine.meshforge.pack.packer.RuntimePackPlan;
 import org.dynamisengine.meshforge.pack.packer.RuntimePackWorkspace;
@@ -22,10 +21,12 @@ import java.util.Objects;
 public final class RuntimeGeometryLoader {
     private final MeshLoaders loaders;
     private final PackSpec packSpec;
+    private final long packSpecHash;
 
     public RuntimeGeometryLoader(MeshLoaders loaders, PackSpec packSpec) {
         this.loaders = Objects.requireNonNull(loaders, "loaders");
         this.packSpec = Objects.requireNonNull(packSpec, "packSpec");
+        this.packSpecHash = RuntimeGeometryCacheIO.packSpecHash(packSpec);
     }
 
     public enum Source {
@@ -87,7 +88,7 @@ public final class RuntimeGeometryLoader {
 
         if (!RuntimeGeometryCachePolicy.shouldRebuild(sourceMesh, cacheFile, forceRebuild)) {
             try {
-                return new Prepared(RuntimeGeometryCacheIO.read(cacheFile), Source.CACHE);
+                return new Prepared(RuntimeGeometryCacheIO.read(cacheFile, packSpecHash), Source.CACHE);
             } catch (IOException ignored) {
                 // Fall through to rebuild on incompatible/truncated/corrupt cache.
             }
@@ -99,7 +100,7 @@ public final class RuntimeGeometryLoader {
         RuntimePackWorkspace workspace = new RuntimePackWorkspace();
         RuntimeMeshPacker.packPlannedInto(plan, workspace);
         RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromRuntimeWorkspace(plan.layout(), workspace);
-        RuntimeGeometryCacheIO.write(cacheFile, payload);
+        RuntimeGeometryCacheIO.write(cacheFile, payload, packSpecHash);
         return new Prepared(payload, Source.REBUILT);
     }
 

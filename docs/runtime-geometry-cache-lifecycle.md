@@ -43,6 +43,7 @@ Rebuild when any condition is true:
 - forced rebuild requested
 - cache file missing
 - source asset timestamp is newer than cache
+- the stored packing fingerprint is missing or differs from the requested pack specification
 - cache validation fails (header/flags/hash/corruption mismatch)
 
 Policy helper:

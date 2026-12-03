@@ -2,9 +2,7 @@
 
 ## Overview
 
-MeshForge v1 is the runtime geometry subsystem for Dynamis. It is responsible for importing mesh assets, preparing runtime-ready geometry, managing runtime geometry caching, and producing a GPU upload-ready plan through a dedicated bridge layer.
-
-MeshForge is intentionally GPU-agnostic. It does not create GPU resources directly; it produces stable runtime geometry contracts consumed by `meshforge-dynamisgpu` and then DynamisGPU.
+MeshForge v1 imports, processes, packs and caches runtime geometry. Applications can use the packed geometry directly or submit it through the optional DynamisGPU connector.
 
 ## Canonical Runtime Geometry Pipeline
 
@@ -20,13 +18,13 @@ RuntimeGeometryLoader
              import -> runtime prep -> pack -> cache write
         |
         v
-MeshForgeGpuBridge
+RuntimeGeometryPayload
         |
         v
-GpuGeometryUploadPlan
+MeshForgeRuntimePlanAdapter (optional, in DynamisGPU)
         |
         v
-DynamisGPU
+GpuGeometryUploadPlan -> Metal or Vulkan upload executor -> GpuMeshResource
 ```
 
 ### Slow Path (Source Import)
@@ -37,15 +35,14 @@ Used when no valid `.mfgc` cache exists:
 2. runtime preprocessing runs (`Pipelines.realtimeFast`)
 3. runtime packing is executed
 4. runtime payload is cached
-5. payload is translated into a GPU upload plan
+5. the loader returns the packed payload
 
 ### Fast Path (Cache Hit)
 
 Used when a valid `.mfgc` cache exists:
 
 1. runtime payload is loaded directly from cache
-2. payload is translated into a GPU upload plan
-3. source parse and runtime prep are bypassed
+2. the loader returns the same payload type as a source import
 
 This path is the preferred runtime ingestion path for low cold-load latency.
 
@@ -85,17 +82,10 @@ Prebuild support is exposed through `RuntimeGeometryLoader.prebuild(...)` for CI
 
 ## MeshForge -> GPU Seam
 
-The integration seam is:
-
-- `RuntimeGeometryPayload`: neutral runtime geometry contract
-- `MeshForgeGpuBridge`: translator from payload to upload plan
-- `GpuGeometryUploadPlan`: GPU-facing binding/upload metadata
-
-Separation of responsibilities:
-
-- MeshForge: geometry processing, packing, runtime payloads, cache lifecycle
-- bridge module: translation only
-- DynamisGPU: resource allocation, upload, residency, backend-specific execution
+`MeshForgeGpuBridge` exposes packed geometry as a `RuntimeGeometryPayload`. Its
+`buildUploadPlan` method describes sizes and bindings for tools. The optional
+`dynamis-gpu-meshforge` module maps the payload into the DynamisGPU upload API.
+The Vulkan executor owns device allocation and transfer. [Dependencies and buffer lifetimes](runtime-geometry-flow.md)
 
 ## Canonical Engine Usage
 
@@ -106,8 +96,8 @@ RuntimeGeometryLoader loader =
 RuntimeGeometryLoader.Result loaded = loader.load(assetPath);
 RuntimeGeometryPayload payload = loaded.payload();
 
-GpuGeometryUploadPlan plan = MeshForgeGpuBridge.buildUploadPlan(payload);
-// DynamisGPU consumes plan for buffer upload/binding.
+var plan = org.dynamisengine.gpu.meshforge.MeshForgeRuntimePlanAdapter.borrowPlan(payload);
+var meshResource = executor.upload(plan); // The renderer closes this after its last GPU use.
 ```
 
 Optional cache warmup:
@@ -121,7 +111,7 @@ RuntimeGeometryLoader.PrebuildResult prebuilt = loader.prebuild(assetPath);
 - Canonical runtime vertex layout is interleaved (ADR-0002).
 - Runtime cache is a first-class path, not a benchmark-only feature.
 - Planned packing is the preferred repeated-runtime path.
-- MeshForge remains GPU-agnostic; translation is isolated in `meshforge-dynamisgpu`.
+- MeshForge owns the geometry contract. DynamisGPU owns the optional connector.
 
 ## Out of Scope for v1
 

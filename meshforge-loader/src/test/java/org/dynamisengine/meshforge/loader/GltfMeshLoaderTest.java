@@ -14,7 +14,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.List;
+import org.dynamisengine.meshforge.core.mesh.Submesh;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -26,6 +29,62 @@ class GltfMeshLoaderTest {
     private static final int GLB_VERSION_2 = 2;
     private static final int GLB_CHUNK_JSON = 0x4E4F534A;
     private static final int GLB_CHUNK_BIN = 0x004E4942;
+
+    @Test
+    void mergesPrimitivesWithLocalIndicesMaterialsAndMorphs(@TempDir Path dir) throws Exception {
+        String primitives = """
+            {"primitives": [
+              {"attributes":{"POSITION":0,"NORMAL":2}, "indices":1, "material":1, "targets":[{"POSITION":0}]},
+              {"attributes":{"POSITION":0}, "material":0, "targets":[{"POSITION":0,"NORMAL":2}]},
+              {"attributes":{"POSITION":0}, "indices":1, "targets":[{"POSITION":0}]}
+            ]}
+            """;
+        var mesh = MeshLoaders.planned().load(writePrimitiveFixture(dir, primitives));
+        assertEquals(9, mesh.vertexCount());
+        assertArrayEquals(new int[] {2,0,1, 3,4,5, 6,7,8}, mesh.indicesOrNull());
+        assertEquals(List.of(new Submesh(0,3,1), new Submesh(3,3,0), new Submesh(6,3,"default")), mesh.submeshes());
+        assertEquals(1f, mesh.attribute(AttributeSemantic.NORMAL, 0).getFloat(0, 1)); // authored +Y
+        assertEquals(1f, mesh.attribute(AttributeSemantic.NORMAL, 0).getFloat(6, 2)); // flat +Z
+        // The last primitive was expanded in corner order 2,0,1.
+        assertEquals(1f, mesh.attribute(AttributeSemantic.POSITION, 0).getFloat(6, 1));
+        var morph = mesh.morphTargets().getFirst();
+        assertEquals(1f, morph.positionDeltas()[6 * 3 + 1]);
+        assertEquals(0f, morph.normalDeltas()[1]);
+        assertEquals(1f, morph.normalDeltas()[3 * 3 + 1]);
+    }
+
+    @Test
+    void multipleMeshDefinitionsHaveAnExplicitLocalSpaceApi(@TempDir Path dir) throws Exception {
+        String definitions = """
+            {"primitives":[{"attributes":{"POSITION":0}, "indices":1, "material":1}]},
+            {"primitives":[{"attributes":{"POSITION":0}, "material":0}]}
+            """;
+        Path file = writePrimitiveFixture(dir, definitions);
+        assertThrows(IOException.class, () -> MeshLoaders.planned().load(file));
+        var meshes = new GltfMeshLoader().loadMeshes(file, MeshLoadOptions.defaults());
+        assertEquals(2, meshes.size());
+        assertEquals(List.of(new Submesh(0,3,1)), meshes.getFirst().submeshes());
+        assertEquals(List.of(new Submesh(0,3,0)), meshes.getLast().submeshes());
+        assertArrayEquals(new int[] {0,1,2}, meshes.getLast().indicesOrNull());
+    }
+
+    private static Path writePrimitiveFixture(Path dir, String definitions) throws IOException {
+        byte[] positions = floatVec3Bytes(0,0,0, 1,0,0, 0,1,0);
+        byte[] normals = floatVec3Bytes(0,1,0, 0,1,0, 0,1,0);
+        byte[] bytes = concat(concat(positions, u32Bytes(2,0,1)), normals);
+        String uri = "data:application/octet-stream;base64," + Base64.getEncoder().encodeToString(bytes);
+        String json = """
+            {"asset":{"version":"2.0"}, "materials":[{},{}],
+             "buffers":[{"byteLength":%d,"uri":"%s"}],
+             "bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":12},
+                            {"buffer":0,"byteOffset":48,"byteLength":36}],
+             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+                          {"bufferView":1,"componentType":5125,"count":3,"type":"SCALAR"},
+                          {"bufferView":2,"componentType":5126,"count":3,"type":"VEC3"}],
+             "meshes":[%s]}
+            """.formatted(bytes.length, uri, definitions);
+        return Files.writeString(dir.resolve("primitives.gltf"), json);
+    }
 
     @Test
     void loadsMeshoptCompressedGltfWhenDecodeEnabled(@TempDir Path tempDir) throws Exception {

@@ -1,7 +1,10 @@
 package org.dynamisengine.meshforge.test;
 
 import org.junit.jupiter.api.Test;
+import org.dynamisengine.meshforge.api.Meshes;
 import org.dynamisengine.meshforge.api.Ops;
+import org.dynamisengine.meshforge.api.Pipelines;
+import org.dynamisengine.meshforge.core.mesh.MorphTarget;
 import org.dynamisengine.meshforge.core.attr.AttributeKey;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
@@ -87,7 +90,7 @@ class MeshEdgeCasesTest {
     }
 
     @Test
-    void weldCurrentlyMergesCoincidentPositionsAcrossUvSeams() {
+    void realtimeKeepsBothSidesOfUvSeam() {
         VertexSchema schema = VertexSchema.builder()
             .add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
             .add(AttributeSemantic.UV, 0, VertexFormat.F32x2)
@@ -114,8 +117,42 @@ class MeshEdgeCasesTest {
         uv.set2f(2, 1.0f, 0.0f);
         uv.set2f(3, 0.0f, 1.0f);
 
-        MeshData out = MeshPipeline.run(mesh, Ops.weld(1.0e-6f));
+        MeshData out = Pipelines.realtime(mesh);
+        assertEquals(4, out.vertexCount());
+        var resultUv = out.attribute(AttributeSemantic.UV, 0);
+        int[] indices = out.indicesOrNull();
+        assertEquals(0.0f, resultUv.getFloat(indices[0], 0));
+        assertEquals(1.0f, resultUv.getFloat(indices[3], 0));
+    }
+
+    @Test
+    void weldUsesOnlyTheCurrentIndexCountAfterLargerMesh() {
+        MeshPipeline.run(Meshes.cube(1f), Ops.weld(1e-6f));
+        MeshData mesh = new MeshData(Topology.TRIANGLES, positionSchema(), 4,
+            new int[] {0, 2, 3, 1, 2, 3}, List.of());
+        setPositions(mesh, new float[] {0,0,0, 0,0,0, 1,0,0, 0,1,0});
+        MeshData out = MeshPipeline.run(mesh, Ops.weld(1e-6f));
         assertEquals(3, out.vertexCount());
+        assertArrayEquals(new int[] {0, 1, 2, 0, 1, 2}, out.indicesOrNull());
+    }
+
+    @Test
+    void weldKeepsNormalSkinningAndMorphDiscontinuities() {
+        MeshData mesh = new MeshData(Topology.TRIANGLES, VertexSchema.standardSkinned(), 6,
+            new int[] {0, 1, 2, 3, 4, 5}, List.of());
+        // All six positions coincide. Only vertices zero and five share every attribute.
+        mesh.attribute(AttributeSemantic.NORMAL, 0).setFloat(1, 2, 1);
+        mesh.attribute(AttributeSemantic.JOINTS, 0).setInt(2, 0, 7);
+        mesh.attribute(AttributeSemantic.WEIGHTS, 0).setFloat(3, 1, 0.5f);
+        float[] deltas = new float[18];
+        deltas[12] = 0.25f;
+        mesh.addMorphTarget(new MorphTarget("smile", deltas, null, null));
+        MeshData out = MeshPipeline.run(mesh, Ops.weld(1e-6f));
+        assertEquals(5, out.vertexCount());
+        int[] indices = out.indicesOrNull();
+        assertEquals(indices[0], indices[5]);
+        assertEquals(0.25f, out.morphTargets().getFirst().positionDeltas()[indices[4] * 3]);
+        assertEquals(7, out.attribute(AttributeSemantic.JOINTS, 0).getInt(indices[2], 0));
     }
 
     @Test
