@@ -3,7 +3,7 @@ package org.dynamisengine.meshforge.runtime.cache;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.BasicFileAttributes;
 
 /**
  * Runtime geometry cache placement and rebuild policy.
@@ -14,7 +14,7 @@ public final class RuntimeGeometryCachePolicy {
 
     /**
      * Resolves sidecar cache path next to the source asset.
-     * Example: {@code models/lucy.obj -> models/lucy.mfgc}.
+     * Example: {@code models/lucy.obj -> models/lucy.obj.mfgc}.
      *
      * @param sourceAsset source mesh path
      * @return sidecar cache path
@@ -24,11 +24,7 @@ public final class RuntimeGeometryCachePolicy {
             throw new NullPointerException("sourceAsset");
         }
         String name = sourceAsset.getFileName().toString();
-        int dot = name.lastIndexOf('.');
-        String base = dot <= 0 ? name : name.substring(0, dot);
-        String cacheName = base + ".mfgc";
-        Path parent = sourceAsset.getParent();
-        return parent == null ? Path.of(cacheName) : parent.resolve(cacheName);
+        return sourceAsset.resolveSibling(name + ".mfgc");
     }
 
     /**
@@ -36,7 +32,7 @@ public final class RuntimeGeometryCachePolicy {
      * Rebuild triggers:
      * - forced rebuild
      * - missing cache
-     * - source newer than cache
+     * - missing provenance or source size or timestamp differs
      *
      * @param sourceAsset source asset path
      * @param cacheFile cache file path
@@ -57,8 +53,19 @@ public final class RuntimeGeometryCachePolicy {
         if (!Files.isRegularFile(cacheFile)) {
             return true;
         }
-        FileTime sourceTime = Files.getLastModifiedTime(sourceAsset);
-        FileTime cacheTime = Files.getLastModifiedTime(cacheFile);
-        return sourceTime.compareTo(cacheTime) > 0;
+        var stamp = SourceStamp.read(sourceAsset);
+        try {
+            return !RuntimeGeometryCacheIO.matchesSource(cacheFile, stamp);
+        } catch (IOException invalidCache) {
+            return true;
+        }
+    }
+
+    record SourceStamp(long size, long seconds, int nanos) {
+        static SourceStamp read(Path path) throws IOException {
+            var attrs = Files.readAttributes(path, BasicFileAttributes.class);
+            var modified = attrs.lastModifiedTime().toInstant();
+            return new SourceStamp(attrs.size(), modified.getEpochSecond(), modified.getNano());
+        }
     }
 }

@@ -1,5 +1,6 @@
 package org.dynamisengine.meshforge.mgi;
 
+import java.util.Map;
 import java.util.List;
 
 /**
@@ -30,8 +31,30 @@ public record MgiStaticMesh(
     MgiRayTracingData rayTracingDataOrNull,
     MgiTessellationData tessellationDataOrNull,
     int[] indices,
-    List<MgiSubmeshRange> submeshes
+    List<MgiSubmeshRange> submeshes,
+    List<MgiVertexStream> extraStreams,
+    Map<Integer, String> materialNames
 ) {
+    /** Original static-mesh constructor for geometry without MGI 1.1 attributes or names. */
+    public MgiStaticMesh(
+        float[] positions,
+        float[] normalsOrNull,
+        float[] uv0OrNull,
+        MgiAabb boundsOrNull,
+        MgiCanonicalMetadata canonicalMetadataOrNull,
+        MgiMeshletData meshletDataOrNull,
+        MgiMeshletLodData meshletLodDataOrNull,
+        MgiMeshletStreamingData meshletStreamingDataOrNull,
+        MgiRayTracingData rayTracingDataOrNull,
+        MgiTessellationData tessellationDataOrNull,
+        int[] indices,
+        List<MgiSubmeshRange> submeshes
+    ) {
+        this(positions, normalsOrNull, uv0OrNull, boundsOrNull, canonicalMetadataOrNull, meshletDataOrNull,
+            meshletLodDataOrNull, meshletStreamingDataOrNull, rayTracingDataOrNull, tessellationDataOrNull,
+            indices, submeshes, List.of(), Map.of());
+    }
+
     public MgiStaticMesh {
         if (positions == null) {
             throw new NullPointerException("positions");
@@ -88,6 +111,8 @@ public record MgiStaticMesh(
         tessellationDataOrNull = tessellationDataOrNull == null ? null : new MgiTessellationData(
             tessellationDataOrNull.regions()
         );
+        extraStreams = List.copyOf(extraStreams);
+        materialNames = Map.copyOf(materialNames);
         indices = indices.clone();
         submeshes = List.copyOf(submeshes);
     }

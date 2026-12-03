@@ -7,7 +7,11 @@ package org.dynamisengine.meshforge.mgi;
  * @param indexCount number of indices in this submesh
  * @param materialSlot material-slot id (opaque)
  */
-public record MgiSubmeshRange(int firstIndex, int indexCount, int materialSlot) {
+public record MgiSubmeshRange(int firstIndex, int indexCount, int materialSlot, boolean noMaterial) {
+    public MgiSubmeshRange(int firstIndex, int indexCount, int materialSlot) {
+        this(firstIndex, indexCount, materialSlot, false);
+    }
+
     public MgiSubmeshRange {
         if (firstIndex < 0) {
             throw new IllegalArgumentException("firstIndex must be >= 0");

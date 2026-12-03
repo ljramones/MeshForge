@@ -55,7 +55,7 @@ ordinary exception cases, the stale cache and sidecar collision (F2), and the at
 material round trip (F9). MGI 1b uses a short directory with the original cube's valid chunk
 count to exercise premature EOF with a small allocation.
 
-| Phase | Finding | Original program and case | Planned JUnit test | Expected exception |
+| Phase | Finding | Original program and case | JUnit test (Phase 1 implemented, Phase 4 planned) | Expected exception |
 |---|---|---|---|---|
 | 1 | R1 | `Cache.java` · `3b` | [`RuntimeGeometryCacheIOTest#rejectsSubmeshCountBeyondPayload`](../../../meshforge-runtime/src/test/java/org/dynamisengine/meshforge/runtime/cache/RuntimeGeometryCacheIOTest.java) | `IOException` |
 | 1 | R2 | `Mgi.java` · `1` | [`MgiReaderValidationTest#rejectsChunkCountBeyondDirectory`](../../../meshforge-mgi/src/test/java/org/dynamisengine/meshforge/mgi/MgiReaderValidationTest.java) | `MgiValidationException` |
@@ -69,11 +69,14 @@ count to exercise premature EOF with a small allocation.
 | 4 | R4 | `PlyOffRepro.java` · `ply-huge-count` | [`PlyMeshLoaderTest#rejectsVertexCountBeyondLimit`](../../../meshforge-loader/src/test/java/org/dynamisengine/meshforge/loader/PlyMeshLoaderTest.java) | `IOException` |
 | 4 | R4 | `PlyOffRepro.java` · `off-huge-count` | [`OffMeshLoaderTest#rejectsVertexCountBeyondLimit`](../../../meshforge-loader/src/test/java/org/dynamisengine/meshforge/loader/OffMeshLoaderTest.java) | `IOException` |
 
-Each row names a planned test in the normal Maven suite. Use a small fixture with an inconsistent
-length, or a small configured limit that the fixture just exceeds. For glTF nesting, check both
-sides of the depth limit. For meshopt, cover the cases from both review programs. Wrap the checked
-exception assertion in JUnit's `assertTimeoutPreemptively(Duration.ofSeconds(3), ...)`. Record
-the failing assertion on the pre-fix code and the passing result after the fix in the owning PR.
-For R1, assert `IOException` at the cache reader and separately check that the public loader
-rebuilds a valid cache. In the reviewed version, `MgiValidationException` extends
-`RuntimeException`. Phase 1 must address its checked-exception contract. Phase 0 introduces these test locations as commitments for Phases 1 and 4.
+Use a small bounded fixture for before-fix evidence. On fixed code also exercise the original
+overflow-scale field values from `afd86ad` at the allocation boundary, with a three-second
+`assertTimeoutPreemptively`. Where the JVM exposes per-thread allocation counters, measure inside
+the timeout worker and require less than 1 MiB plus the input size. R1 expects `IOException`
+from the cache reader. R2 expects `MgiValidationException`, which remains unchecked. The runtime
+loader rebuilds on either failure at the cache-read boundary. An invalid source asset still
+surfaces to the caller.
+
+Phase 1 covers Cache 3b and MGI cases 1–4. Phase 4 retains both meshopt cases, both glTF
+buffer-view fields, the PLY and OFF counts and both sides of the JSON depth limit. Use the
+reviewer's original values for the corresponding fixed validation paths in that phase.

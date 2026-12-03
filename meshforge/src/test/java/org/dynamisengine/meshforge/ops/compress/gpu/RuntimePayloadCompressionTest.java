@@ -20,9 +20,24 @@ import java.util.List;
 import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RuntimePayloadCompressionTest {
+    @Test
+    void rejectsExcessOutputAndTruncatedTrailer() {
+        var mode = RuntimePayloadCompressionMode.DEFLATE;
+        byte[] compressed = RuntimePayloadCompression.compress(new byte[64], mode);
+        var excess = assertThrows(IllegalArgumentException.class,
+            () -> RuntimePayloadCompression.decompress(compressed, 3, mode));
+        assertTrue(excess.getMessage().contains("exceeds"));
+        assertArrayEquals(new byte[0], RuntimePayloadCompression.decompress(
+            RuntimePayloadCompression.compress(new byte[0], mode), 0, mode));
+        byte[] truncated = java.util.Arrays.copyOf(compressed, compressed.length - 1);
+        assertThrows(IllegalArgumentException.class,
+            () -> RuntimePayloadCompression.decompress(truncated, 64, mode));
+    }
+
     @Test
     void roundTripsDeflateCompression() {
         byte[] raw = new byte[32 * 1024];

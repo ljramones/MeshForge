@@ -88,3 +88,12 @@ PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
 - `docs/stress-guarantees.md`
 
 The optional `org.dynamisengine:meshforge-runtime:1.2.0` module provides runtime payloads and cache I/O. [1.2.0 migration](docs/releases/1.2.0.md)
+
+On current main, `RuntimeGeometryLoader` writes cache v3 next to the complete source filename
+(for example `mesh.obj.mfgc`). `BAKE_VERSION` starts at 1. A change in source size, timestamp,
+registry identity, prep operations or pack spec triggers a rebuild. `load` returns usable
+geometry even if persistence fails. `prebuild` reports the write failure. [Cache lifecycle](docs/runtime-geometry-cache-lifecycle.md)
+
+`MgiMeshDataCodec` writes MGI 1.1 and reads 1.0 and 1.1. Invalid binary input raises
+`MgiValidationException`, a `RuntimeException`. Version 1.1 preserves skinning, tangents,
+color and material identity. [MGI wire format](docs/meshforge-mgi-v1-design.md#implemented-wire-format)

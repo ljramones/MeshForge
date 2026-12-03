@@ -1,4 +1,4 @@
-# Runtime Geometry Cache Format (Draft)
+# Runtime Geometry Cache Format
 
 ## Purpose
 
@@ -24,17 +24,16 @@ The prototype caches `RuntimeGeometryPayload` fields needed by `meshforge-runtim
 Not yet cached in prototype:
 
 - bounds
-- source provenance / hash
 - compression
 
-## Binary Layout (v2)
+## Binary Layout (v3)
 
 Header fields, counts and material slots use Java data-stream big-endian order. The packed vertex and index payloads use little-endian order.
 
 Header:
 
 - `magic` (`MFGC`, 4 bytes)
-- `version` (`uint32`, currently `2`)
+- `version` (`uint32`, currently `3`)
 - `endianness` (`uint8`, currently `1` = little-endian)
 - `flags` (`uint32`)
 - `layoutHash` (`uint64`, FNV-1a over stride + layout entries)
@@ -71,9 +70,15 @@ Submeshes:
   - `indexCount` (`uint32`)
   - material tag (one byte) with values 0 for absent, 1 for a modified UTF string, or 2 for a 32-bit integer glTF material slot
 
+The fixed footer contains the source file size (signed 64 bits), modification time (epoch seconds
+as signed 64 bits and nanoseconds as 32 bits), bake version (32 bits), and pipeline fingerprint
+(64 bits). A final unsigned 32-bit CRC32C covers the entire preceding file, including both
+payloads, the material bindings and the footer. A source size of −1 denotes a standalone payload
+written by `RuntimeGeometryCacheIO.write`.
+
 ## Versioning
 
-- Direct payload reads accept v1 and v2. The runtime loader rebuilds v1 and unkeyed v2 files on first use.
+- Direct payload reads accept v1, v2 and v3. Runtime loads rebuild older versions and standalone payloads.
 - Any incompatible layout change increments version.
 - Reader should fail fast for unknown versions.
 
@@ -102,5 +107,4 @@ else:
 ## Next-step extensions
 
 - add optional bounds block
-- add source hash block (invalidates stale caches)
 - add optional block compression

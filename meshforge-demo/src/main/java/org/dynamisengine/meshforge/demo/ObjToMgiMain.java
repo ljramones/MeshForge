@@ -3,12 +3,13 @@ package org.dynamisengine.meshforge.demo;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
+import org.dynamisengine.meshforge.mgi.MgiMeshDataCodec;
 import org.dynamisengine.meshforge.mgi.MgiMeshletBounds;
 import org.dynamisengine.meshforge.mgi.MgiMeshletData;
 import org.dynamisengine.meshforge.mgi.MgiMeshletDescriptor;
-import org.dynamisengine.meshforge.mgi.MgiMeshDataCodec;
 import org.dynamisengine.meshforge.mgi.MgiStaticMesh;
 import org.dynamisengine.meshforge.mgi.MgiStaticMeshCodec;
+import org.dynamisengine.meshforge.mgi.MgiSubmeshRange;
 import org.dynamisengine.meshforge.ops.optimize.MeshletClusters;
 import org.dynamisengine.meshforge.pack.buffer.Meshlet;
 
@@ -109,8 +110,8 @@ public final class ObjToMgiMain {
             throw new IllegalArgumentException("Cannot generate meshlet metadata for non-indexed mesh");
         }
         List<Meshlet> meshlets = MeshletClusters.buildMeshlets(mesh, indices, maxVerts, maxTris);
-        MgiMeshletData meshletData = toMgiMeshletData(mesh, meshlets);
         MgiStaticMesh base = MgiMeshDataCodec.toMgiStaticMesh(mesh);
+        MgiMeshletData meshletData = toMgiMeshletData(mesh, meshlets, base.submeshes());
         return new MgiStaticMesh(
             base.positions(),
             base.normalsOrNull(),
@@ -120,18 +121,22 @@ public final class ObjToMgiMain {
             meshletData,
             base.meshletLodDataOrNull(),
             base.meshletStreamingDataOrNull(),
+            base.rayTracingDataOrNull(),
+            base.tessellationDataOrNull(),
             base.indices(),
-            base.submeshes()
+            base.submeshes(),
+            base.extraStreams(),
+            base.materialNames()
         );
     }
 
-    private static MgiMeshletData toMgiMeshletData(MeshData mesh, List<Meshlet> meshlets) {
+    private static MgiMeshletData toMgiMeshletData(MeshData mesh, List<Meshlet> meshlets,
+                                                   List<MgiSubmeshRange> ranges) {
         int[] indices = mesh.indicesOrNull();
         if (indices == null) {
             throw new IllegalArgumentException("mesh must be indexed");
         }
         List<Submesh> submeshes = mesh.submeshes();
-        Map<Object, Integer> materialSlots = new HashMap<>();
         IntCollector remap = new IntCollector(4096);
         IntCollector triangles = new IntCollector(4096);
         ArrayList<MgiMeshletDescriptor> descriptors = new ArrayList<>(meshlets.size());
@@ -160,7 +165,7 @@ public final class ObjToMgiMain {
             }
 
             int submeshIndex = findSubmeshIndex(submeshes, first, count);
-            int materialSlot = materialSlotFor(submeshes, submeshIndex, materialSlots);
+            int materialSlot = ranges.get(submeshIndex).materialSlot();
             int boundsIndex = bounds.size();
             bounds.add(new MgiMeshletBounds(
                 meshlet.bounds().minX(),
@@ -212,30 +217,6 @@ public final class ObjToMgiMain {
             }
         }
         return 0;
-    }
-
-    private static int materialSlotFor(List<Submesh> submeshes, int submeshIndex, Map<Object, Integer> materialSlots) {
-        if (submeshes.isEmpty()) {
-            return 0;
-        }
-        Object materialId = submeshes.get(submeshIndex).materialId();
-        if (materialId == null) {
-            return 0;
-        }
-        if (materialId instanceof Number number) {
-            int slot = number.intValue();
-            if (slot < 0) {
-                return 0;
-            }
-            return slot;
-        }
-        Integer existing = materialSlots.get(materialId);
-        if (existing != null) {
-            return existing;
-        }
-        int created = materialSlots.size() + 1;
-        materialSlots.put(materialId, created);
-        return created;
     }
 
     private static int parsePositive(String raw, String label) {

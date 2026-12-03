@@ -67,7 +67,7 @@ Acceptance on `origin/main`:
 - Omit only the eleven standalone cases listed below. The repro README maps them to the same
   regressions. Restoring the standalone examples after their respective fixes merge is optional.
 
-| Phase | Finding | Original program and case | Planned JUnit test | Expected exception |
+| Phase | Finding | Original program and case | JUnit test (Phase 1 implemented, Phase 4 planned) | Expected exception |
 |---|---|---|---|---|
 | 1 | R1 | `Cache.java` · `3b` | [`RuntimeGeometryCacheIOTest#rejectsSubmeshCountBeyondPayload`](../meshforge-runtime/src/test/java/org/dynamisengine/meshforge/runtime/cache/RuntimeGeometryCacheIOTest.java) | `IOException` |
 | 1 | R2 | `Mgi.java` · `1` | [`MgiReaderValidationTest#rejectsChunkCountBeyondDirectory`](../meshforge-mgi/src/test/java/org/dynamisengine/meshforge/mgi/MgiReaderValidationTest.java) | `MgiValidationException` |
@@ -81,14 +81,17 @@ Acceptance on `origin/main`:
 | 4 | R4 | `PlyOffRepro.java` · `ply-huge-count` | [`PlyMeshLoaderTest#rejectsVertexCountBeyondLimit`](../meshforge-loader/src/test/java/org/dynamisengine/meshforge/loader/PlyMeshLoaderTest.java) | `IOException` |
 | 4 | R4 | `PlyOffRepro.java` · `off-huge-count` | [`OffMeshLoaderTest#rejectsVertexCountBeyondLimit`](../meshforge-loader/src/test/java/org/dynamisengine/meshforge/loader/OffMeshLoaderTest.java) | `IOException` |
 
-Each row names a planned test in the normal Maven suite. Use a small fixture with an inconsistent
-length, or a small configured limit that the fixture just exceeds. For glTF nesting, check both
-sides of the depth limit. For meshopt, cover the cases from both review programs. Wrap the checked
-exception assertion in JUnit's `assertTimeoutPreemptively(Duration.ofSeconds(3), ...)`. Record
-the failing assertion on the pre-fix code and the passing result after the fix in the owning PR.
-For R1, assert `IOException` at the cache reader and separately check that the public loader
-rebuilds a valid cache. In the reviewed version, `MgiValidationException` extends
-`RuntimeException`. Phase 1 must address its checked-exception contract. Phase 0 introduces these test locations as commitments for Phases 1 and 4.
+Use a small bounded fixture for before-fix evidence. On fixed code also exercise the original
+overflow-scale field values from `afd86ad` at the allocation boundary, with a three-second
+`assertTimeoutPreemptively`. Where the JVM exposes per-thread allocation counters, measure inside
+the timeout worker and require less than 1 MiB plus the input size. R1 expects `IOException`
+from the cache reader. R2 expects `MgiValidationException`, which remains unchecked. The runtime
+loader rebuilds on either failure at the cache-read boundary. An invalid source asset still
+surfaces to the caller.
+
+Phase 1 covers Cache 3b and MGI cases 1–4. Phase 4 retains both meshopt cases, both glTF
+buffer-view fields, the PLY and OFF counts and both sides of the JSON depth limit. Use the
+reviewer's original values for the corresponding fixed validation paths in that phase.
 
 ## Phase 1. Files on disk: runtime cache and MGI
 
@@ -120,7 +123,7 @@ Phase 1 comes first because it adds `BAKE_VERSION`, which every later phase reli
   - A missing material (`null`) is distinct from slot 0.
   - The version is 1.1, and 1.0 files still read.
 - **Hostile MGI files:** malformed binary inputs covered by R2 raise `MgiValidationException` before
-  allocating beyond the file size. Exercise the four mapped cases using bounded fixtures.
+  allocating beyond the file size. Exercise the four mapped cases with bounded fixtures and the original overflow-scale field values.
 - **Trusted fast path:** non-finite positions and positions outside the stored bounds are rejected,
   in one O(n) pass.
 - **Inflate:** `RuntimePayloadCompression` inflate stops at `expectedBytes` and rejects anything
@@ -302,8 +305,8 @@ decision first:
 
 | Phase | IDs | PR | Merged | Notes |
 |---|---|---|---|---|
-| 0 | review artifacts | [#4](https://github.com/ljramones/MeshForge/pull/4) | [Merge status](https://github.com/ljramones/MeshForge/pull/4) | 30 artifact paths. Eleven cases mapped to Phase 1 and Phase 4 tests. |
-| 1 | F2 R1 R6 R7 F9 R2 R3 D10(release note) | | | |
+| 0 | review artifacts | [#4](https://github.com/ljramones/MeshForge/pull/4) | [`de0486d`](https://github.com/ljramones/MeshForge/commit/de0486d) | 30 artifact paths. Eleven cases mapped to Phase 1 and Phase 4 tests. |
+| 1 | F2 R1 R6 R7 F9 R2 R3 D10(release note) | [#5](https://github.com/ljramones/MeshForge/pull/5) | [Merge status](https://github.com/ljramones/MeshForge/pull/5) | Cache v3, bake version 1, MGI 1.1 and bounded inflation. |
 | 2 | F1 F3 F6 F7 F8 F10 F11 F12 D3 D9 | | | |
 | 3 | F4 F5 P2 D4 | | | |
 | 4 | L5 L9 L10 L1 L2 L3 L4 L6 L7 L8 L11 R4 R5 | | | |

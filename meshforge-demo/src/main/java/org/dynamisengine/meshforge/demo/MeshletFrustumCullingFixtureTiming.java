@@ -169,7 +169,7 @@ public final class MeshletFrustumCullingFixtureTiming {
         int maxTris
     ) throws Exception {
         Path sidecar = meshletSidecarPathFor(sourceObj);
-        if (Files.isRegularFile(sidecar)) {
+        if (MgiSidecars.reusable(sidecar, codec, MgiMeshDataCodec.RuntimeDecodeResult::meshletDataPresent)) {
             return sidecar;
         }
 

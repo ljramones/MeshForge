@@ -132,7 +132,7 @@ public final class MeshletMgiLoadVsRuntimeTiming {
             generatedSummary = summarizeGenerated(meshlets, indices.length / 3);
         }
 
-        Path prebaked = ensureMeshletSidecar(fixture, maxVerts, maxTris);
+        Path prebaked = ensureMeshletSidecar(codec, fixture, maxVerts, maxTris);
         byte[] sidecarBytes = Files.readAllBytes(prebaked);
         List<Long> loadNs = new ArrayList<>(runs);
         Summary loadedSummary = null;
@@ -177,9 +177,9 @@ public final class MeshletMgiLoadVsRuntimeTiming {
         );
     }
 
-    private static Path ensureMeshletSidecar(Path sourceObj, int maxVerts, int maxTris) throws Exception {
+    private static Path ensureMeshletSidecar(MgiMeshDataCodec codec, Path sourceObj, int maxVerts, int maxTris) throws Exception {
         Path sidecar = meshletSidecarPathFor(sourceObj);
-        if (Files.isRegularFile(sidecar)) {
+        if (MgiSidecars.reusable(sidecar, codec, MgiMeshDataCodec.RuntimeDecodeResult::meshletDataPresent)) {
             return sidecar;
         }
         ObjToMgiMain.main(new String[] {
