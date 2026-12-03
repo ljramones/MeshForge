@@ -13,6 +13,7 @@ Last updated: 2026-03-09
 - `docs/boundaries.md` - cross-library boundary rules
 - `docs/adr/0001-library-boundaries.md` - accepted boundary ADR
 - `docs/adr/0002-runtime-geometry-layout.md` - accepted runtime layout ADR
+- `docs/meshforge-noise-gpu-integration-plan.md` - how MeshForge, FastNoiseLite Nouveau and DynamisGPU fit together, with work items for Terrain, Sky and VFX
 
 ## Performance
 
