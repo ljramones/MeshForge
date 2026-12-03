@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.CRC32C;
 
 /**
  * Minimal MGI reader skeleton (header + chunk directory only).
@@ -12,20 +13,35 @@ import java.util.List;
 public final class MgiReader {
     public MgiFile read(byte[] bytes) throws IOException {
         if (bytes == null) {
-            throw new NullPointerException("bytes");
+            throw new MgiValidationException("missing MGI input");
         }
         ByteArrayInputStream in = new ByteArrayInputStream(bytes);
         MgiHeader header = readHeader(in);
 
+        List<MgiChunkEntry> chunks = readFileDirectory(in, header, bytes.length);
+        MgiValidator.validate(header, chunks, bytes.length);
+        if (header.version().equals(MgiVersion.V1_1)) {
+            var crc = new CRC32C();
+            for (var chunk : chunks) {
+                crc.reset();
+                crc.update(bytes, (int) chunk.offsetBytes(), (int) chunk.lengthBytes());
+                if ((int) crc.getValue() != chunk.crc32c()) {
+                    throw new MgiValidationException("CRC32C mismatch for chunk " + chunk.type());
+                }
+            }
+        }
+        return new MgiFile(header, chunks);
+    }
+
+    List<MgiChunkEntry> readFileDirectory(InputStream in, MgiHeader header, int fileSize) throws IOException {
         long currentOffset = MgiConstants.HEADER_SIZE_BYTES;
         long targetOffset = header.chunkDirectoryOffsetBytes();
+        MgiSizes.directory(header.chunkCount(), fileSize - targetOffset);
         if (targetOffset > currentOffset) {
             MgiIo.skipFully(in, targetOffset - currentOffset);
         }
 
-        List<MgiChunkEntry> chunks = readChunkDirectory(in, header.chunkCount());
-        MgiValidator.validate(header, chunks, bytes.length);
-        return new MgiFile(header, chunks);
+        return readChunkDirectory(in, header.chunkCount());
     }
 
     public MgiHeader readHeader(InputStream input) throws IOException {
@@ -41,14 +57,12 @@ public final class MgiReader {
         int meshCount = MgiIo.readIntLe(input);
         MgiIo.readIntLe(input); // reserved
 
-        return new MgiHeader(
-            magic,
-            new MgiVersion(major, minor),
-            flags,
-            chunkCount,
-            chunkDirectoryOffsetBytes,
-            meshCount
-        );
+        try {
+            return new MgiHeader(magic, new MgiVersion(major, minor), flags, chunkCount, chunkDirectoryOffsetBytes,
+                meshCount);
+        } catch (IllegalArgumentException ex) {
+            throw new MgiValidationException("Invalid MGI header: " + ex.getMessage(), ex);
+        }
     }
 
     public List<MgiChunkEntry> readChunkDirectory(InputStream input, int chunkCount) throws IOException {
@@ -56,17 +70,19 @@ public final class MgiReader {
             throw new NullPointerException("input");
         }
         if (chunkCount < 0) {
-            throw new IllegalArgumentException("chunkCount must be >= 0");
+            throw new MgiValidationException("chunkCount must be >= 0");
         }
 
-        ArrayList<MgiChunkEntry> entries = new ArrayList<>(chunkCount);
+        ArrayList<MgiChunkEntry> entries = new ArrayList<>();
         for (int i = 0; i < chunkCount; i++) {
             int type = MgiIo.readIntLe(input);
             int flags = MgiIo.readIntLe(input);
             long offset = MgiIo.readLongLe(input);
             long length = MgiIo.readLongLe(input);
-            MgiIo.readLongLe(input); // reserved
-            entries.add(new MgiChunkEntry(type, offset, length, flags));
+            int checksum = MgiIo.readIntLe(input);
+            MgiIo.readIntLe(input); // reserved
+            if (offset < 0 || length < 0) throw new MgiValidationException("negative chunk offset or length");
+            entries.add(new MgiChunkEntry(type, offset, length, flags, checksum));
         }
         return List.copyOf(entries);
     }

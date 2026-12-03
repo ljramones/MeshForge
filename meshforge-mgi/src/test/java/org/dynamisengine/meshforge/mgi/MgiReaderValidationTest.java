@@ -1,49 +1,109 @@
 package org.dynamisengine.meshforge.mgi;
 
+import com.sun.management.ThreadMXBean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
+import java.lang.management.ManagementFactory;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MgiReaderValidationTest {
 
     @Test
+    void readsReleasedV10AndChecksEachV11Chunk() throws Exception {
+        var path = Path.of(getClass().getResource("/compatibility/cube-v1.0.mgi").toURI());
+        byte[] old = Files.readAllBytes(path);
+        var codec = new MgiMeshDataCodec();
+        var mesh = codec.read(old);
+        assertEquals(36, mesh.indicesOrNull().length);
+        assertEquals(MgiVersion.V1_0, new MgiReader().read(old).header().version());
+        byte[] current = codec.write(mesh);
+        var file = new MgiReader().read(current);
+        assertEquals(MgiVersion.V1_1, file.header().version());
+        for (var chunk : file.chunks()) {
+            byte[] changed = current.clone();
+            changed[Math.toIntExact(chunk.offsetBytes())] ^= 1;
+            assertRejected(() -> codec.read(changed), "CRC32C");
+        }
+    }
+
+    @Test
     void rejectsChunkCountBeyondDirectory() throws Exception {
         byte[] bytes = validBytes();
-        assertRejected(() -> new MgiReader().read(java.util.Arrays.copyOf(bytes, bytes.length - 1)), "directory");
+        assertRejected(() -> new MgiReader().read(Arrays.copyOf(bytes, bytes.length - 1)), "directory");
+        var header = MgiHeader.v1(Integer.MAX_VALUE, MgiConstants.HEADER_SIZE_BYTES, 1);
+        var directory = new java.io.ByteArrayInputStream(bytes, MgiConstants.HEADER_SIZE_BYTES,
+            bytes.length - MgiConstants.HEADER_SIZE_BYTES);
+        assertBoundedAllocation("directory", bytes.length, () -> new MgiReader().readFileDirectory(directory, header, bytes.length));
     }
 
     @Test
     void rejectsVertexCountBeyondStream() throws Exception {
         rejectsInconsistentField(MgiChunkType.MESH_TABLE, 0, -1, "vertex");
+        byte[] triangle = new byte[36];
+        var entry = new MgiChunkEntry(MgiChunkType.VERTEX_STREAMS.id(), 0, triangle.length, 0);
+        var position = new MgiStaticMeshWriter.AttributeSpec(MgiStaticMeshWriter.SEM_POSITION, 3, 1, 12);
+        assertBoundedAllocation("vertices", triangle.length, () ->
+            MgiStaticMeshReader.decodeVertexStreams(triangle, entry, List.of(position), 178_956_971));
     }
 
     @Test
     void rejectsSchemaCountBeyondTable() throws Exception {
         rejectsInconsistentField(MgiChunkType.ATTRIBUTE_SCHEMA, 0, 4, "schema count");
+        var descriptors = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN);
+        assertBoundedAllocation("schema", descriptors.remaining(), () ->
+            MgiStaticMeshReader.decodeAttributeDescriptors(descriptors, 3 + 0x10000000));
     }
 
     @Test
     void rejectsSubmeshCountBeyondTable() throws Exception {
         rejectsInconsistentField(MgiChunkType.MESH_TABLE, 8, -1, "submesh");
+        byte[] table = new byte[16];
+        var entry = new MgiChunkEntry(MgiChunkType.SUBMESH_TABLE.id(), 0, table.length, 0);
+        assertBoundedAllocation("submeshes", table.length, () ->
+            MgiStaticMeshReader.decodeSubmeshes(table, entry, 1 + 0x40000000, MgiVersion.V1_0));
     }
 
     private static void rejectsInconsistentField(MgiChunkType type, int field, int value, String label) throws Exception {
         var codec = new MgiMeshDataCodec();
-        byte[] bytes = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(
+        byte[] bytes = Files.readAllBytes(Path.of(
             MgiReaderValidationTest.class.getResource("/compatibility/cube-v1.0.mgi").toURI()));
         MgiChunkEntry chunk = new MgiReader().read(bytes).chunks().stream()
             .filter(entry -> entry.type() == type.id()).findFirst().orElseThrow();
-        java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             .putInt(Math.toIntExact(chunk.offsetBytes()) + field, value);
         assertRejected(() -> codec.read(bytes), label);
     }
 
-    private static void assertRejected(org.junit.jupiter.api.function.Executable read, String field) {
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(3), () -> {
+    private static void assertBoundedAllocation(String field, int inputBytes, Executable validation) {
+        assertTimeoutPreemptively(Duration.ofSeconds(3), () -> {
+            var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+            boolean measure = bean != null && bean.isThreadAllocatedMemoryEnabled();
+            long before = measure ? bean.getCurrentThreadAllocatedBytes() : 0;
+            assertThrows(MgiValidationException.class, validation);
+            if (measure) {
+                long allocated = bean.getCurrentThreadAllocatedBytes() - before;
+                assertTrue(allocated < (1L << 20) + inputBytes, "allocated " + allocated);
+                System.out.println("MGI " + field + " count rejection allocated " + allocated + " bytes");
+            }
+        });
+    }
+
+    private static void assertRejected(Executable read, String field) {
+        assertTimeoutPreemptively(Duration.ofSeconds(3), () -> {
             var error = assertThrows(MgiValidationException.class, read);
-            org.junit.jupiter.api.Assertions.assertTrue(error.getMessage().contains(field), error::getMessage);
+            assertTrue(error.getMessage().contains(field), error::getMessage);
         });
     }
 

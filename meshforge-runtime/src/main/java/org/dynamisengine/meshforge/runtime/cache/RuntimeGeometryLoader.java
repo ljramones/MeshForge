@@ -2,30 +2,47 @@ package org.dynamisengine.meshforge.runtime.cache;
 
 import org.dynamisengine.meshforge.api.Pipelines;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
-import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.pack.packer.RuntimeMeshPacker;
 import org.dynamisengine.meshforge.pack.packer.RuntimePackPlan;
 import org.dynamisengine.meshforge.pack.packer.RuntimePackWorkspace;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
+import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
+import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.ReadOnlyFileSystemException;
 import java.util.Objects;
 
 /**
  * Canonical runtime geometry entry point for load-or-build cache flow.
  */
 public final class RuntimeGeometryLoader {
+    /** Increment when the bake produces different packed bytes. */
+    public static final int BAKE_VERSION = 1;
+    private static final System.Logger LOG = System.getLogger(RuntimeGeometryLoader.class.getName());
+    private final long pipelineHash;
+    @FunctionalInterface
+    interface CacheReader {
+        RuntimeGeometryPayload read(Path path, Long specHash, RuntimeGeometryCacheIO.BakeKey key) throws IOException;
+    }
+
+    private final CacheReader cacheReader;
     private final MeshLoaders loaders;
     private final PackSpec packSpec;
     private final long packSpecHash;
 
     public RuntimeGeometryLoader(MeshLoaders loaders, PackSpec packSpec) {
+        this(loaders, packSpec, RuntimeGeometryCacheIO::read);
+    }
+
+    RuntimeGeometryLoader(MeshLoaders loaders, PackSpec packSpec, CacheReader cacheReader) {
+        this.cacheReader = cacheReader;
         this.loaders = Objects.requireNonNull(loaders, "loaders");
         this.packSpec = Objects.requireNonNull(packSpec, "packSpec");
+        this.pipelineHash = RuntimeGeometryCacheIO.pipelineHash(loaders.cacheIdentity(), "validate;removeDegenerates;normalsIfMissing(180);tangentsIfUVAndMissing;bounds");
         this.packSpecHash = RuntimeGeometryCacheIO.packSpecHash(packSpec);
     }
 
@@ -63,7 +80,7 @@ public final class RuntimeGeometryLoader {
     }
 
     public Result load(Path sourceMesh, Path cacheFile, boolean forceRebuild) throws IOException {
-        Prepared prepared = preparePayload(sourceMesh, cacheFile, forceRebuild);
+        Prepared prepared = preparePayload(sourceMesh, cacheFile, forceRebuild, false);
         return new Result(prepared.payload(), prepared.source());
     }
 
@@ -76,20 +93,22 @@ public final class RuntimeGeometryLoader {
     }
 
     public PrebuildResult prebuild(Path sourceMesh, Path cacheFile, boolean forceRebuild) throws IOException {
-        Prepared prepared = preparePayload(sourceMesh, cacheFile, forceRebuild);
+        Prepared prepared = preparePayload(sourceMesh, cacheFile, forceRebuild, true);
         PrebuildStatus status = prepared.source() == Source.CACHE ? PrebuildStatus.REUSED : PrebuildStatus.BUILT;
         return new PrebuildResult(sourceMesh, cacheFile, status);
     }
 
-    private Prepared preparePayload(Path sourceMesh, Path cacheFile, boolean forceRebuild) throws IOException {
+    private Prepared preparePayload(Path sourceMesh, Path cacheFile, boolean forceRebuild, boolean requireWrite) throws IOException {
         if (!Files.isRegularFile(sourceMesh)) {
             throw new IOException("Missing source mesh: " + sourceMesh.toAbsolutePath());
         }
 
-        if (!RuntimeGeometryCachePolicy.shouldRebuild(sourceMesh, cacheFile, forceRebuild)) {
+        var stamp = RuntimeGeometryCachePolicy.SourceStamp.read(sourceMesh);
+        var key = new RuntimeGeometryCacheIO.BakeKey(stamp, BAKE_VERSION, pipelineHash);
+        if (!forceRebuild && Files.isRegularFile(cacheFile)) {
             try {
-                return new Prepared(RuntimeGeometryCacheIO.read(cacheFile, packSpecHash), Source.CACHE);
-            } catch (IOException ignored) {
+                return new Prepared(cacheReader.read(cacheFile, packSpecHash, key), Source.CACHE);
+            } catch (IOException | RuntimeException invalidCache) {
                 // Fall through to rebuild on incompatible/truncated/corrupt cache.
             }
         }
@@ -100,7 +119,17 @@ public final class RuntimeGeometryLoader {
         RuntimePackWorkspace workspace = new RuntimePackWorkspace();
         RuntimeMeshPacker.packPlannedInto(plan, workspace);
         RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromRuntimeWorkspace(plan.layout(), workspace);
-        RuntimeGeometryCacheIO.write(cacheFile, payload, packSpecHash);
+        try {
+            if (!stamp.equals(RuntimeGeometryCachePolicy.SourceStamp.read(sourceMesh))) {
+                throw new IOException("Source changed while baking " + sourceMesh);
+            }
+            RuntimeGeometryCacheIO.write(cacheFile, payload, packSpecHash, key);
+        } catch (IOException | ReadOnlyFileSystemException ex) {
+            if (requireWrite) {
+                throw ex;
+            }
+            LOG.log(System.Logger.Level.WARNING, "Could not write geometry cache " + cacheFile, ex);
+        }
         return new Prepared(payload, Source.REBUILT);
     }
 

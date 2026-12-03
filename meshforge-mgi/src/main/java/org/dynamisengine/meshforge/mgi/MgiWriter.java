@@ -58,7 +58,8 @@ public final class MgiWriter {
             MgiIo.writeIntLe(output, chunk.flags());
             MgiIo.writeLongLe(output, chunk.offsetBytes());
             MgiIo.writeLongLe(output, chunk.lengthBytes());
-            MgiIo.writeLongLe(output, 0L); // reserved
+            MgiIo.writeIntLe(output, chunk.crc32c());
+            MgiIo.writeIntLe(output, 0); // reserved
         }
     }
 

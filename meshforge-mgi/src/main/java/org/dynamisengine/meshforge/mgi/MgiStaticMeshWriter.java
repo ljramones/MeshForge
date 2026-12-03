@@ -1,11 +1,16 @@
 package org.dynamisengine.meshforge.mgi;
 
+import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.zip.CRC32C;
 
 /**
  * Package-private writer for MGI v1 static mesh geometry payloads.
@@ -34,216 +39,64 @@ final class MgiStaticMeshWriter {
         }
         validateMesh(mesh);
 
-        byte[] meshTableBytes = encodeMeshTable(mesh);
-        byte[] attrSchemaBytes = encodeAttributeSchema(mesh);
-        byte[] vertexBytes = encodeVertexStreams(mesh);
-        byte[] indexBytes = encodeIndices(mesh.indices());
-        byte[] submeshBytes = encodeSubmeshes(mesh.submeshes());
-        byte[] boundsBytes = mesh.boundsOrNull() == null ? null : encodeBounds(mesh.boundsOrNull());
-        byte[] metadataBytes = mesh.canonicalMetadataOrNull() == null
-            ? null
-            : encodeMetadata(mesh.canonicalMetadataOrNull());
-        byte[] meshletDescriptorBytes = mesh.meshletDataOrNull() == null
-            ? null
-            : encodeMeshletDescriptors(mesh.meshletDataOrNull().descriptors());
-        byte[] meshletRemapBytes = mesh.meshletDataOrNull() == null
-            ? null
-            : encodeIntArray(mesh.meshletDataOrNull().vertexRemap());
-        byte[] meshletTriangleBytes = mesh.meshletDataOrNull() == null
-            ? null
-            : encodeIntArray(mesh.meshletDataOrNull().triangles());
-        byte[] meshletBoundsBytes = mesh.meshletDataOrNull() == null
-            ? null
-            : encodeMeshletBounds(mesh.meshletDataOrNull().bounds());
-        byte[] meshletLodLevelBytes = mesh.meshletLodDataOrNull() == null
-            ? null
-            : encodeMeshletLodLevels(mesh.meshletLodDataOrNull().levels());
-        byte[] meshletStreamUnitBytes = mesh.meshletStreamingDataOrNull() == null
-            ? null
-            : encodeMeshletStreamUnits(mesh.meshletStreamingDataOrNull().units());
-        byte[] rtRegionBytes = mesh.rayTracingDataOrNull() == null
-            ? null
-            : encodeRayTracingRegions(mesh.rayTracingDataOrNull().regions());
-        byte[] tessellationRegionBytes = mesh.tessellationDataOrNull() == null
-            ? null
-            : encodeTessellationRegions(mesh.tessellationDataOrNull().regions());
-
-        long directoryOffset = MgiConstants.HEADER_SIZE_BYTES;
-        int chunkCount = 5;
-        if (boundsBytes != null) {
-            chunkCount++;
+        var chunks = new LinkedHashMap<MgiChunkType, byte[]>();
+        chunks.put(MgiChunkType.MESH_TABLE, encodeMeshTable(mesh));
+        chunks.put(MgiChunkType.ATTRIBUTE_SCHEMA, encodeAttributeSchema(mesh));
+        chunks.put(MgiChunkType.VERTEX_STREAMS, encodeVertexStreams(mesh));
+        chunks.put(MgiChunkType.INDEX_DATA, encodeIndices(mesh.indices()));
+        chunks.put(MgiChunkType.SUBMESH_TABLE, encodeSubmeshes(mesh.submeshes()));
+        if (!mesh.materialNames().isEmpty()) {
+            chunks.put(MgiChunkType.MATERIAL_NAMES,
+                MgiMaterialNames.encode(mesh.materialNames()));
         }
-        if (metadataBytes != null) {
-            chunkCount++;
+        if (mesh.boundsOrNull() != null) {
+            chunks.put(MgiChunkType.BOUNDS,
+                encodeBounds(mesh.boundsOrNull()));
         }
-        if (meshletDescriptorBytes != null) {
-            chunkCount += 4;
+        if (mesh.canonicalMetadataOrNull() != null) {
+            chunks.put(MgiChunkType.METADATA,
+                encodeMetadata(mesh.canonicalMetadataOrNull()));
         }
-        if (meshletLodLevelBytes != null) {
-            chunkCount++;
+        var meshlets = mesh.meshletDataOrNull();
+        if (meshlets != null) {
+            chunks.put(MgiChunkType.MESHLET_DESCRIPTORS, encodeMeshletDescriptors(meshlets.descriptors()));
+            chunks.put(MgiChunkType.MESHLET_VERTEX_REMAP, encodeIntArray(meshlets.vertexRemap()));
+            chunks.put(MgiChunkType.MESHLET_TRIANGLES, encodeIntArray(meshlets.triangles()));
+            chunks.put(MgiChunkType.MESHLET_BOUNDS, encodeMeshletBounds(meshlets.bounds()));
         }
-        if (meshletStreamUnitBytes != null) {
-            chunkCount++;
+        if (mesh.meshletLodDataOrNull() != null) {
+            chunks.put(MgiChunkType.MESHLET_LOD_LEVELS,
+                encodeMeshletLodLevels(mesh.meshletLodDataOrNull().levels()));
         }
-        if (rtRegionBytes != null) {
-            chunkCount++;
+        if (mesh.meshletStreamingDataOrNull() != null) {
+            chunks.put(MgiChunkType.MESHLET_STREAM_UNITS,
+                encodeMeshletStreamUnits(mesh.meshletStreamingDataOrNull().units()));
         }
-        if (tessellationRegionBytes != null) {
-            chunkCount++;
+        if (mesh.rayTracingDataOrNull() != null) {
+            chunks.put(MgiChunkType.RAY_TRACING_REGIONS,
+                encodeRayTracingRegions(mesh.rayTracingDataOrNull().regions()));
         }
-        long payloadOffset = directoryOffset + ((long) chunkCount * MgiConstants.CHUNK_ENTRY_SIZE_BYTES);
-
-        MgiChunkEntry meshTable = new MgiChunkEntry(MgiChunkType.MESH_TABLE.id(), payloadOffset, meshTableBytes.length, 0);
-        payloadOffset = meshTable.endExclusive();
-        MgiChunkEntry attrSchema = new MgiChunkEntry(MgiChunkType.ATTRIBUTE_SCHEMA.id(), payloadOffset, attrSchemaBytes.length, 0);
-        payloadOffset = attrSchema.endExclusive();
-        MgiChunkEntry vertices = new MgiChunkEntry(MgiChunkType.VERTEX_STREAMS.id(), payloadOffset, vertexBytes.length, 0);
-        payloadOffset = vertices.endExclusive();
-        MgiChunkEntry indices = new MgiChunkEntry(MgiChunkType.INDEX_DATA.id(), payloadOffset, indexBytes.length, 0);
-        payloadOffset = indices.endExclusive();
-        MgiChunkEntry submeshes = new MgiChunkEntry(MgiChunkType.SUBMESH_TABLE.id(), payloadOffset, submeshBytes.length, 0);
-        payloadOffset = submeshes.endExclusive();
-
-        ArrayList<MgiChunkEntry> entries = new ArrayList<>(chunkCount);
-        entries.add(meshTable);
-        entries.add(attrSchema);
-        entries.add(vertices);
-        entries.add(indices);
-        entries.add(submeshes);
-
-        MgiChunkEntry bounds = null;
-        if (boundsBytes != null) {
-            bounds = new MgiChunkEntry(MgiChunkType.BOUNDS.id(), payloadOffset, boundsBytes.length, 0);
-            entries.add(bounds);
-            payloadOffset = bounds.endExclusive();
-        }
-        MgiChunkEntry metadata = null;
-        if (metadataBytes != null) {
-            metadata = new MgiChunkEntry(MgiChunkType.METADATA.id(), payloadOffset, metadataBytes.length, 0);
-            entries.add(metadata);
-            payloadOffset = metadata.endExclusive();
+        if (mesh.tessellationDataOrNull() != null) {
+            chunks.put(MgiChunkType.TESSELLATION_REGIONS,
+                encodeTessellationRegions(mesh.tessellationDataOrNull().regions()));
         }
 
-        MgiChunkEntry meshletDescriptors = null;
-        MgiChunkEntry meshletRemap = null;
-        MgiChunkEntry meshletTriangles = null;
-        MgiChunkEntry meshletBounds = null;
-        if (meshletDescriptorBytes != null) {
-            meshletDescriptors = new MgiChunkEntry(
-                MgiChunkType.MESHLET_DESCRIPTORS.id(),
-                payloadOffset,
-                meshletDescriptorBytes.length,
-                0
-            );
-            payloadOffset = meshletDescriptors.endExclusive();
-            meshletRemap = new MgiChunkEntry(
-                MgiChunkType.MESHLET_VERTEX_REMAP.id(),
-                payloadOffset,
-                meshletRemapBytes.length,
-                0
-            );
-            payloadOffset = meshletRemap.endExclusive();
-            meshletTriangles = new MgiChunkEntry(
-                MgiChunkType.MESHLET_TRIANGLES.id(),
-                payloadOffset,
-                meshletTriangleBytes.length,
-                0
-            );
-            payloadOffset = meshletTriangles.endExclusive();
-            meshletBounds = new MgiChunkEntry(
-                MgiChunkType.MESHLET_BOUNDS.id(),
-                payloadOffset,
-                meshletBoundsBytes.length,
-                0
-            );
-            entries.add(meshletDescriptors);
-            entries.add(meshletRemap);
-            entries.add(meshletTriangles);
-            entries.add(meshletBounds);
-            payloadOffset = meshletBounds.endExclusive();
+        var header = new MgiHeader(MgiConstants.MAGIC, MgiVersion.V1_1, MgiConstants.FLAG_LITTLE_ENDIAN,
+            chunks.size(), MgiConstants.HEADER_SIZE_BYTES, 1);
+        long offset = header.chunkDirectoryOffsetBytes() + (long) chunks.size() * MgiConstants.CHUNK_ENTRY_SIZE_BYTES;
+        var entries = new ArrayList<MgiChunkEntry>(chunks.size());
+        var crc = new CRC32C();
+        for (var chunk : chunks.entrySet()) {
+            crc.reset();
+            crc.update(chunk.getValue());
+            entries.add(new MgiChunkEntry(chunk.getKey().id(), offset, chunk.getValue().length, 0, (int) crc.getValue()));
+            offset += chunk.getValue().length;
         }
-
-        MgiChunkEntry meshletLodLevels = null;
-        if (meshletLodLevelBytes != null) {
-            meshletLodLevels = new MgiChunkEntry(
-                MgiChunkType.MESHLET_LOD_LEVELS.id(),
-                payloadOffset,
-                meshletLodLevelBytes.length,
-                0
-            );
-            entries.add(meshletLodLevels);
-            payloadOffset = meshletLodLevels.endExclusive();
-        }
-        MgiChunkEntry meshletStreamUnits = null;
-        if (meshletStreamUnitBytes != null) {
-            meshletStreamUnits = new MgiChunkEntry(
-                MgiChunkType.MESHLET_STREAM_UNITS.id(),
-                payloadOffset,
-                meshletStreamUnitBytes.length,
-                0
-            );
-            entries.add(meshletStreamUnits);
-            payloadOffset = meshletStreamUnits.endExclusive();
-        }
-        MgiChunkEntry rtRegions = null;
-        if (rtRegionBytes != null) {
-            rtRegions = new MgiChunkEntry(
-                MgiChunkType.RAY_TRACING_REGIONS.id(),
-                payloadOffset,
-                rtRegionBytes.length,
-                0
-            );
-            entries.add(rtRegions);
-            payloadOffset = rtRegions.endExclusive();
-        }
-        MgiChunkEntry tessellationRegions = null;
-        if (tessellationRegionBytes != null) {
-            tessellationRegions = new MgiChunkEntry(
-                MgiChunkType.TESSELLATION_REGIONS.id(),
-                payloadOffset,
-                tessellationRegionBytes.length,
-                0
-            );
-            entries.add(tessellationRegions);
-            payloadOffset = tessellationRegions.endExclusive();
-        }
-        MgiHeader header = MgiHeader.v1(entries.size(), directoryOffset, 1);
-        long fileSize = payloadOffset;
-        MgiValidator.validate(header, List.copyOf(entries), fileSize);
-
-        ByteArrayOutputStream out = new ByteArrayOutputStream((int) fileSize);
-        MgiWriter writer = new MgiWriter();
+        var out = new ByteArrayOutputStream(Math.toIntExact(offset));
+        var writer = new MgiWriter();
         writer.writeHeader(out, header);
         writer.writeChunkDirectory(out, entries);
-        out.write(meshTableBytes);
-        out.write(attrSchemaBytes);
-        out.write(vertexBytes);
-        out.write(indexBytes);
-        out.write(submeshBytes);
-        if (boundsBytes != null) {
-            out.write(boundsBytes);
-        }
-        if (metadataBytes != null) {
-            out.write(metadataBytes);
-        }
-        if (meshletDescriptorBytes != null) {
-            out.write(meshletDescriptorBytes);
-            out.write(meshletRemapBytes);
-            out.write(meshletTriangleBytes);
-            out.write(meshletBoundsBytes);
-        }
-        if (meshletLodLevelBytes != null) {
-            out.write(meshletLodLevelBytes);
-        }
-        if (meshletStreamUnitBytes != null) {
-            out.write(meshletStreamUnitBytes);
-        }
-        if (rtRegionBytes != null) {
-            out.write(rtRegionBytes);
-        }
-        if (tessellationRegionBytes != null) {
-            out.write(tessellationRegionBytes);
-        }
+        for (byte[] payload : chunks.values()) out.writeBytes(payload);
         return out.toByteArray();
     }
 
@@ -278,7 +131,9 @@ final class MgiStaticMeshWriter {
             floats += mesh.uv0OrNull().length;
         }
 
-        ByteBuffer b = ByteBuffer.allocate(floats * Float.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        int size = Math.multiplyExact(floats, Float.BYTES);
+        for (var stream : mesh.extraStreams()) size = Math.addExact(size, stream.data().remaining());
+        ByteBuffer b = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
         for (float v : mesh.positions()) {
             b.putFloat(v);
         }
@@ -292,6 +147,7 @@ final class MgiStaticMeshWriter {
                 b.putFloat(v);
             }
         }
+        for (var stream : mesh.extraStreams()) b.put(stream.data());
         return b.array();
     }
 
@@ -310,7 +166,7 @@ final class MgiStaticMeshWriter {
             b.putInt(range.firstIndex());
             b.putInt(range.indexCount());
             b.putInt(range.materialSlot());
-            b.putInt(0);
+            b.putInt(range.noMaterial() ? -1 : 0);
         }
         return b.array();
     }
@@ -434,11 +290,20 @@ final class MgiStaticMeshWriter {
         if (mesh.uv0OrNull() != null) {
             specs.add(new AttributeSpec(SEM_UV0, 2, TYPE_FLOAT32, 8));
         }
+        var seen = EnumSet.noneOf(AttributeSemantic.class);
+        for (var stream : mesh.extraStreams()) {
+            if (!seen.add(stream.semantic()) || stream.data().remaining() != (long) mesh.vertexCount() * stream.format().bytesPerVertex()) {
+                throw new IllegalArgumentException("Invalid extra stream " + stream.semantic());
+            }
+            specs.add(new AttributeSpec(MgiVertexStream.semanticId(stream.semantic()), 4,
+                MgiVertexStream.typeId(stream.format()), stream.format().bytesPerVertex()));
+        }
         return specs;
     }
 
     static void validateMesh(MgiStaticMesh mesh) {
         int vertexCount = mesh.vertexCount();
+        if (mesh.indices().length % 3 != 0) throw new MgiValidationException("Incomplete indexed triangle");
         for (int idx : mesh.indices()) {
             if (idx < 0 || idx >= vertexCount) {
                 throw new MgiValidationException("index out of vertex range: " + idx + " / vertexCount=" + vertexCount);
@@ -522,6 +387,13 @@ final class MgiStaticMeshWriter {
             this.componentTypeId = componentTypeId;
             this.strideBytes = strideBytes;
 
+            if (semanticId >= 4) {
+                MgiVertexStream.semantic(semanticId);
+                if (components != 4 || strideBytes != MgiVertexStream.format(componentTypeId).bytesPerVertex()) {
+                    throw new MgiValidationException("Invalid four-component stream layout");
+                }
+                return;
+            }
             if (componentTypeId != TYPE_FLOAT32) {
                 throw new MgiValidationException("unsupported component type id: " + componentTypeId);
             }

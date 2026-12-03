@@ -12,6 +12,7 @@ public enum MgiChunkType {
     VERTEX_STREAMS(0x1003, true),
     INDEX_DATA(0x1004, true),
     SUBMESH_TABLE(0x1005, true),
+    MATERIAL_NAMES(0x1008, false),
     BOUNDS(0x1006, false),
     METADATA(0x1007, false),
     MESHLET_DESCRIPTORS(0x1101, false),

@@ -8,7 +8,11 @@ package org.dynamisengine.meshforge.mgi;
  * @param lengthBytes chunk payload length
  * @param flags chunk flags (reserved)
  */
-public record MgiChunkEntry(int type, long offsetBytes, long lengthBytes, int flags) {
+public record MgiChunkEntry(int type, long offsetBytes, long lengthBytes, int flags, int crc32c) {
+    public MgiChunkEntry(int type, long offsetBytes, long lengthBytes, int flags) {
+        this(type, offsetBytes, lengthBytes, flags, 0);
+    }
+
     public MgiChunkEntry {
         if (offsetBytes < 0L) {
             throw new IllegalArgumentException("offsetBytes must be >= 0");

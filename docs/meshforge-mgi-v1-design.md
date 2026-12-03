@@ -1,5 +1,29 @@
 # MeshForge MGI v1 Design
 
+## Implemented wire format
+
+The static mesh writer emits MGI 1.1. Both 1.0 and 1.1 decode through `MgiMeshDataCodec`.
+The 36-byte header and 32-byte directory entries stay little-endian. In a 1.1 directory
+entry, the first four bytes of the former eight-byte reserved field contain CRC32C over the
+chunk payload. The remaining four bytes are reserved. Readers verify each checksum before
+decoding geometry.
+
+Position, normal and UV0 retain their 1.0 layouts. Version 1.1 also defines semantic IDs
+4–7 for tangent, joints, weights and color, in that order. The four-word descriptor stores
+the semantic ID, component count, component type and stride in bytes. The four-component
+streams support F32x4, U16x4, U8x4, I32x4 and UNORM8x4 (component type IDs 1–5).
+The adapter writes set zero and reports an unsupported set or format during export.
+
+Submesh records carry first index, index count, numeric material slot and a binding tag.
+The 1.1 tag is zero for a bound material and −1 for a missing material. The optional
+`MATERIAL_NAMES` chunk (0x1008) starts with a 32-bit entry count. Each entry has a 32-bit
+slot, a 32-bit UTF-8 byte length and the name bytes. Assigned slots exclude all explicit
+numeric material IDs. Readers interpret 1.0 material slots as integers.
+
+Malformed byte input raises the unchecked `MgiValidationException`. Readers validate counts
+against available bytes before allocation and check finite positions and stored bounds before
+returning runtime geometry.
+
 ## 1. Purpose
 
 MGI (MeshForge Geometry Ingest) is the canonical MeshForge ingest format between source import and runtime packing.

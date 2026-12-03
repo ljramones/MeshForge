@@ -49,9 +49,9 @@ public record MgiMeshletData(
             if (remapEnd > vertexRemap.length) {
                 throw new IllegalArgumentException("meshlet descriptor remap range exceeds payload");
             }
-            long triIndexEnd = (long) descriptor.triangleOffset() + (long) descriptor.triangleCount() * 3L;
+            long triIndexEnd = ((long) descriptor.triangleOffset() + descriptor.triangleCount()) * 3L;
             if (triIndexEnd > triangles.length) {
-                throw new IllegalArgumentException("meshlet descriptor triangle range exceeds payload");
+                throw new MgiValidationException("meshlet descriptor triangle range exceeds payload");
             }
             if (descriptor.boundsIndex() >= bounds.size()) {
                 throw new IllegalArgumentException("meshlet descriptor boundsIndex out of range");

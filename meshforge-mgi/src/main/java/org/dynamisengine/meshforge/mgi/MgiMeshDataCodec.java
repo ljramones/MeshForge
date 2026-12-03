@@ -9,18 +9,19 @@ import org.dynamisengine.meshforge.core.bounds.Boundsf;
 import org.dynamisengine.meshforge.core.bounds.Spheref;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
-import org.dynamisengine.meshforge.ops.raytrace.RayTracingGeometryMetadata;
-import org.dynamisengine.meshforge.ops.raytrace.RayTracingGeometryRegionMetadata;
-import org.dynamisengine.meshforge.ops.tessellation.TessellationMetadata;
-import org.dynamisengine.meshforge.ops.tessellation.TessellationRegionMetadata;
 import org.dynamisengine.meshforge.core.topology.Topology;
 import org.dynamisengine.meshforge.ops.lod.MeshletLodLevelMetadata;
 import org.dynamisengine.meshforge.ops.lod.MeshletLodMetadata;
+import org.dynamisengine.meshforge.ops.raytrace.RayTracingGeometryMetadata;
+import org.dynamisengine.meshforge.ops.raytrace.RayTracingGeometryRegionMetadata;
 import org.dynamisengine.meshforge.ops.streaming.MeshletStreamUnitMetadata;
 import org.dynamisengine.meshforge.ops.streaming.MeshletStreamingMetadata;
+import org.dynamisengine.meshforge.ops.tessellation.TessellationMetadata;
+import org.dynamisengine.meshforge.ops.tessellation.TessellationRegionMetadata;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -163,7 +164,7 @@ public final class MgiMeshDataCodec {
 
     public RuntimeDecodeResult readForRuntime(byte[] bytes) throws IOException {
         if (bytes == null) {
-            throw new NullPointerException("bytes");
+            throw new MgiValidationException("missing MGI input");
         }
         MgiStaticMesh staticMesh = staticMeshCodec.read(bytes);
         MeshData meshData = toMeshData(staticMesh);
@@ -218,7 +219,16 @@ public final class MgiMeshDataCodec {
         float[] packedPositions = extractF32(positions, 3);
         float[] packedNormals = normals == null ? null : extractF32(normals, 3);
         float[] packedUv0 = uv0 == null ? null : extractF32(uv0, 2);
-        List<MgiSubmeshRange> ranges = convertSubmeshes(meshData.submeshes(), indices.length);
+        var extra = new ArrayList<MgiVertexStream>();
+        for (var key : meshData.attributeFormats().keySet()) {
+            if (key.setIndex() != 0) throw new IllegalArgumentException("Unsupported MGI attribute set " + key);
+            switch (key.semantic()) {
+                case POSITION, NORMAL, UV -> { }
+                default -> extra.add(MgiVertexStream.from(meshData.attribute(key.semantic(), 0)));
+            }
+        }
+        Map<Integer, String> names = new LinkedHashMap<>();
+        List<MgiSubmeshRange> ranges = convertSubmeshes(meshData.submeshes(), indices.length, names);
         MgiAabb bounds = toMgiAabb(meshData);
         MgiCanonicalMetadata metadata = canonicalMetadata(meshData, packedPositions);
         MgiRayTracingData rayTracingData = canonicalRayTracingData(ranges);
@@ -235,7 +245,7 @@ public final class MgiMeshDataCodec {
             rayTracingData,
             tessellationData,
             indices,
-            ranges
+            ranges, extra, names
         );
     }
 
@@ -253,9 +263,12 @@ public final class MgiMeshDataCodec {
             schema.add(AttributeSemantic.UV, 0, VertexFormat.F32x2);
         }
 
+        for (var extra : mesh.extraStreams()) schema.add(extra.semantic(), 0, extra.format());
         List<Submesh> submeshes = new ArrayList<>(mesh.submeshes().size());
         for (MgiSubmeshRange range : mesh.submeshes()) {
-            submeshes.add(new Submesh(range.firstIndex(), range.indexCount(), Integer.valueOf(range.materialSlot())));
+            Object material = mesh.materialNames().get(range.materialSlot());
+            if (material == null) material = range.materialSlot();
+            submeshes.add(new Submesh(range.firstIndex(), range.indexCount(), range.noMaterial() ? null : material));
         }
 
         MeshData data = new MeshData(
@@ -273,6 +286,7 @@ public final class MgiMeshDataCodec {
         if (mesh.uv0OrNull() != null) {
             writeAttribute(data.attribute(AttributeSemantic.UV, 0), mesh.uv0OrNull(), 2);
         }
+        for (var stream : mesh.extraStreams()) stream.copyTo(data.attribute(stream.semantic(), 0));
         if (mesh.boundsOrNull() != null) {
             data.setBounds(toBoundsf(mesh.boundsOrNull()));
         }
@@ -315,43 +329,41 @@ public final class MgiMeshDataCodec {
         }
     }
 
-    private static List<MgiSubmeshRange> convertSubmeshes(List<Submesh> source, int indexCount) {
+    private static List<MgiSubmeshRange> convertSubmeshes(List<Submesh> source, int indexCount, Map<Integer, String> names) {
         if (source.isEmpty()) {
             return List.of(new MgiSubmeshRange(0, indexCount, 0));
         }
 
+        var reserved = new HashSet<Integer>();
+        for (var submesh : source) {
+            if (submesh.materialId() instanceof Number n) reserved.add(n.intValue());
+        }
+        int nextSlot = 0;
         Map<Object, Integer> materialSlots = new LinkedHashMap<>();
         ArrayList<MgiSubmeshRange> out = new ArrayList<>(source.size());
         for (Submesh submesh : source) {
-            int slot = materialSlot(submesh.materialId(), materialSlots);
+            Object id = submesh.materialId();
+            int slot;
+            if (id instanceof Number number) {
+                slot = number.intValue();
+                if (slot < 0 || number.doubleValue() != slot) throw new IllegalArgumentException("Invalid material slot " + id);
+            } else {
+                if (id != null && !(id instanceof String)) throw new IllegalArgumentException("Unsupported material ID " + id);
+                if (!materialSlots.containsKey(id)) {
+                    while (reserved.contains(nextSlot)) nextSlot++;
+                    materialSlots.put(id, nextSlot++);
+                }
+                slot = materialSlots.get(id);
+                if (id instanceof String name) names.put(slot, name);
+            }
             long end = (long) submesh.firstIndex() + submesh.indexCount();
             if (submesh.firstIndex() < 0 || submesh.indexCount() < 0 || end > indexCount) {
                 throw new IllegalArgumentException("Submesh range exceeds index buffer: first=" + submesh.firstIndex()
                     + ", count=" + submesh.indexCount() + ", indexCount=" + indexCount);
             }
-            out.add(new MgiSubmeshRange(submesh.firstIndex(), submesh.indexCount(), slot));
+            out.add(new MgiSubmeshRange(submesh.firstIndex(), submesh.indexCount(), slot, id == null));
         }
         return List.copyOf(out);
-    }
-
-    private static int materialSlot(Object materialId, Map<Object, Integer> materialSlots) {
-        if (materialId == null) {
-            return 0;
-        }
-        if (materialId instanceof Number number) {
-            int slot = number.intValue();
-            if (slot < 0) {
-                throw new IllegalArgumentException("material slot must be >= 0");
-            }
-            return slot;
-        }
-        Integer existing = materialSlots.get(materialId);
-        if (existing != null) {
-            return existing;
-        }
-        int created = materialSlots.size() + 1;
-        materialSlots.put(materialId, created);
-        return created;
     }
 
     private static MgiAabb toMgiAabb(MeshData meshData) {

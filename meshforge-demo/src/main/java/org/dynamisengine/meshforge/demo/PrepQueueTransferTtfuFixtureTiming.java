@@ -441,7 +441,7 @@ public final class PrepQueueTransferTtfuFixtureTiming {
         boolean trusted
     ) throws Exception {
         Path mgi = mgiPathFor(sourceObj, trusted);
-        if (Files.isRegularFile(mgi)) {
+        if (MgiSidecars.reusable(mgi, codec, decoded -> true)) {
             return mgi;
         }
 

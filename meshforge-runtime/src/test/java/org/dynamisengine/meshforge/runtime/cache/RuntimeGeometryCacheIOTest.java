@@ -1,29 +1,59 @@
 package org.dynamisengine.meshforge.runtime.cache;
 
+import com.sun.management.ThreadMXBean;
 import org.dynamisengine.meshforge.api.Meshes;
 import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
-import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
+import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
+import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.lang.management.ManagementFactory;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.List;
-
-import org.dynamisengine.meshforge.core.mesh.Submesh;
-import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class RuntimeGeometryCacheIOTest {
+    @Test
+    void checksVertexIndexAndSubmeshRangesInLegacyPayload(@TempDir Path dir) throws Exception {
+        byte[] original = Files.readAllBytes(Path.of(getClass().getResource("/compatibility/cube-v2.mfgc").toURI()));
+        var fields = ByteBuffer.wrap(original);
+        int vertexLength = 42 + 16 * fields.getInt(38);
+        int indexLength = vertexLength + 4 + fields.getInt(vertexLength);
+        int indexData = indexLength + 4;
+        int firstSubmesh = indexData + fields.getInt(indexLength) + 4;
+        Path cache = dir.resolve("legacy.mfgc");
+        byte[] badVertices = original.clone();
+        ByteBuffer.wrap(badVertices).putInt(22, fields.getInt(22) + 1);
+        Files.write(cache, badVertices);
+        assertThrows(IOException.class, () -> RuntimeGeometryCacheIO.read(cache));
+        byte[] badIndex = original.clone();
+        ByteBuffer.wrap(badIndex).order(ByteOrder.LITTLE_ENDIAN).putShort(indexData, (short) 99);
+        Files.write(cache, badIndex);
+        assertThrows(IOException.class, () -> RuntimeGeometryCacheIO.read(cache));
+        byte[] badRange = original.clone();
+        ByteBuffer.wrap(badRange).putInt(firstSubmesh, fields.getInt(26) + 1);
+        Files.write(cache, badRange);
+        assertThrows(IOException.class, () -> RuntimeGeometryCacheIO.read(cache));
+    }
+
     @Test
     void readsReleasedV2AndWritesV3(@TempDir Path dir) throws Exception {
         Path old = Path.of(getClass().getResource("/compatibility/cube-v2.mfgc").toURI());
@@ -31,7 +61,7 @@ final class RuntimeGeometryCacheIOTest {
         assertEquals(36, payload.indexCount());
         Path current = dir.resolve("current.mfgc");
         RuntimeGeometryCacheIO.write(current, payload);
-        assertEquals(3, java.nio.ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
+        assertEquals(3, ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
     }
 
     @Test
@@ -50,18 +80,33 @@ final class RuntimeGeometryCacheIOTest {
             file.seek(file.getFilePointer() + indices);
             file.writeInt(-1);
         }
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(3),
+        assertTimeoutPreemptively(Duration.ofSeconds(3),
             () -> assertThrows(IOException.class, () -> RuntimeGeometryCacheIO.read(path)));
+        byte[] table = new byte[9];
+        var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(table));
+        assertTimeoutPreemptively(Duration.ofSeconds(3), () -> {
+            var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+            boolean measure = bean != null && bean.isThreadAllocatedMemoryEnabled();
+            long before = measure ? bean.getCurrentThreadAllocatedBytes() : 0;
+            assertThrows(IOException.class, () -> RuntimeGeometryCacheIO.readSubmeshes(input, 0x7FFFFFF0, 2, 3));
+            if (measure) {
+                long allocated = bean.getCurrentThreadAllocatedBytes() - before;
+                assertTrue(allocated < (1L << 20) + table.length, "allocated " + allocated);
+                System.out.println("Cache submesh count rejection allocated " + allocated + " bytes");
+            }
+        });
     }
 
     @Test
     void cacheIsReadableByOtherUsers(@TempDir Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+        Assumptions.assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
         Path path = dir.resolve("mesh.mfgc");
         var payload = MeshForgeGpuBridge.payloadFromPackedMesh(MeshPacker.pack(Meshes.cube(1), Packers.realtime()));
         RuntimeGeometryCacheIO.write(path, payload);
         var permissions = Files.getPosixFilePermissions(path);
-        org.junit.jupiter.api.Assertions.assertTrue(permissions.contains(java.nio.file.attribute.PosixFilePermission.OTHERS_READ));
+        Path control = Files.createFile(dir.resolve("permissions-control"),
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-r--r--")));
+        assertEquals(Files.getPosixFilePermissions(control), permissions);
     }
 
     @Test

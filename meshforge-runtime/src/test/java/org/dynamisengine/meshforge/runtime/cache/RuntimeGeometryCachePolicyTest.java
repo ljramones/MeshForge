@@ -8,7 +8,6 @@ import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class RuntimeGeometryCachePolicyTest {
@@ -36,11 +35,11 @@ final class RuntimeGeometryCachePolicyTest {
     }
 
     @Test
-    void doesNotRebuildWhenCacheIsNewer() throws Exception {
+    void rebuildsUnkeyedCacheEvenWhenItIsNewer() throws Exception {
         Path source = Files.createTempFile("meshforge-source-", ".obj");
         Path cache = Files.createTempFile("meshforge-cache-", ".mfgc");
         Files.setLastModifiedTime(source, FileTime.from(Instant.now().minusSeconds(60)));
         Files.setLastModifiedTime(cache, FileTime.from(Instant.now()));
-        assertFalse(RuntimeGeometryCachePolicy.shouldRebuild(source, cache, false));
+        assertTrue(RuntimeGeometryCachePolicy.shouldRebuild(source, cache, false));
     }
 }

@@ -49,7 +49,7 @@ public class Cache {
         Files.write(cache, bad);
         Files.setLastModifiedTime(cache, FileTime.fromMillis(System.currentTimeMillis() + 10_000));
         for (int i = 0; i < 2; i++) {
-            try { loader.load(c); System.out.println("3. load ok"); }
+            try { System.out.println("3. load attempt " + (i + 1) + ": " + loader.load(c).source()); }
             catch (Throwable t) { System.out.println("3. corrupt semantic ordinal, load attempt " + (i + 1) + " -> " + t); }
         }
         // 3c. semantic lie: vertexCount 1000x larger than payload is accepted
@@ -58,7 +58,7 @@ public class Cache {
         Files.write(cache, h.array());
         Files.setLastModifiedTime(cache, FileTime.fromMillis(System.currentTimeMillis() + 10_000));
         var lie = loader.load(c);
-        System.out.println("3c. vertexCount x1000 accepted: source=" + lie.source() + " vertexCount=" + lie.payload().vertexCount()
+        System.out.println("3c. vertexCount x1000: source=" + lie.source() + " vertexCount=" + lie.payload().vertexCount()
             + " vertexBytes=" + lie.payload().vertexBytes().remaining() + " stride=" + lie.payload().layout().strideBytes());
         // 3d. index payload flipped to an out-of-range vertex index accepted
         ByteBuffer k = ByteBuffer.wrap(good.clone());
@@ -68,7 +68,7 @@ public class Cache {
         Files.write(cache, k.array());
         Files.setLastModifiedTime(cache, FileTime.fromMillis(System.currentTimeMillis() + 10_000));
         var oob = loader.load(c);
-        System.out.println("3d. index 0x7777 (vertexCount=" + oob.payload().vertexCount() + ") accepted: source=" + oob.source()
+        System.out.println("3d. index 0x7777 (vertexCount=" + oob.payload().vertexCount() + "): source=" + oob.source()
             + " firstIndex=" + (oob.payload().indexBytes().order(ByteOrder.LITTLE_ENDIAN).getShort(0) & 0xFFFF));
 
         // 4. Read-only asset directory: source loads fine but load() fails because the sidecar write fails

@@ -1,6 +1,5 @@
 package org.dynamisengine.meshforge.mgi;
 
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -27,7 +26,7 @@ final class MgiIo {
         int b2 = in.read();
         int b3 = in.read();
         if ((b0 | b1 | b2 | b3) < 0) {
-            throw new EOFException("Unexpected EOF while reading int LE");
+            throw new MgiValidationException("Unexpected EOF while reading int LE");
         }
         return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
     }
@@ -51,7 +50,7 @@ final class MgiIo {
             long skipped = in.skip(remaining);
             if (skipped <= 0L) {
                 if (in.read() < 0) {
-                    throw new EOFException("Unexpected EOF while skipping bytes");
+                    throw new MgiValidationException("Unexpected EOF while skipping bytes");
                 }
                 remaining -= 1L;
             } else {

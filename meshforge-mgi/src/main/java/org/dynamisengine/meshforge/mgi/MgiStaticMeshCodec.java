@@ -1,5 +1,6 @@
 package org.dynamisengine.meshforge.mgi;
 
+import java.nio.BufferUnderflowException;
 import java.io.IOException;
 
 /**
@@ -16,6 +17,10 @@ public final class MgiStaticMeshCodec {
     }
 
     public MgiStaticMesh read(byte[] bytes) throws IOException {
-        return reader.read(bytes);
+        try {
+            return reader.read(bytes);
+        } catch (IllegalArgumentException | IndexOutOfBoundsException | BufferUnderflowException ex) {
+            throw new MgiValidationException("Invalid static mesh: " + ex.getMessage(), ex);
+        }
     }
 }

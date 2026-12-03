@@ -37,12 +37,16 @@ public class Mgi {
         tb.putFloat((int) vs.offsetBytes(), Float.NaN);
         MgiChunkEntry bc = chunk(f, MgiChunkType.BOUNDS);
         for (int i = 0; i < 6; i++) tb.putFloat((int) bc.offsetBytes() + 4 * i, 0f);
-        var dec = new MgiMeshDataCodec().readForRuntime(t);
-        System.out.println("5. NaN position + zero bounds: trustedCanonical=" + dec.trustedCanonical() + " degenerateFree=" + dec.degenerateFree()
-            + " hasPrebakedBounds=" + dec.hasPrebakedBounds());
-        MeshData fast = Pipelines.realtimeFast(dec.meshData(), true, dec.trustedCanonical(), dec.degenerateFree(), dec.hasPrebakedBounds());
-        System.out.println("   trusted fast path output: pos0.x=" + fast.attribute(AttributeSemantic.POSITION, 0).getFloat(0, 0)
-            + " bounds=" + fast.boundsOrNull().aabb());
+        // Keep the checksums valid so this probes position and bounds validation.
+        if (f.header().version().equals(MgiVersion.V1_1)) {
+            for (var entry : List.of(vs, bc)) {
+                var crc = new java.util.zip.CRC32C();
+                crc.update(t, (int) entry.offsetBytes(), (int) entry.lengthBytes());
+                int directoryEntry = directoryStart + f.chunks().indexOf(entry) * MgiConstants.CHUNK_ENTRY_SIZE_BYTES;
+                tb.putInt(directoryEntry + 24, (int) crc.getValue());
+            }
+        }
+        attempt("5. NaN position + zero bounds", t);
 
         // 6. meshlet triangleOffset bounds check inconsistent with loop (offset used as int index in check, triangle index in loop)
         int[] remap = {0, 1, 2, 3};

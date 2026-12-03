@@ -3,6 +3,7 @@ package org.dynamisengine.meshforge.ops.compress.gpu;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.util.Objects;
+import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
@@ -51,7 +52,7 @@ public final class RuntimePayloadCompression {
 
         byte[] out = switch (mode) {
             case NONE -> payloadBytes.clone();
-            case DEFLATE -> inflate(payloadBytes);
+            case DEFLATE -> inflate(payloadBytes, expectedBytes);
         };
         if (out.length != expectedBytes) {
             throw new IllegalArgumentException(
@@ -82,27 +83,28 @@ public final class RuntimePayloadCompression {
         }
     }
 
-    private static byte[] inflate(byte[] source) {
+    private static byte[] inflate(byte[] source, int expectedBytes) {
         Inflater inflater = new Inflater();
         inflater.setInput(source);
-        try (ByteArrayOutputStream out = new ByteArrayOutputStream(source.length * 2)) {
-            byte[] buffer = new byte[BUFFER_CHUNK_BYTES];
+        // Grow only as data arrives. A declared output size alone must never trigger allocation.
+        var out = new ByteArrayOutputStream(Math.min(BUFFER_CHUNK_BYTES, expectedBytes));
+        byte[] buffer = new byte[BUFFER_CHUNK_BYTES];
+        try {
             while (!inflater.finished()) {
-                int written = inflater.inflate(buffer);
-                if (written == 0) {
-                    if (inflater.needsInput()) {
-                        break;
-                    }
-                    if (inflater.needsDictionary()) {
-                        throw new IllegalArgumentException("inflate requires dictionary");
-                    }
-                } else {
-                    out.write(buffer, 0, written);
+                int remaining = expectedBytes - out.size();
+                int limit = remaining < buffer.length ? remaining + 1 : buffer.length;
+                int written = inflater.inflate(buffer, 0, limit);
+                if (written > remaining) {
+                    throw new IllegalArgumentException("inflate output exceeds expected size");
                 }
+                if (written == 0 && !inflater.finished()) {
+                    throw new IllegalArgumentException("incomplete deflate stream or missing dictionary");
+                }
+                out.write(buffer, 0, written);
             }
             return out.toByteArray();
-        } catch (Exception ex) {
-            throw new IllegalArgumentException("inflate failed", ex);
+        } catch (DataFormatException ex) {
+            throw new IllegalArgumentException("invalid deflate stream", ex);
         } finally {
             inflater.end();
         }

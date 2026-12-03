@@ -10,6 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class MgiMeshletModelTest {
 
     @Test
+    void checksTriangleOffsetsInTriangleUnits() {
+        assertThrows(MgiValidationException.class, () -> new MgiMeshletData(
+            List.of(new MgiMeshletDescriptor(0, 0, 0, 4, 3, 2, 0, 0)),
+            new int[]{0, 1, 2, 3}, new int[12], List.of(new MgiMeshletBounds(0, 0, 0, 1, 1, 1))));
+    }
+
+    @Test
     void acceptsValidMeshletModel() {
         MgiMeshletData data = new MgiMeshletData(
             List.of(new MgiMeshletDescriptor(0, 0, 0, 4, 0, 2, 0, 0)),

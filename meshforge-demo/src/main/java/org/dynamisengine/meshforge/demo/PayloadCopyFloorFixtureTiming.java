@@ -179,7 +179,7 @@ public final class PayloadCopyFloorFixtureTiming {
 
     private static Path ensureTrustedMgiFixture(MeshLoaders loaders, MgiMeshDataCodec codec, Path sourceObj) throws Exception {
         Path trusted = trustedMgiPathFor(sourceObj);
-        if (Files.isRegularFile(trusted)) {
+        if (MgiSidecars.reusable(trusted, codec, decoded -> true)) {
             return trusted;
         }
 

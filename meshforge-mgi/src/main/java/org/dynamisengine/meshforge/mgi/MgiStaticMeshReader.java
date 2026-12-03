@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -31,12 +32,13 @@ final class MgiStaticMeshReader {
 
     MgiStaticMesh read(byte[] bytes) throws IOException {
         if (bytes == null) {
-            throw new NullPointerException("bytes");
+            throw new MgiValidationException("missing MGI input");
         }
 
         MgiReader reader = new MgiReader();
         MgiFile file = reader.read(bytes);
 
+        if (file.header().meshCount() != 1) throw new MgiValidationException("Expected one static mesh");
         Map<MgiChunkType, MgiChunkEntry> byType = new EnumMap<>(MgiChunkType.class);
         for (MgiChunkEntry entry : file.chunks()) {
             MgiChunkType type = MgiChunkType.fromId(entry.type());
@@ -66,19 +68,18 @@ final class MgiStaticMeshReader {
         int indexCount = meshTable[1];
         int submeshCount = meshTable[2];
 
+        MgiSizes.vertices(vertexCount, 3 * Float.BYTES, verticesEntry.lengthBytes());
+        MgiSizes.submeshes(submeshCount, submeshEntry.lengthBytes());
+        MgiSizes.requireFits("index count", indexCount, Integer.BYTES, indicesEntry.lengthBytes());
+        if (indexCount % 3 != 0) throw new MgiValidationException("Incomplete indexed triangle");
         List<MgiStaticMeshWriter.AttributeSpec> specs = decodeAttributeSchema(bytes, attrSchemaEntry);
         DecodedStreams streams = decodeVertexStreams(bytes, verticesEntry, specs, vertexCount);
 
         int[] indices = decodeIntPayload(bytes, indicesEntry, indexCount);
-        int[] submeshInts = decodeIntPayload(bytes, submeshEntry, submeshCount * SUBMESH_ENTRY_INTS);
-
-        MgiSubmeshRange[] ranges = new MgiSubmeshRange[submeshCount];
-        for (int i = 0; i < submeshCount; i++) {
-            int base = i * SUBMESH_ENTRY_INTS;
-            ranges[i] = new MgiSubmeshRange(submeshInts[base], submeshInts[base + 1], submeshInts[base + 2]);
-        }
+        var ranges = decodeSubmeshes(bytes, submeshEntry, submeshCount, file.header().version());
 
         MgiAabb bounds = decodeBounds(bytes, boundsEntry);
+        validatePositions(streams.positions, bounds);
         MgiCanonicalMetadata metadata = decodeMetadata(bytes, metadataEntry);
         MgiMeshletData meshletData = decodeMeshlets(
             bytes,
@@ -105,10 +106,24 @@ final class MgiStaticMeshReader {
             rayTracingData,
             tessellationData,
             indices,
-            List.of(ranges)
+            ranges, streams.extraStreams, MgiMaterialNames.decode(bytes, byType.get(MgiChunkType.MATERIAL_NAMES))
         );
         MgiStaticMeshWriter.validateMesh(mesh);
         return mesh;
+    }
+
+    static List<MgiSubmeshRange> decodeSubmeshes(byte[] bytes, MgiChunkEntry entry, int submeshCount, MgiVersion version) {
+        MgiSizes.submeshes(submeshCount, entry.lengthBytes());
+        int[] submeshInts = decodeIntPayload(bytes, entry, submeshCount * SUBMESH_ENTRY_INTS);
+
+        MgiSubmeshRange[] ranges = new MgiSubmeshRange[submeshCount];
+        for (int i = 0; i < submeshCount; i++) {
+            int base = i * SUBMESH_ENTRY_INTS;
+            int tag = version.equals(MgiVersion.V1_0) ? 0 : submeshInts[base + 3];
+            if (tag != 0 && tag != -1) throw new MgiValidationException("Invalid material binding");
+            ranges[i] = new MgiSubmeshRange(submeshInts[base], submeshInts[base + 1], submeshInts[base + 2], tag == -1);
+        }
+        return List.of(ranges);
     }
 
     private static List<MgiStaticMeshWriter.AttributeSpec> decodeAttributeSchema(byte[] bytes, MgiChunkEntry entry) {
@@ -122,14 +137,19 @@ final class MgiStaticMeshReader {
         }
 
         int count = b.getInt();
+        return decodeAttributeDescriptors(b, count);
+    }
+
+    static List<MgiStaticMeshWriter.AttributeSpec> decodeAttributeDescriptors(ByteBuffer b, int count) {
         if (count <= 0) {
             throw new MgiValidationException("attribute schema must contain at least one attribute");
         }
-        if (b.remaining() != count * 4 * Integer.BYTES) {
-            throw new MgiValidationException("attribute schema length/count mismatch");
+        MgiSizes.schema(count, b.remaining());
+        if (b.remaining() != (long) count * 4 * Integer.BYTES) {
+            throw new MgiValidationException("attribute schema count/length mismatch");
         }
 
-        boolean hasPosition = false;
+        var seen = new HashSet<Integer>();
         ArrayList<MgiStaticMeshWriter.AttributeSpec> specs = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             int semantic = b.getInt();
@@ -137,19 +157,17 @@ final class MgiStaticMeshReader {
             int componentType = b.getInt();
             int strideBytes = b.getInt();
             MgiStaticMeshWriter.AttributeSpec spec = new MgiStaticMeshWriter.AttributeSpec(semantic, components, componentType, strideBytes);
-            if (semantic == SEM_POSITION) {
-                hasPosition = true;
-            }
+            if (!seen.add(semantic)) throw new MgiValidationException("Duplicate attribute semantic");
             specs.add(spec);
         }
 
-        if (!hasPosition) {
+        if (!seen.contains(SEM_POSITION)) {
             throw new MgiValidationException("attribute schema missing POSITION");
         }
         return List.copyOf(specs);
     }
 
-    private static DecodedStreams decodeVertexStreams(
+    static DecodedStreams decodeVertexStreams(
         byte[] bytes,
         MgiChunkEntry entry,
         List<MgiStaticMeshWriter.AttributeSpec> specs,
@@ -165,17 +183,20 @@ final class MgiStaticMeshReader {
         float[] normals = null;
         float[] uv0 = null;
 
+        var extra = new ArrayList<MgiVertexStream>();
         for (MgiStaticMeshWriter.AttributeSpec spec : specs) {
-            int floatCount = vertexCount * spec.components;
-            int byteCount = floatCount * Float.BYTES;
-            if (b.remaining() < byteCount) {
-                throw new MgiValidationException("vertex stream underflow for attribute semantic=" + spec.semanticId);
+            MgiSizes.vertices(vertexCount, spec.strideBytes, b.remaining());
+            int length = vertexCount * spec.strideBytes;
+            if (spec.semanticId >= 4) {
+                byte[] data = new byte[length];
+                b.get(data);
+                extra.add(new MgiVertexStream(MgiVertexStream.semantic(spec.semanticId),
+                    MgiVertexStream.format(spec.componentTypeId), ByteBuffer.wrap(data)));
+                continue;
             }
-
-            float[] values = new float[floatCount];
-            for (int i = 0; i < values.length; i++) {
-                values[i] = b.getFloat();
-            }
+            float[] values = new float[vertexCount * spec.components];
+            b.asFloatBuffer().get(values);
+            b.position(b.position() + length);
 
             if (spec.semanticId == SEM_POSITION) {
                 positions = values;
@@ -193,7 +214,7 @@ final class MgiStaticMeshReader {
             throw new MgiValidationException("vertex stream missing POSITION payload");
         }
 
-        return new DecodedStreams(positions, normals, uv0);
+        return new DecodedStreams(positions, normals, uv0, extra);
     }
 
     static int[] decodeIntPayload(byte[] bytes, MgiChunkEntry entry, int expectedCount) {
@@ -207,6 +228,17 @@ final class MgiStaticMeshReader {
             out[i] = b.getInt();
         }
         return out;
+    }
+
+    private static void validatePositions(float[] positions, MgiAabb bounds) {
+        for (int i = 0; i < positions.length; i += 3) {
+            float x = positions[i], y = positions[i + 1], z = positions[i + 2];
+            if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)
+                || (bounds != null && (x < bounds.minX() || x > bounds.maxX()
+                || y < bounds.minY() || y > bounds.maxY() || z < bounds.minZ() || z > bounds.maxZ()))) {
+                throw new MgiValidationException("Non-finite position or position outside stored bounds at vertex " + i / 3);
+            }
+        }
     }
 
     private static MgiAabb decodeBounds(byte[] bytes, MgiChunkEntry entry) {
@@ -450,6 +482,6 @@ final class MgiStaticMeshReader {
         return entry;
     }
 
-    record DecodedStreams(float[] positions, float[] normals, float[] uv0) {
+    record DecodedStreams(float[] positions, float[] normals, float[] uv0, List<MgiVertexStream> extraStreams) {
     }
 }

@@ -10,7 +10,7 @@ Default cache location is a sidecar file next to the source asset:
 
 ```text
 models/lucy.obj
-models/lucy.mfgc
+models/lucy.obj.mfgc
 ```
 
 Policy helper:
@@ -30,7 +30,7 @@ Cache is accepted only when all checks pass:
 - endianness is supported
 - flags are supported and consistent with payload
 - layout hash matches decoded layout metadata
-- payload is complete (not truncated/corrupt)
+- byte counts agree with the layout, indices and submesh ranges fit the geometry, and the CRC32C matches
 
 Validation implementation:
 
@@ -42,7 +42,8 @@ Rebuild when any condition is true:
 
 - forced rebuild requested
 - cache file missing
-- source asset timestamp is newer than cache
+- source size or modification time differs from the recorded value, including an older timestamp
+- bake version, loader-registry identity or prep operations differ
 - the stored packing fingerprint is missing or differs from the requested pack specification
 - cache validation fails (header/flags/hash/corruption mismatch)
 
@@ -72,7 +73,10 @@ Canonical integration utility:
 ## Writing Policy (Current)
 
 - cache write is synchronous after successful source import + runtime prep + planned pack
-- no background or offline cache build is required in the current baseline
+- the writer flushes and forces the temporary file before replacing the destination, using an atomic move where supported
+- on POSIX systems the writer requests mode 0644, subject to the process umask
+- if persistence fails, `load` logs a warning and returns the rebuilt geometry. `prebuild` reports the write failure
+- built-in registries have stable identities. A custom `MeshLoaders.Builder.build()` gets an instance-specific identity. Use `build("application-importers/2")` to reuse its cache across processes, and change the identity when importer behaviour changes.
 
 ## Future Extensions
 

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Registry-based format dispatcher for mesh file loaders.
@@ -14,7 +15,15 @@ import java.util.Map;
 public final class MeshLoaders {
     private final Map<String, MeshFileLoader> byExtension;
 
-    private MeshLoaders(Map<String, MeshFileLoader> byExtension) {
+    private final String cacheIdentity;
+
+    /** Identity of this loader configuration for persistent bake caches. */
+    public String cacheIdentity() {
+        return cacheIdentity;
+    }
+
+    private MeshLoaders(Map<String, MeshFileLoader> byExtension, String cacheIdentity) {
+        this.cacheIdentity = cacheIdentity;
         this.byExtension = byExtension;
     }
 
@@ -28,7 +37,7 @@ public final class MeshLoaders {
         builder.register("stl", MeshLoaderFactory.stl());
         builder.register("ply", MeshLoaderFactory.ply());
         builder.register("off", MeshLoaderFactory.off());
-        return builder.build();
+        return builder.build("meshforge.defaults.fast/1");
     }
 
     /**
@@ -40,7 +49,7 @@ public final class MeshLoaders {
         builder.register("stl", MeshLoaderFactory.stl());
         builder.register("ply", MeshLoaderFactory.ply());
         builder.register("off", MeshLoaderFactory.off());
-        return builder.build();
+        return builder.build("meshforge.defaults.legacy/1");
     }
 
     /**
@@ -78,7 +87,7 @@ public final class MeshLoaders {
             .register("iges", MeshLoaderFactory.cadIges())
             .register("igs", MeshLoaderFactory.cadIges())
             .register("fxml", MeshLoaderFactory.fxml())
-            .build();
+            .build("meshforge.planned/1");
     }
 
     /**
@@ -138,7 +147,15 @@ public final class MeshLoaders {
         }
 
         public MeshLoaders build() {
-            return new MeshLoaders(Map.copyOf(loaders));
+            return build(UUID.randomUUID().toString());
+        }
+
+        /** Supply a stable, versioned identity to share caches across equivalent custom registries. */
+        public MeshLoaders build(String cacheIdentity) {
+            if (cacheIdentity == null || cacheIdentity.isBlank()) {
+                throw new IllegalArgumentException("cacheIdentity must not be blank");
+            }
+            return new MeshLoaders(Map.copyOf(loaders), cacheIdentity);
         }
     }
 }

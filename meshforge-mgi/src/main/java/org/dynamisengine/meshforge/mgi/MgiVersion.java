@@ -9,6 +9,8 @@ package org.dynamisengine.meshforge.mgi;
 public record MgiVersion(int major, int minor) {
     public static final MgiVersion V1_0 = new MgiVersion(1, 0);
 
+    public static final MgiVersion V1_1 = new MgiVersion(1, 1);
+
     public MgiVersion {
         if (major <= 0) {
             throw new IllegalArgumentException("major must be > 0");
