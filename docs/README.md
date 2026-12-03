@@ -21,6 +21,7 @@ Last updated: 2026-03-09
 - `docs/performance-profile.md` - measurement rules and profiler workflow
 - `docs/perf-baseline.md` - baseline policy and tracked benchmark values
 - `docs/meshforge-review-2026-12-03.md` - full code review with findings, measured comparison against meshoptimizer, and suggested order of work
+- `docs/meshforge-review-2026-12-03-work-order.md` - phased work order for fixing the review findings, with defaults, targets and a status table
 - `tools/benchmarks/meshopt-compare/` - side-by-side MeshForge vs meshoptimizer comparison on any mesh
 - `perf/baseline.csv` - perf-gate input
 

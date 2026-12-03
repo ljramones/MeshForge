@@ -1,0 +1,285 @@
+# Work order: fixes from the 2026-12-03 MeshForge review
+
+Status: Issued 2026-12-03. Owner review comes after Phase 5.
+
+| | |
+|---|---|
+| Implementer | Codex |
+| Reviewer | Claude, against this document and `docs/meshforge-review-2026-12-03.md` |
+| Inputs | `docs/meshforge-review-2026-12-03.md`, which defines the finding IDs (F, L, R, P, D, M, T) and the file and line of each problem |
+| Repro programs | `tools/review-repros/2026-12-03/` (README maps programs to IDs) |
+| Comparison tool | `tools/benchmarks/meshopt-compare/run.sh` |
+
+Every finding below was reproduced against commit `4c7714e`. Since then `main` has changed only
+documentation, so all findings still apply.
+
+## Rules
+
+1. **One phase, one pull request.** Phase 4 may be split in two. Branch from current `main`.
+   Merge only after CI is green.
+2. **Test first.**
+   - For each ID, add a JUnit test in the module that owns the code. Base it on the repro.
+   - Run the test before the fix and record that it failed.
+   - Every fixed ID must end with a test that would catch it again.
+3. **Stay in scope.**
+   - Fix only the IDs listed for the phase.
+   - If you find a new problem, list it in the pull request as a new finding and leave it unfixed.
+4. **Use the defaults in the "Decisions" section.** If you must deviate, say so in the pull
+   request and explain why.
+5. **No new runtime dependencies.**
+   - LWJGL, DynamisGPU and noise libraries stay out of `meshforge*/src/main`.
+   - `scripts/ci_guardrails.sh` must pass.
+   - JDK classes are fine (for example `java.util.zip.CRC32C`).
+6. **Version file formats.**
+   - Any change to the bytes of a packed payload or cache bumps `BAKE_VERSION` (added in Phase 1).
+   - Any change to the `.mfgc` layout bumps `RuntimeGeometryCacheIO.VERSION`.
+   - Any change to the MGI layout bumps `MgiVersion`. Readers keep accepting MGI 1.0.
+7. **Keep docs true.** Update the format docs, `API.md` and `docs/releases/` in the same pull
+   request as the change.
+8. **Prove the repository state.** At the end of every phase, the pull request or your report must
+   include all of the following:
+   - the merged pull request URL;
+   - the output of `git fetch && git status -sb` on `main`, showing a clean tree in sync with
+     `origin/main`;
+   - `git log --oneline -5 origin/main`;
+   - the tails of `mvn -B clean verify` and `scripts/ci_guardrails.sh`;
+   - for each ID: the test name, and the repro output after the fix.
+
+   Do not report a phase as committed, merged or done unless that output shows it.
+9. **Keep the review artifacts.** Do not delete `tools/review-repros/2026-12-03/` or edit
+   `docs/meshforge-review-2026-12-03.md`. Record progress in the status table at the end of this
+   file.
+
+## Phase 0. Land the review artifacts
+
+Merge the local branch `review/meshforge-2026-12-03` into `main` through a pull request. The
+branch is one commit on top of `b78394f`, plus this work order. It contains:
+- the review;
+- the repro programs;
+- the comparison tool;
+- a docs index entry.
+
+Acceptance: these files are on `origin/main`:
+- `docs/meshforge-review-2026-12-03.md`
+- this work order
+- `tools/review-repros/2026-12-03/`
+- `tools/benchmarks/meshopt-compare/`
+
+## Phase 1. Files on disk: runtime cache and MGI
+
+**IDs:** F2, R1, R6, R7, F9, R2, R3. Also correct the `docs/releases/1.2.0.md` statement that the
+cache format is unchanged (D10). It went from version 1 to version 2.
+
+Phase 1 comes first because it adds `BAKE_VERSION`, which every later phase relies on.
+
+**Acceptance:**
+- **Cache file location:** the cache for `lucy.obj` is `lucy.obj.mfgc`. `lucy.obj` and `lucy.off`
+  no longer collide.
+- **Stale caches are rejected.**
+  - A cache is stale when the stored source size or the stored source mtime differs from the
+    source file. "Differs" means not equal, not just newer.
+  - A cache is also stale when its `BAKE_VERSION`, pipeline identity or pack spec hash differs.
+  - The `Cache.java` repro case "older-mtime replacement" now rebuilds.
+- **Corrupt caches are rebuilt.**
+  - A corrupt `.mfgc` (any case in `Cache.java`) is detected, discarded and rebuilt.
+  - `load()` never throws for a corrupt cache.
+  - A payload that is internally inconsistent fails validation: byte counts don't match counts ×
+    stride, an index is out of range, or a submesh is out of range.
+- **Read-only directories:** a read-only asset directory still returns the rebuilt payload. The
+  write failure goes to `System.Logger` at WARNING.
+- **Cache file permissions** are 0644, or inherit the directory's default. The temp file is fsynced
+  before the atomic move.
+- **MGI:**
+  - TANGENT, JOINTS, WEIGHTS and COLOR round-trip.
+  - String material IDs round-trip through a material-name table.
+  - A missing material (`null`) is distinct from slot 0.
+  - The version is 1.1, and 1.0 files still read.
+- **Hostile MGI files:** every case in `Mgi.java` fails with `MgiValidationException` and allocates
+  no more than the file size, under `-Xmx256m`.
+- **Trusted fast path:** non-finite positions and positions outside the stored bounds are rejected,
+  in one O(n) pass.
+- **Inflate:** `RuntimePayloadCompression` inflate stops at `expectedBytes` and rejects anything
+  larger.
+
+## Phase 2. Core and packing correctness
+
+**IDs:** F1, F3, F6, F7, F8, F10, F11, F12, D3, D9. Bump `BAKE_VERSION`.
+
+**Acceptance:**
+- **F1:**
+  - Ops that respect submeshes pass uncovered index spans through unchanged.
+  - `ValidateOp` rejects overlapping submeshes with a clear message.
+  - All of `Repro1 submeshGap|submeshOverlap` and `Repro5` behave correctly.
+- **F3:** a reused `RuntimePackWorkspace` produces the same bytes as a fresh one (`Pack.java` B
+  reports 0 differing bytes).
+- **F6:**
+  - Normals are accumulated per position, not per vertex index.
+  - Threshold mode splits vertices whose face clusters differ.
+  - The `Meshes.cube` corners and `Repro3` (UV seam on a smooth ridge) come out correct.
+- **F7 and D9:**
+  - Mirrored-UV seams get tangents with the correct sign. `Repro6` gives (±0.87, ±0.5, 0) with
+    matching w.
+  - The fallback tangent is orthogonalised against the normal.
+  - `ValidateOp` accepts `realtime()` output.
+  - F32x3 tangents are either handled or rejected with a clear error.
+- **F8:**
+  - Weld is non-transitive: `Repro1 weldChain` keeps vertices more than ε apart.
+  - Triangles that become degenerate during the remap are removed.
+- **F10:**
+  - UNORM8 weights sum to exactly 255.
+  - Joints widen to U16 automatically when the maximum is above 255.
+  - UVs follow the UV decision below.
+- **F11:** UINT16 is used only when the maximum index is below 0xFFFF, and index byte sizes are
+  padded to a multiple of 4.
+- **F12:** a `RuntimePackPlan` either snapshots the mesh or detects that the mesh changed after
+  planning.
+- **D3:** U8 and U16 attribute views read back unsigned values, and F16 views store real half
+  floats.
+
+## Phase 3. Meshlets
+
+**IDs:** F4, F5, P2, D4. This covers the meshlet part of M3.
+
+**Acceptance:**
+- **Per material:** meshlets are built per submesh (`Meshlet.java` and `Repro1 meshletMaterial`).
+- **meshoptimizer layout:**
+  - Each meshlet has a vertex list (`int[]`) and u8 local triangle indices.
+  - Bounds are a sphere centre and radius, plus a cone apex, axis and cutoff, with the culling test
+    documented the same way as `meshopt_computeMeshletBounds`.
+  - `Repro1 cone` no longer rejects a front-facing meshlet.
+  - Positions are read using the attribute's component count.
+- **One meshlet builder:**
+  - The op and the packer use the same builder, which follows vertex adjacency and falls back to
+    the nearest seed.
+  - `ClusterizeMeshletsOp` stores its meshlets on the mesh (or in an op result), and the packer
+    consumes them instead of re-deriving them.
+- **Targets**, measured with `meshopt-compare` and `Repro2 cluster`:
+  - `Ops.clusterizeMeshlets()` on stanford-bunny takes ≤ 200 ms (baseline 83 s).
+  - Meshlet counts with 64 vertices / 124 triangles are within 3% of meshoptimizer's (bunny: 719,
+    so ≤ 741).
+- **Formats:** MGI meshlet chunks and the GPU visibility payload carry the new data. Bump
+  `MgiVersion` and `BAKE_VERSION` as needed.
+
+## Phase 4. Loaders
+
+May be split into two pull requests, (a) and (b).
+
+**IDs, in this order:**
+1. Silent data loss first: L5, L9, L10.
+2. Then rejected files: L1, L2, L3, L4, L6, L7, L8, L11.
+3. Robustness: R4 and R5.
+
+**Acceptance:**
+- Every case in `StlRepro`, `ObjRepro`, `GltfRepro`, `MergeRepro`, `PlyOffRepro` and
+  `MeshoptRepro` either loads correctly or fails with an `IOException` that names the file. The
+  details below say which.
+- **L1:** ASCII STL is detected as ASCII when `84 + 50 × count != fileSize`, and is loaded through
+  a path.
+- **L2 (OBJ):**
+  - Load `vt` and `vn`, deduplicating (v, vt, vn) tuples with an open-addressing map. No boxing.
+  - Each `usemtl` starts a submesh.
+  - Negative indices and `\` continuation work.
+  - Then delete `ObjMeshLoader` and make `defaults()` the single registry, with the fast OBJ loader
+    and glTF.
+- **L3:** remove the LZ4-based meshopt path and its tests. A file that uses `EXT_` or
+  `KHR_meshopt_compression` fails with "meshopt compression is not supported yet". Porting the
+  real codec is a separate, later item.
+- **L4 (glTF):**
+  - External `.bin` URIs resolve relative to the file and must stay inside its directory.
+  - Normalized u8/u16/i8/i16 accessors and KHR_mesh_quantization load.
+  - Accessors without a bufferView are zero-filled.
+  - Strips and fans are converted to triangle lists; points and lines are skipped and counted.
+  - `extensionsRequired` is checked against a supported list.
+  - Multi-mesh files load through `MeshLoaders.load` with the default scene's world transforms
+    baked in. Winding is flipped when the determinant is negative.
+  - `loadMeshes` keeps its local-space behaviour.
+- **L6:** polygons are ear-clipped in the plane of the Newell normal. Triangles and convex quads
+  keep the fast fan.
+- **L7:** PLY reads the header into element and property descriptors, and supports ASCII, binary
+  little-endian and binary big-endian.
+- **L8:** OFF accepts the `ST`/`C`/`N`/`4`/`n` prefixes and counts on the header line.
+- **L11:** fall back to `Double.parseDouble` when a number has more than 18 significant digits or
+  |exponent| > 350.
+- **R4:**
+  - All size calculations use `long` or `*Exact`.
+  - Counts are checked against the remaining bytes before allocating.
+  - `MeshLoadOptions` gains limits with defaults: `maxVertices` 50M, `maxIndices` 150M,
+    `maxDecodedBytes` 2 GiB.
+  - Each `PlyOffRepro` and `GltfRepro` bomb case fails fast under `-Xmx256m`.
+- **R5:**
+  - MiniJson has a depth limit of 64.
+  - Missing required fields raise `IOException`.
+  - `MeshLoaders.load` wraps any `RuntimeException` as `IOException("<path>: ...")`.
+  - `LoaderStressFuzzTest` uses structured mutations of the valid fixtures, not just random ASCII.
+
+## Phase 5. Performance
+
+**IDs:** P1, P3, P4, P5, P6, P7, P8, T3. Bump `BAKE_VERSION`, because P4 and P6 change the baked
+bytes.
+
+**Targets.** Run `meshopt-compare` before and after, and paste both outputs into the pull
+request. The baselines are in the review.
+- **P1 (vertex cache):**
+  - xyzrgb_dragon takes ≤ 100 ms (baseline 801 ms; meshoptimizer 31.5 ms).
+  - `acmr(fifo16)` on each of the four baseline meshes stays within 1% of the 2026-12-03 values
+    (0.696, 0.678, 0.680, 0.677).
+  - RevitHouse after `run.sh weld` takes ≤ 150 ms (baseline 1,028 ms).
+- **P3 (weld):** in `Repro2 weld`, coordinates near 3000 take at most 2× the time of coordinates
+  near 1.
+- **P4:** the default alignment is 4. The `realtime` stride for pos+normal+uv is 20 bytes.
+- **P5:** remove `SimdNormalPacker`. `MeshPacker` and `RuntimeMeshPacker` are byte-identical on the
+  `realtime` and octa specs; add a test.
+- **P6:** `RuntimeGeometryLoader` bakes with the full `realtime` pipeline.
+- **P7 and P8:**
+  - The index buffer is copied once per pack.
+  - glTF uses `ByteBuffer` slices instead of copying each bufferView.
+  - MGI uses bulk get/put.
+  - `MorphTarget` gains non-copying accessors for internal use.
+  - `MeshBuilder` and the text loaders use primitive arrays.
+- **T3:** add JMH states for real fixtures (stanford-bunny, xyzrgb_dragon, RevitHouse after weld)
+  to the vertex-cache, weld, meshlet and pack benchmarks. Remove the loader JMH profile's
+  `forks=0` default. Update `perf/baseline.csv` with the new numbers.
+
+## Stop: owner review
+
+After Phase 5, stop and report. These items are **not** in this work order. They need the owner's
+decision first:
+- **D1:** the op mutation contract.
+- **D2:** one packing kernel, and borrowed vs owned payloads.
+- **D5** beyond what L2 does.
+- **D6, D7 and D8.**
+- **D10** beyond the release-note fix: placeholder Javadoc, and adding Checkstyle and SpotBugs.
+- **All M items:** simplification, overdraw, MikkTSpace, the real meshopt codec, Draco, FBX and so
+  on.
+
+## Decisions (use these defaults)
+
+| Topic | Default |
+|---|---|
+| Cache file name | `<file name with extension>.mfgc`, next to the source |
+| Cache staleness key | Source size and mtime (equality), `BAKE_VERSION`, pipeline identity (loader registry id plus op list) and the pack spec hash. No content hash, because it is too costly per load. |
+| Checksums | CRC32C (`java.util.zip.CRC32C`) over each payload, in `.mfgc` and in each MGI chunk |
+| `BAKE_VERSION` | `int` constant in `meshforge-runtime`, starting at 1. Bump it whenever packed bytes change. |
+| Cache write failure | Log at WARNING through `System.Logger` and return the rebuilt payload |
+| Weld clustering | Non-transitive. The cluster representative is the first vertex in index order, and a vertex joins only if it is within ε of the representative. |
+| Weld cells | `long` cell coordinates, cell size `max(ε, maxAbsCoord × 2^-20)` |
+| Normals | Group by exact position. Threshold mode may increase the vertex count; document this. |
+| Tangents | Lengyel's method with handedness-aware vertex splitting, and an orthogonalised fallback. Porting MikkTSpace is out of scope (M4). |
+| UV packing in `realtime` | UNORM16x2 when every UV is in [0, 1], otherwise F32x2. Both need no shader changes. F16 UVs only through an explicit spec. |
+| Joint widening | U8 if the maximum joint is ≤ 255, otherwise U16 |
+| Index width | UINT16 if the maximum index is < 0xFFFF, otherwise UINT32. Pad index byte sizes to 4. |
+| Meshlet limits | 64 vertices, 124 triangles by default. The layout and bounds semantics follow meshoptimizer. |
+| Multi-mesh glTF through the registry | Bake the default scene's world transforms. Flip winding when the determinant is negative. |
+| Loader limits | `maxVertices` 50M, `maxIndices` 150M, `maxDecodedBytes` 2 GiB, MiniJson depth 64 |
+| MGI | Version 1.1 adds semantic IDs for TANGENT, JOINTS, WEIGHTS and COLOR, a material-name table chunk and a "no material" sentinel. It reads 1.0. |
+
+## Status (Codex updates this table in each phase's pull request)
+
+| Phase | IDs | PR | Merged | Notes |
+|---|---|---|---|---|
+| 0 | review artifacts | | | |
+| 1 | F2 R1 R6 R7 F9 R2 R3 D10(release note) | | | |
+| 2 | F1 F3 F6 F7 F8 F10 F11 F12 D3 D9 | | | |
+| 3 | F4 F5 P2 D4 | | | |
+| 4 | L5 L9 L10 L1 L2 L3 L4 L6 L7 L8 L11 R4 R5 | | | |
+| 5 | P1 P3 P4 P5 P6 P7 P8 T3 | | | |
