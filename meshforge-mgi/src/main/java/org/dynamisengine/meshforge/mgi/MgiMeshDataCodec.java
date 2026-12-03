@@ -233,13 +233,14 @@ public final class MgiMeshDataCodec {
         MgiCanonicalMetadata metadata = canonicalMetadata(meshData, packedPositions);
         MgiRayTracingData rayTracingData = canonicalRayTracingData(ranges);
         MgiTessellationData tessellationData = canonicalTessellationData(ranges);
+        var partition = meshData.meshletPartitionOrNull();
         return new MgiStaticMesh(
             packedPositions,
             packedNormals,
             packedUv0,
             bounds,
             metadata,
-            null,
+            partition == null ? null : MgiMeshletData.from(partition.meshlets(), ranges),
             null,
             null,
             rayTracingData,
@@ -290,6 +291,7 @@ public final class MgiMeshDataCodec {
         if (mesh.boundsOrNull() != null) {
             data.setBounds(toBoundsf(mesh.boundsOrNull()));
         }
+        if (mesh.meshletDataOrNull() != null) mesh.meshletDataOrNull().restoreOn(data);
         return data;
     }
 

@@ -1,5 +1,30 @@
 # MeshForge Phase 2 GPU Meshlet Visibility Foundation
 
+## Clustered meshlet layout
+
+`MeshletVisibilityUploadPrep.fromMeshlets(view)` writes 17 little-endian floats per meshlet.
+The six AABB components come first, followed by sphere center XYZ and radius, cone apex XYZ,
+axis XYZ and cutoff. The payload retains the immutable meshlet view for building topology buffers.
+The six-float `fromMeshletBounds` entry point remains available for AABB-only consumers.
+
+| Descriptor byte offset | Little-endian fields |
+|---:|---|
+| 0 | Five int32 values for first triangle, triangle count, first index, index count and local vertex count |
+| 20 | Three int32 values for submesh index, vertex-remap offset in elements and local-triangle offset in bytes |
+| 32 | Six float32 AABB values, minimum XYZ then maximum XYZ |
+| 56 | Eleven float32 sphere and cone components in visibility order |
+
+`MeshletBuffers.packDescriptors` aligns the 100-byte record to the requested stride.
+`packVertices` concatenates uint32 parent-vertex indices. `packTriangles` concatenates triples
+of uint8 local indices in the same descriptor order. MeshForge prepares these buffers for
+DynamisGPU to upload on either backend.
+
+For perspective culling, reject when `dot(normalize(apex - camera), axis) >= cutoff`.
+For orthographic culling use the normalized direction from camera toward geometry. A cutoff of
+one disables cone rejection, including on legacy AABB-only input. A flat front-facing meshlet
+has cutoff zero and a negative view-axis dot product. `MeshletCullBounds.rejectsCamera` and
+`rejectsDirection` implement these tests. [meshoptimizer cluster culling](https://github.com/zeux/meshoptimizer#cluster-culling)
+
 ## Purpose
 Introduce the minimal data and upload-preparation seam required for future GPU-driven meshlet visibility, without implementing compute visibility or draw integration yet.
 
@@ -32,7 +57,7 @@ Derived helpers:
 ### 2) Upload-Prep Seam
 `MeshletVisibilityUploadPrep.fromMeshletBounds(List<Aabbf>)` packs meshlet bounds into a GPU-uploadable flat representation.
 
-Current layout (v1):
+AABB layout (v1):
 - per-meshlet element: 6 floats
 - order: `minX, minY, minZ, maxX, maxY, maxZ`
 - `boundsOffsetFloats = 0`

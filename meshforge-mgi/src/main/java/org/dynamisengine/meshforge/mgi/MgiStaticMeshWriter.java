@@ -21,7 +21,7 @@ final class MgiStaticMeshWriter {
     static final int BOUNDS_FLOATS = 6;
     static final int METADATA_INTS = 4;
     static final int MESHLET_DESCRIPTOR_INTS = 8;
-    static final int MESHLET_BOUNDS_FLOATS = 6;
+    static final int MESHLET_BOUNDS_FLOATS = 6 + org.dynamisengine.meshforge.core.bounds.MeshletCullBounds.FLOATS;
     static final int MESHLET_LOD_LEVEL_BYTES = (3 * Integer.BYTES) + Float.BYTES;
     static final int MESHLET_STREAM_UNIT_INTS = 5;
     static final int RT_REGION_INTS = 5;
@@ -61,7 +61,7 @@ final class MgiStaticMeshWriter {
         if (meshlets != null) {
             chunks.put(MgiChunkType.MESHLET_DESCRIPTORS, encodeMeshletDescriptors(meshlets.descriptors()));
             chunks.put(MgiChunkType.MESHLET_VERTEX_REMAP, encodeIntArray(meshlets.vertexRemap()));
-            chunks.put(MgiChunkType.MESHLET_TRIANGLES, encodeIntArray(meshlets.triangles()));
+            chunks.put(MgiChunkType.MESHLET_TRIANGLES, encodeLocalTriangles(meshlets));
             chunks.put(MgiChunkType.MESHLET_BOUNDS, encodeMeshletBounds(meshlets.bounds()));
         }
         if (mesh.meshletLodDataOrNull() != null) {
@@ -81,7 +81,7 @@ final class MgiStaticMeshWriter {
                 encodeTessellationRegions(mesh.tessellationDataOrNull().regions()));
         }
 
-        var header = new MgiHeader(MgiConstants.MAGIC, MgiVersion.V1_1, MgiConstants.FLAG_LITTLE_ENDIAN,
+        var header = new MgiHeader(MgiConstants.MAGIC, meshlets == null ? MgiVersion.V1_1 : MgiVersion.V1_2, MgiConstants.FLAG_LITTLE_ENDIAN,
             chunks.size(), MgiConstants.HEADER_SIZE_BYTES, 1);
         long offset = header.chunkDirectoryOffsetBytes() + (long) chunks.size() * MgiConstants.CHUNK_ENTRY_SIZE_BYTES;
         var entries = new ArrayList<MgiChunkEntry>(chunks.size());
@@ -206,6 +206,19 @@ final class MgiStaticMeshWriter {
         return b.array();
     }
 
+    private static byte[] encodeLocalTriangles(MgiMeshletData meshlets) {
+        for (var descriptor : meshlets.descriptors()) {
+            if (descriptor.vertexCount() > 256) throw new IllegalArgumentException("MGI 1.2 meshlet exceeds 256 vertices");
+        }
+        var local = meshlets.triangles();
+        byte[] bytes = new byte[local.length];
+        for (int i = 0; i < bytes.length; i++) {
+            if ((local[i] & ~255) != 0) throw new IllegalArgumentException("Local triangle index exceeds u8");
+            bytes[i] = (byte)local[i];
+        }
+        return bytes;
+    }
+
     static byte[] encodeMeshletBounds(List<MgiMeshletBounds> bounds) {
         ByteBuffer b = ByteBuffer.allocate(bounds.size() * MESHLET_BOUNDS_FLOATS * Float.BYTES)
             .order(ByteOrder.LITTLE_ENDIAN);
@@ -216,6 +229,8 @@ final class MgiStaticMeshWriter {
             b.putFloat(meshletBounds.maxX());
             b.putFloat(meshletBounds.maxY());
             b.putFloat(meshletBounds.maxZ());
+            meshletBounds.cullBounds().write(b.asFloatBuffer());
+            b.position(b.position() + (MESHLET_BOUNDS_FLOATS - 6) * Float.BYTES);
         }
         return b.array();
     }

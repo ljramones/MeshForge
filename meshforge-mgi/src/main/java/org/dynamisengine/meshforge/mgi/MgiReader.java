@@ -20,7 +20,7 @@ public final class MgiReader {
 
         List<MgiChunkEntry> chunks = readFileDirectory(in, header, bytes.length);
         MgiValidator.validate(header, chunks, bytes.length);
-        if (header.version().equals(MgiVersion.V1_1)) {
+        if (header.version().compareTo(MgiVersion.V1_1) >= 0) {
             var crc = new CRC32C();
             for (var chunk : chunks) {
                 crc.reset();

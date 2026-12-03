@@ -16,7 +16,13 @@ public class Meshlet {
         System.out.println("submeshes=" + p.submeshes());
         for (int i = 0; i < p.meshletsOrNull().meshletCount(); i++) {
             var ml = p.meshletsOrNull().meshlet(i);
-            System.out.println("meshlet " + i + ": firstIndex=" + ml.firstIndex() + " indexCount=" + ml.indexCount());
+            System.out.println("meshlet " + i + ": firstIndex=" + ml.firstIndex() + " indexCount=" + ml.indexCount()
+                + " submesh=" + ml.submeshIndex() + " u8 indices=" + ml.triangles().length);
         }
+        m.clusterMeshlets(3,1);
+        var stored = m.meshletPartitionOrNull();
+        var reused = MeshPacker.pack(m, PackSpec.realtimeWithMeshlets()).meshletsOrNull();
+        System.out.println("op meshlets=" + stored.meshlets().size() + ", packed=" + reused.meshletCount()
+            + ", same descriptor=" + (stored.meshlets().getFirst() == reused.meshlet(0)));
     }
 }

@@ -42,6 +42,14 @@ public class Repro2 {
                 }
             }
         }
+        if (which.equals("nonfiniteWeld")) {
+            for (float value : new float[]{Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+                MeshData m = grid(245, 1, .001f, null);
+                m.attribute(AttributeSemantic.POSITION,0).set3f(0,value,0,0);
+                long ms = time(() -> MeshPipeline.run(m, Ops.weld(1e-6f)));
+                System.out.printf("[standalone weld] vertices=%d value=%s elapsed=%d ms%n", m.vertexCount(), value, ms);
+            }
+        }
         if (which.equals("all") || which.equals("cluster")) {
             for (int n : new int[] {50, 100, 200}) {
                 MeshData m = grid(n, 0f, 1f, List.of());

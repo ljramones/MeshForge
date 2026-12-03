@@ -1,26 +1,15 @@
 package org.dynamisengine.meshforge.demo;
 
 import org.dynamisengine.meshforge.core.mesh.MeshData;
-import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.mgi.MgiMeshDataCodec;
-import org.dynamisengine.meshforge.mgi.MgiMeshletBounds;
-import org.dynamisengine.meshforge.mgi.MgiMeshletData;
-import org.dynamisengine.meshforge.mgi.MgiMeshletDescriptor;
-import org.dynamisengine.meshforge.mgi.MgiStaticMesh;
-import org.dynamisengine.meshforge.mgi.MgiStaticMeshCodec;
-import org.dynamisengine.meshforge.mgi.MgiSubmeshRange;
-import org.dynamisengine.meshforge.ops.optimize.MeshletClusters;
 import org.dynamisengine.meshforge.pack.buffer.Meshlet;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /**
  * Converts OBJ fixtures to MGI sidecars.
@@ -34,7 +23,7 @@ public final class ObjToMgiMain {
         boolean overwrite = false;
         boolean withMeshlets = false;
         int meshletMaxVerts = 64;
-        int meshletMaxTris = 64;
+        int meshletMaxTris = 124;
 
         for (String arg : args) {
             if (arg.startsWith("--input=")) {
@@ -74,7 +63,6 @@ public final class ObjToMgiMain {
 
         MeshLoaders loaders = MeshLoaders.defaultsFast();
         MgiMeshDataCodec codec = new MgiMeshDataCodec();
-        MgiStaticMeshCodec staticCodec = new MgiStaticMeshCodec();
 
         int converted = 0;
         int skipped = 0;
@@ -86,9 +74,8 @@ public final class ObjToMgiMain {
             }
 
             MeshData mesh = loaders.load(obj);
-            byte[] bytes = withMeshlets
-                ? staticCodec.write(toMgiWithMeshlets(mesh, meshletMaxVerts, meshletMaxTris))
-                : codec.write(mesh);
+            if (withMeshlets) mesh.clusterMeshlets(meshletMaxVerts, meshletMaxTris);
+            byte[] bytes = codec.write(mesh);
             Files.write(mgi, bytes);
             converted++;
             System.out.printf(Locale.ROOT, "converted=%s -> %s bytes=%d%n", obj, mgi, bytes.length);
@@ -104,121 +91,6 @@ public final class ObjToMgiMain {
         return sourceObj.resolveSibling(base + (withMeshlets ? ".meshlets.mgi" : ".mgi"));
     }
 
-    private static MgiStaticMesh toMgiWithMeshlets(MeshData mesh, int maxVerts, int maxTris) {
-        int[] indices = mesh.indicesOrNull();
-        if (indices == null || indices.length == 0) {
-            throw new IllegalArgumentException("Cannot generate meshlet metadata for non-indexed mesh");
-        }
-        List<Meshlet> meshlets = MeshletClusters.buildMeshlets(mesh, indices, maxVerts, maxTris);
-        MgiStaticMesh base = MgiMeshDataCodec.toMgiStaticMesh(mesh);
-        MgiMeshletData meshletData = toMgiMeshletData(mesh, meshlets, base.submeshes());
-        return new MgiStaticMesh(
-            base.positions(),
-            base.normalsOrNull(),
-            base.uv0OrNull(),
-            base.boundsOrNull(),
-            base.canonicalMetadataOrNull(),
-            meshletData,
-            base.meshletLodDataOrNull(),
-            base.meshletStreamingDataOrNull(),
-            base.rayTracingDataOrNull(),
-            base.tessellationDataOrNull(),
-            base.indices(),
-            base.submeshes(),
-            base.extraStreams(),
-            base.materialNames()
-        );
-    }
-
-    private static MgiMeshletData toMgiMeshletData(MeshData mesh, List<Meshlet> meshlets,
-                                                   List<MgiSubmeshRange> ranges) {
-        int[] indices = mesh.indicesOrNull();
-        if (indices == null) {
-            throw new IllegalArgumentException("mesh must be indexed");
-        }
-        List<Submesh> submeshes = mesh.submeshes();
-        IntCollector remap = new IntCollector(4096);
-        IntCollector triangles = new IntCollector(4096);
-        ArrayList<MgiMeshletDescriptor> descriptors = new ArrayList<>(meshlets.size());
-        ArrayList<MgiMeshletBounds> bounds = new ArrayList<>(meshlets.size());
-
-        for (Meshlet meshlet : meshlets) {
-            int first = meshlet.firstIndex();
-            int count = meshlet.indexCount();
-            if (first < 0 || count <= 0 || first + count > indices.length || (count % 3) != 0) {
-                throw new IllegalArgumentException("invalid meshlet index range for export");
-            }
-
-            int triOffset = triangles.size() / 3;
-            int remapOffset = remap.size();
-            Map<Integer, Integer> localVertex = new HashMap<>();
-
-            for (int i = first; i < first + count; i++) {
-                int globalVertex = indices[i];
-                Integer local = localVertex.get(globalVertex);
-                if (local == null) {
-                    local = localVertex.size();
-                    localVertex.put(globalVertex, local);
-                    remap.add(globalVertex);
-                }
-                triangles.add(local);
-            }
-
-            int submeshIndex = findSubmeshIndex(submeshes, first, count);
-            int materialSlot = ranges.get(submeshIndex).materialSlot();
-            int boundsIndex = bounds.size();
-            bounds.add(new MgiMeshletBounds(
-                meshlet.bounds().minX(),
-                meshlet.bounds().minY(),
-                meshlet.bounds().minZ(),
-                meshlet.bounds().maxX(),
-                meshlet.bounds().maxY(),
-                meshlet.bounds().maxZ()
-            ));
-            descriptors.add(new MgiMeshletDescriptor(
-                submeshIndex,
-                materialSlot,
-                remapOffset,
-                localVertex.size(),
-                triOffset,
-                count / 3,
-                boundsIndex,
-                0
-            ));
-        }
-
-        return new MgiMeshletData(
-            descriptors,
-            remap.toArray(),
-            triangles.toArray(),
-            bounds
-        );
-    }
-
-    private static int findSubmeshIndex(List<Submesh> submeshes, int firstIndex, int indexCount) {
-        if (submeshes.isEmpty()) {
-            return 0;
-        }
-        int end = firstIndex + indexCount;
-        for (int i = 0; i < submeshes.size(); i++) {
-            Submesh submesh = submeshes.get(i);
-            int subFirst = submesh.firstIndex();
-            int subEnd = subFirst + submesh.indexCount();
-            if (firstIndex >= subFirst && end <= subEnd) {
-                return i;
-            }
-        }
-        for (int i = 0; i < submeshes.size(); i++) {
-            Submesh submesh = submeshes.get(i);
-            int subFirst = submesh.firstIndex();
-            int subEnd = subFirst + submesh.indexCount();
-            if (firstIndex < subEnd && end > subFirst) {
-                return i;
-            }
-        }
-        return 0;
-    }
-
     private static int parsePositive(String raw, String label) {
         int parsed = Integer.parseInt(raw);
         if (parsed <= 0) {
@@ -227,31 +99,4 @@ public final class ObjToMgiMain {
         return parsed;
     }
 
-    private static final class IntCollector {
-        private int[] values;
-        private int size;
-
-        private IntCollector(int initialCapacity) {
-            this.values = new int[Math.max(16, initialCapacity)];
-        }
-
-        private void add(int value) {
-            if (size == values.length) {
-                int[] grown = new int[values.length * 2];
-                System.arraycopy(values, 0, grown, 0, values.length);
-                values = grown;
-            }
-            values[size++] = value;
-        }
-
-        private int size() {
-            return size;
-        }
-
-        private int[] toArray() {
-            int[] out = new int[size];
-            System.arraycopy(values, 0, out, 0, size);
-            return out;
-        }
-    }
 }

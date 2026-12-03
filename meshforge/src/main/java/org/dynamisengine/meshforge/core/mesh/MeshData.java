@@ -8,6 +8,9 @@ import org.dynamisengine.meshforge.core.attr.VertexSchema;
 import org.dynamisengine.meshforge.core.bounds.Boundsf;
 import org.dynamisengine.meshforge.core.topology.Topology;
 
+import org.dynamisengine.meshforge.ops.optimize.MeshletClusters;
+import org.dynamisengine.meshforge.ops.optimize.MeshletPartition;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -36,6 +39,7 @@ public final class MeshData {
     private final List<Submesh> submeshesView = Collections.unmodifiableList(submeshes);
     private final List<MorphTarget> morphTargetsView = Collections.unmodifiableList(morphTargets);
     private Boundsf bounds;
+    private MeshletPartition meshletPartition;
 
     /**
      * Creates a triangle mesh with the provided schema and vertex count.
@@ -168,7 +172,41 @@ public final class MeshData {
      * @param newIndices new index buffer, or {@code null}
      */
     public void setIndices(int[] newIndices) {
+        meshletPartition = null;
         this.indices = newIndices == null ? null : newIndices.clone();
+    }
+
+    /** Cluster indexed draws and retain the exact partition for later packing. */
+    public void clusterMeshlets(int maxVertices, int maxTriangles) {
+        if (topology != Topology.TRIANGLES || indices == null) {
+            throw new IllegalStateException("Meshlet clustering requires indexed triangles");
+        }
+        var partition = MeshletClusters.partition(this, indices, maxVertices, maxTriangles);
+        indices = partition.indices();
+        meshletPartition = partition;
+    }
+
+    /** Reorder compatible stored clusters as units, retaining their bounds and local topology. */
+    public void orderMeshlets(int maxVertices, int maxTriangles) {
+        var partition = meshletPartitionOrNull();
+        if (partition == null || !partition.fits(maxVertices, maxTriangles)) {
+            clusterMeshlets(maxVertices, maxTriangles);
+        }
+        meshletPartition = MeshletClusters.mortonOrder(this, meshletPartition);
+        indices = meshletPartition.indices();
+    }
+
+    /** Attach matching decoded meshlets. Partial or differently ordered streams remain available to the decoder. */
+    public boolean restoreMeshlets(List<org.dynamisengine.meshforge.pack.buffer.Meshlet> meshlets) {
+        var candidate = MeshletPartition.fromExisting(this, meshlets);
+        if (candidate == null) return false;
+        meshletPartition = candidate;
+        return true;
+    }
+
+    public MeshletPartition meshletPartitionOrNull() {
+        if (meshletPartition != null && !meshletPartition.matchesGeometry(this)) meshletPartition = null;
+        return meshletPartition;
     }
 
     /**
@@ -192,6 +230,7 @@ public final class MeshData {
             throw new IllegalArgumentException(
                 "submeshCount exceeds limit: " + newSubmeshes.size() + " > " + MAX_SUBMESH_COUNT);
         }
+        meshletPartition = null;
         submeshes.clear();
         submeshes.addAll(newSubmeshes);
     }

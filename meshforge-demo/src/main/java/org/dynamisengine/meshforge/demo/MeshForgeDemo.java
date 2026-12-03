@@ -52,7 +52,7 @@ public final class MeshForgeDemo {
     private static PackedMesh loadAndPack(Path path, boolean optimizeOrder) throws Exception {
         var mesh = MeshLoaders.defaults().load(path);
         mesh = Pipelines.realtimeFast(mesh);
-        mesh = MeshPipeline.run(mesh, Ops.clusterizeMeshlets(128, 64));
+        mesh = MeshPipeline.run(mesh, Ops.clusterizeMeshlets());
         if (optimizeOrder) {
             mesh = MeshPipeline.run(mesh, Ops.optimizeMeshletOrder());
         }

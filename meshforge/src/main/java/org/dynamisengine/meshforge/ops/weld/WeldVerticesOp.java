@@ -58,6 +58,7 @@ public final class WeldVerticesOp implements MeshOp {
         double epsilonSquared = (double) epsilon * epsilon;
         double maxCoordinate = 0;
         for (int i = 0; i < pos.length; i += posComps) {
+            if (!Float.isFinite(pos[i]) || !Float.isFinite(pos[i + 1]) || !Float.isFinite(pos[i + 2])) continue;
             for (int axis = 0; axis < 3; axis++) {
                 maxCoordinate = Math.max(maxCoordinate, Math.abs(pos[i + axis]));
             }
@@ -76,6 +77,10 @@ public final class WeldVerticesOp implements MeshOp {
         for (int vertex = 0; vertex < vertexCount; vertex++) {
             int p = vertex * posComps;
             double x = pos[p], y = pos[p + 1], z = pos[p + 2];
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+                representative[vertex] = vertex;
+                continue;
+            }
             int best = vertex;
             long endX = cell(x + epsilon, width), endY = cell(y + epsilon, width), endZ = cell(z + epsilon, width);
             for (long ix = cell(x - epsilon, width); ix <= endX; ix++) {

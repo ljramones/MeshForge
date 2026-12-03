@@ -1,7 +1,6 @@
 package org.dynamisengine.meshforge.ops.optimize;
 
 import org.dynamisengine.meshforge.core.mesh.MeshData;
-import org.dynamisengine.meshforge.core.mesh.SubmeshRanges;
 import org.dynamisengine.meshforge.core.topology.Topology;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
@@ -47,8 +46,7 @@ public final class OptimizeMeshletOrderOp implements MeshOp {
         if ((indices.length % 3) != 0) {
             throw new IllegalStateException("Triangle index buffer length must be divisible by 3");
         }
-        mesh.setIndices(SubmeshRanges.reorder(indices, mesh.submeshes(),
-            slice -> MeshletClusters.reorderIndicesByMeshletMorton(mesh, slice, maxVertices, maxTriangles)));
+        mesh.orderMeshlets(maxVertices, maxTriangles);
         return mesh;
     }
 }

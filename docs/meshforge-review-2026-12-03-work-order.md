@@ -176,6 +176,10 @@ Phase 1 comes first because it adds `BAKE_VERSION`, which every later phase reli
 **IDs:** F4, F5, P2, D4. This covers the meshlet part of M3.
 
 **Acceptance:**
+- **Standalone weld carry-over:** compute grid width using finite positions. Skip every vertex
+  containing NaN or infinity during spatial lookup and insertion, leaving it unwelded.
+  Cover direct `Ops.weld` usage with `assertTimeoutPreemptively`. The reviewer measured 8–9 s
+  with one non-finite dragon vertex and about 3 ms for finite input.
 - **Per material:** meshlets are built per submesh (`Meshlet.java` and `Repro1 meshletMaterial`).
 - **meshoptimizer layout:**
   - Each meshlet has a vertex list (`int[]`) and u8 local triangle indices.
@@ -259,6 +263,21 @@ bytes.
 
 **Targets.** Run `meshopt-compare` before and after, and paste both outputs into the pull
 request. The baselines are in the review.
+- **Normals carry-over:** use a fresh deep copy per timed run, outside the timed section.
+  Replace per-vertex `Position` records, `HashMap<Position, Group>` and group objects with
+  open-addressed exact-position deduplication on float bits, an `int[]` shadow index and flat
+  accumulation arrays. Replace boxed keys and lists in `CornerGroups`. Keep all Phase 2 normals
+  regressions unchanged, including hard edges, UV seams and copied morph deltas.
+
+  | Reviewer measurement | Phase 1 | Phase 2 | Phase 5 target |
+  |---|---:|---:|---:|
+  | Dragon `normals(180)` | 1.8 ms | 22.6 ms | ≤ 4 ms |
+  | Dragon `realtimeFast()` | 2.3 ms | 22.3 ms | ≤ 5 ms |
+  | RevitHouse `realtimeFast()` | 7.4 ms | 53.8 ms | Report before/after |
+
+  Profile full `realtime()` on the dragon. It rose from 802 to 1,024 ms while vertex-cache
+  time held steady. Report time and vertex counts by stage to test whether normal splits explain
+  the change. RevitHouse went from 1,063 to 762 ms over the same revisions.
 - **P1 (vertex cache):**
   - xyzrgb_dragon takes ≤ 100 ms (baseline 801 ms; meshoptimizer 31.5 ms).
   - `acmr(fifo16)` on each of the four baseline meshes stays within 1% of the 2026-12-03 values
@@ -319,7 +338,7 @@ decision first:
 |---|---|---|---|---|
 | 0 | review artifacts | [#4](https://github.com/ljramones/MeshForge/pull/4) | [`de0486d`](https://github.com/ljramones/MeshForge/commit/de0486d) | 30 artifact paths. Eleven cases mapped to Phase 1 and Phase 4 tests. |
 | 1 | F2 R1 R6 R7 F9 R2 R3 D10(release note) | [#5](https://github.com/ljramones/MeshForge/pull/5) | [`c11c730`](https://github.com/ljramones/MeshForge/commit/c11c730) | Cache v3, bake version 1, MGI 1.1 and bounded inflation. |
-| 2 | F1 F3 F6 F7 F8 F10 F11 F12 D3 D9 | [#6](https://github.com/ljramones/MeshForge/pull/6) | [Merge status](https://github.com/ljramones/MeshForge/pull/6) | Bake version 2, golden OBJ, cache v4. The PR records the red tests and the repro output. |
-| 3 | F4 F5 P2 D4 | | | |
+| 2 | F1 F3 F6 F7 F8 F10 F11 F12 D3 D9 | [#6](https://github.com/ljramones/MeshForge/pull/6) | [`56c6941`](https://github.com/ljramones/MeshForge/commit/56c6941) | Bake version 2, golden OBJ, cache v4. The PR records the red tests and the repro output. |
+| 3 | F4 F5 P2 D4 + standalone weld | [#7](https://github.com/ljramones/MeshForge/pull/7) | [Merge status](https://github.com/ljramones/MeshForge/pull/7) | Material-local meshlets, MGI 1.2 meshlet chunks, bake version 3 and finite-only welding. PR contains fixture timings and repository proof. |
 | 4 | L5 L9 L10 L1 L2 L3 L4 L6 L7 L8 L11 R4 R5 | | | |
 | 5 | P1 P3 P4 P5 P6 P7 P8 T3 | | | |

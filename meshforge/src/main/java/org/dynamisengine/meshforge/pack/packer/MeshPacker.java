@@ -454,6 +454,15 @@ public final class MeshPacker {
         long indexPackStart = profile == null ? 0L : System.nanoTime();
         PackedMesh.IndexBufferView indexBuffer = null;
         int[] indices = mesh.indicesOrNull();
+        MeshletBufferView meshlets = null;
+        if (spec.meshletsEnabled() && indices != null && indices.length > 0) {
+            var partition = mesh.meshletPartitionOrNull();
+            if (partition == null || !partition.fits(spec.maxMeshletVertices(), spec.maxMeshletTriangles())) {
+                partition = MeshletClusters.partition(mesh, indices, spec.maxMeshletVertices(), spec.maxMeshletTriangles());
+                indices = partition.indices();
+            }
+            meshlets = MeshletBufferView.of(partition.meshlets());
+        }
         if (indices != null) {
             indexBuffer = IndexPacker.packIndices(indices, spec.indexPolicy());
         }
@@ -469,13 +478,9 @@ public final class MeshPacker {
             profile.setTotalNs(System.nanoTime() - totalStart);
         }
 
-        MeshletBufferView meshlets = null;
         ByteBuffer meshletDescriptorBuffer = null;
         int meshletDescriptorStrideBytes = 0;
-        if (spec.meshletsEnabled() && indices != null && indices.length > 0) {
-            meshlets = MeshletBufferView.of(
-                MeshletClusters.buildMeshlets(mesh, indices, spec.maxMeshletVertices(), spec.maxMeshletTriangles())
-            );
+        if (meshlets != null) {
             meshletDescriptorStrideBytes = MeshletBuffers.descriptorStrideBytes(spec.alignmentBytes());
             meshletDescriptorBuffer = MeshletBuffers.packDescriptors(meshlets, spec.alignmentBytes());
         }
