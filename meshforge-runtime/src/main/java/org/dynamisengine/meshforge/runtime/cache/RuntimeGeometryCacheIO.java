@@ -38,7 +38,7 @@ import java.util.zip.CheckedOutputStream;
  */
 public final class RuntimeGeometryCacheIO {
     private static final int MAGIC = 0x4D464743; // MFGC
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
     private static final byte ENDIAN_LITTLE = 1;
     private static final int SUPPORTED_FLAGS = 0x3;
     private static final int FLAG_INDEXED = 1 << 0;
@@ -133,8 +133,10 @@ public final class RuntimeGeometryCacheIO {
         out.write(vertexBytes);
 
         byte[] indexBytes = payload.indexBytes() == null ? new byte[0] : toArray(payload.indexBytes());
-        out.writeInt(indexBytes.length);
+        int indexPadding = (-indexBytes.length) & 3;
+        out.writeInt(Math.addExact(indexBytes.length, indexPadding));
         out.write(indexBytes);
+        for (int i = 0; i < indexPadding; i++) out.writeByte(0);
 
         out.writeInt(payload.submeshes().size());
         for (PackedMesh.SubmeshRange submesh : payload.submeshes()) {
@@ -242,7 +244,9 @@ public final class RuntimeGeometryCacheIO {
 
             int indexByteCount = in.readInt();
             int indexWidth = indexTypeOrdinal < 0 ? 0 : indexTypeOrdinal == PackedMesh.IndexType.UINT16.ordinal() ? 2 : 4;
-            if ((indexWidth == 0 && indexCount != 0) || indexByteCount != (long) indexCount * indexWidth
+            long required = (long) indexCount * indexWidth;
+            if (version >= 4) required = (required + 3) & ~3L;
+            if ((indexWidth == 0 && indexCount != 0) || indexByteCount != required
                 || indexByteCount > in.available()) {
                 throw new IOException("Invalid cache index payload length");
             }
@@ -265,7 +269,7 @@ public final class RuntimeGeometryCacheIO {
                     : Integer.toUnsignedLong(indexBuffer.getInt(i * 4));
                 if (index >= vertexCount) throw new IOException("Cache index exceeds vertex count");
             }
-            if (version == VERSION) {
+            if (version >= 3) {
                 var actualKey = readKey(in);
                 if (expectedKey != null && !expectedKey.equals(actualKey)) throw new IOException("Stale bake key");
                 int checksum = (int) crc.getValue();
@@ -304,7 +308,7 @@ public final class RuntimeGeometryCacheIO {
 
     static List<PackedMesh.SubmeshRange> readSubmeshes(DataInputStream in, int submeshCount, int version, int limit)
         throws IOException {
-        long available = in.available() - (version == VERSION ? KEY_BYTES + 4 : 0);
+        long available = in.available() - (version >= 3 ? KEY_BYTES + 4 : 0);
         if (submeshCount < 0 || (long) submeshCount * 9 > available) throw new IOException("Invalid cache submesh count");
         List<PackedMesh.SubmeshRange> submeshes = new ArrayList<>();
         for (int i = 0; i < submeshCount; i++) {

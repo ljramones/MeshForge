@@ -78,11 +78,11 @@ public class Pack {
         MeshData m65536 = new MeshData(Topology.TRIANGLES, VertexSchema.builder().add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3).build(),
             65536, new int[]{0, 1, 65535}, List.of());
         PackedMesh pk = MeshPacker.pack(m65536, PackSpec.realtime());
-        ByteBuffer ib = pk.indexBuffer().buffer();
-        System.out.println("D. 65536 verts, max index 65535 -> " + pk.indexBuffer().type() + ", last index raw=0x" + Integer.toHexString(ib.getShort(4) & 0xFFFF)
-            + " (primitive-restart value)");
-        GpuGeometryUploadPlan plan = MeshForgeGpuBridge.buildUploadPlan(MeshForgeGpuBridge.payloadFromPackedMesh(pk));
-        System.out.println("   upload plan index byteSize for 3 UINT16 indices = " + plan.indexBinding().byteSize() + " (not a multiple of 4)");
+        System.out.println("D. max index 65535 -> " + pk.indexBuffer().type() + ", stored value=" + pk.indexBuffer().buffer().getInt(8));
+        m65536.setIndices(new int[]{0, 1, 65534});
+        var smallIndices = MeshPacker.pack(m65536, PackSpec.realtime());
+        GpuGeometryUploadPlan plan = MeshForgeGpuBridge.buildUploadPlan(MeshForgeGpuBridge.payloadFromPackedMesh(smallIndices));
+        System.out.println("   upload size for 3 " + smallIndices.indexBuffer().type() + " indices = " + plan.indexBinding().byteSize());
 
         // E. empty index array: MeshPacker vs RuntimeMeshPacker disagree on indexed-ness
         MeshData noIdx = new MeshData(Topology.TRIANGLES, VertexSchema.builder().add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3).build(), 3, new int[0], List.of());

@@ -56,13 +56,25 @@ public final class RecalculateTangentsOp implements MeshOp {
      * @return processed mesh
      */
     public MeshData applyWithWorkspace(MeshData mesh, MeshContext context, Workspace workspace) {
+        if (mesh.has(TANGENT_0) && mesh.attribute(TANGENT_0).format() != VertexFormat.F32x4) {
+            throw new IllegalStateException("TANGENT[0] must be F32x4");
+        }
+        mesh = splitMirroredCorners(mesh);
         VertexAttributeView position = require(mesh, POSITION_0);
         VertexAttributeView normal = require(mesh, NORMAL_0);
         VertexAttributeView uv = require(mesh, UV_0);
 
         float[] pos = requireFloat(position, "POSITION");
         float[] nrm = requireFloat(normal, "NORMAL");
-        float[] uvData = requireFloat(uv, "UV");
+        float[] uvData = uv.rawFloatArrayOrNull();
+        if (uvData == null) {
+            uvData = new float[Math.multiplyExact(uv.vertexCount(), uv.format().components())];
+            for (int i = 0; i < uv.vertexCount(); i++) {
+                for (int c = 0; c < uv.format().components(); c++) {
+                    uvData[i * uv.format().components() + c] = uv.getFloat(i, c);
+                }
+            }
+        }
 
         int posComps = position.format().components();
         int nrmComps = normal.format().components();
@@ -118,7 +130,8 @@ public final class RecalculateTangentsOp implements MeshOp {
             float ty = tan1[to + 1];
             float tz = tan1[to + 2];
 
-            float ndott = (nx * tx) + (ny * ty) + (nz * tz);
+            float normSq = nx * nx + ny * ny + nz * nz;
+            float ndott = normSq > 0 ? (nx * tx + ny * ty + nz * tz) / normSq : 0;
             tx -= nx * ndott;
             ty -= ny * ndott;
             tz -= nz * ndott;
@@ -130,9 +143,20 @@ public final class RecalculateTangentsOp implements MeshOp {
                 ty *= invLen;
                 tz *= invLen;
             } else {
-                tx = 1.0f;
-                ty = 0.0f;
-                tz = 0.0f;
+                // Cross with the least parallel coordinate axis.
+                if (normSq == 0) {
+                    tx = 1; ty = 0; tz = 0;
+                } else {
+                    if (Math.abs(nx) <= Math.min(Math.abs(ny), Math.abs(nz))) {
+                        tx = 0; ty = nz; tz = -ny;
+                    } else if (Math.abs(ny) <= Math.abs(nz)) {
+                        tx = -nz; ty = 0; tz = nx;
+                    } else {
+                        tx = ny; ty = -nx; tz = 0;
+                    }
+                    float inv = (float)(1 / Math.sqrt(tx * tx + ty * ty + tz * tz));
+                    tx *= inv; ty *= inv; tz *= inv;
+                }
             }
 
             float cx = (ny * tz) - (nz * ty);
@@ -166,6 +190,39 @@ public final class RecalculateTangentsOp implements MeshOp {
             throw new NullPointerException("workspace");
         }
         return applyWithWorkspace(mesh, RUNTIME_CONTEXT.get(), workspace);
+    }
+
+    private static MeshData splitMirroredCorners(MeshData mesh) {
+        int[] indices = mesh.indicesOrNull();
+        if (indices == null) return mesh;
+        var uv = require(mesh, UV_0);
+        var position = require(mesh, POSITION_0);
+        var normal = require(mesh, NORMAL_0);
+        int[] groups = new int[indices.length];
+        for (int i = 0; i + 2 < indices.length; i += 3) {
+            int a = indices[i], b = indices[i + 1], c = indices[i + 2];
+            float u = uv.getFloat(a, 0), v = uv.getFloat(a, 1);
+            float det = (uv.getFloat(b, 0) - u) * (uv.getFloat(c, 1) - v)
+                - (uv.getFloat(c, 0) - u) * (uv.getFloat(b, 1) - v);
+            if (Math.abs(det) < 1e-20f) continue;
+            double abx = position.getFloat(b, 0) - (double) position.getFloat(a, 0);
+            double aby = position.getFloat(b, 1) - (double) position.getFloat(a, 1);
+            double abz = position.getFloat(b, 2) - (double) position.getFloat(a, 2);
+            double acx = position.getFloat(c, 0) - (double) position.getFloat(a, 0);
+            double acy = position.getFloat(c, 1) - (double) position.getFloat(a, 1);
+            double acz = position.getFloat(c, 2) - (double) position.getFloat(a, 2);
+            double x = aby * acz - abz * acy;
+            double y = abz * acx - abx * acz;
+            double z = abx * acy - aby * acx;
+            // sign(dot(N, T x B)) includes UV orientation and winding relative to the authored normal.
+            for (int k = i; k < i + 3; k++) {
+                int vertex = indices[k];
+                double facing = x * normal.getFloat(vertex, 0) + y * normal.getFloat(vertex, 1)
+                    + z * normal.getFloat(vertex, 2);
+                if (facing != 0) groups[k] = (facing < 0) == (det < 0) ? 1 : 2;
+            }
+        }
+        return CornerGroups.split(mesh, groups);
     }
 
     private static void accumulate(

@@ -1,14 +1,10 @@
 package org.dynamisengine.meshforge.ops.optimize;
 
 import org.dynamisengine.meshforge.core.mesh.MeshData;
-import org.dynamisengine.meshforge.core.mesh.Submesh;
+import org.dynamisengine.meshforge.core.mesh.SubmeshRanges;
 import org.dynamisengine.meshforge.core.topology.Topology;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 
 /**
  * Reorders triangle index ranges by meshlet Morton order to improve spatial locality.
@@ -51,35 +47,8 @@ public final class OptimizeMeshletOrderOp implements MeshOp {
         if ((indices.length % 3) != 0) {
             throw new IllegalStateException("Triangle index buffer length must be divisible by 3");
         }
-        List<Submesh> submeshes = mesh.submeshes();
-        if (submeshes.isEmpty()) {
-            int[] reordered = MeshletClusters.reorderIndicesByMeshletMorton(mesh, indices, maxVertices, maxTriangles);
-            mesh.setIndices(reordered);
-            return mesh;
-        }
-
-        int[] reordered = new int[indices.length];
-        List<Submesh> reorderedSubmeshes = new ArrayList<>(submeshes.size());
-        int write = 0;
-        for (Submesh submesh : submeshes) {
-            int first = submesh.firstIndex();
-            int count = submesh.indexCount();
-            if (first < 0 || count < 0 || first + count > indices.length) {
-                throw new IllegalStateException("Submesh range exceeds index buffer");
-            }
-            if ((count % 3) != 0) {
-                throw new IllegalStateException("Submesh indexCount must be divisible by 3");
-            }
-
-            int[] slice = Arrays.copyOfRange(indices, first, first + count);
-            int[] sliceReordered = MeshletClusters.reorderIndicesByMeshletMorton(mesh, slice, maxVertices, maxTriangles);
-            System.arraycopy(sliceReordered, 0, reordered, write, sliceReordered.length);
-            reorderedSubmeshes.add(new Submesh(write, sliceReordered.length, submesh.materialId()));
-            write += sliceReordered.length;
-        }
-
-        mesh.setIndices(reordered);
-        mesh.setSubmeshes(reorderedSubmeshes);
+        mesh.setIndices(SubmeshRanges.reorder(indices, mesh.submeshes(),
+            slice -> MeshletClusters.reorderIndicesByMeshletMorton(mesh, slice, maxVertices, maxTriangles)));
         return mesh;
     }
 }

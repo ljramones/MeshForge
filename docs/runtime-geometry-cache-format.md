@@ -26,14 +26,14 @@ Not yet cached in prototype:
 - bounds
 - compression
 
-## Binary Layout (v3)
+## Binary Layout (v4)
 
 Header fields, counts and material slots use Java data-stream big-endian order. The packed vertex and index payloads use little-endian order.
 
 Header:
 
 - `magic` (`MFGC`, 4 bytes)
-- `version` (`uint32`, currently `3`)
+- `version` (`uint32`, currently `4`)
 - `endianness` (`uint8`, currently `1` = little-endian)
 - `flags` (`uint32`)
 - `layoutHash` (`uint64`, FNV-1a over stride + layout entries)
@@ -60,7 +60,7 @@ Payloads:
 - `vertexByteCount` (`uint32`)
 - `vertexBytes` (`byte[]`)
 - `indexByteCount` (`uint32`)
-- `indexBytes` (`byte[]`, empty if non-indexed)
+- `indexBytes` (`byte[]`, empty if non-indexed, zero-padded to a four-byte boundary)
 
 Submeshes:
 
@@ -78,7 +78,7 @@ written by `RuntimeGeometryCacheIO.write`.
 
 ## Versioning
 
-- Direct payload reads accept v1, v2 and v3. Runtime loads rebuild older versions and standalone payloads.
+- Direct payload reads accept v1 through v4. The index byte count in v1–v3 excludes padding. In v4 it includes padding while the draw count stays in index elements. Runtime loads rebuild older versions and standalone payloads.
 - Any incompatible layout change increments version.
 - Reader should fail fast for unknown versions.
 

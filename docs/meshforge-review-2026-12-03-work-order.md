@@ -134,6 +134,13 @@ Phase 1 comes first because it adds `BAKE_VERSION`, which every later phase reli
 **IDs:** F1, F3, F6, F7, F8, F10, F11, F12, D3, D9. Bump `BAKE_VERSION`.
 
 **Acceptance:**
+- **Golden bake:** Bake a committed OBJ containing UVs with `RuntimeGeometryLoader`,
+  `MeshLoaders.defaultsFast()` and `Packers.realtime()`. The runtime JUnit suite checks the CRC32C
+  of the serialized vertex, index and submesh data and the ordinal dictionaries. Append a fingerprint
+  beside `BAKE_VERSION` on each byte-changing bump. The fast OBJ parser starts importing the
+  fixture's UVs in Phase 4 (L2).
+- **Cache policy:** Document precisely which freshness checks the public three-argument
+  `RuntimeGeometryCachePolicy.shouldRebuild` performs and which require a configured loader.
 - **F1:**
   - Ops that respect submeshes pass uncovered index spans through unchanged.
   - `ValidateOp` rejects overlapping submeshes with a clear message.
@@ -198,6 +205,11 @@ May be split into two pull requests, (a) and (b).
 3. Robustness: R4 and R5.
 
 **Acceptance:**
+- **Cache identity:** Replace the random identity in `MeshLoaders.Builder.build()` with a versioned,
+  deterministic identity derived from the sorted extension-to-loader-class map, or deprecate the
+  unnamed builder and direct callers to an explicit stable identity. Cover cross-run reuse, ordering
+  and distinct configurations. Bump the built-in registry identities when their loader output changes.
+  Update the golden bake and bake version when the imported OBJ UVs change packed output.
 - Every case in `StlRepro`, `ObjRepro`, `GltfRepro`, `MergeRepro`, `PlyOffRepro` and
   `MeshoptRepro` either loads correctly or fails with an `IOException` that names the file. The
   details below say which.
@@ -306,8 +318,8 @@ decision first:
 | Phase | IDs | PR | Merged | Notes |
 |---|---|---|---|---|
 | 0 | review artifacts | [#4](https://github.com/ljramones/MeshForge/pull/4) | [`de0486d`](https://github.com/ljramones/MeshForge/commit/de0486d) | 30 artifact paths. Eleven cases mapped to Phase 1 and Phase 4 tests. |
-| 1 | F2 R1 R6 R7 F9 R2 R3 D10(release note) | [#5](https://github.com/ljramones/MeshForge/pull/5) | [Merge status](https://github.com/ljramones/MeshForge/pull/5) | Cache v3, bake version 1, MGI 1.1 and bounded inflation. |
-| 2 | F1 F3 F6 F7 F8 F10 F11 F12 D3 D9 | | | |
+| 1 | F2 R1 R6 R7 F9 R2 R3 D10(release note) | [#5](https://github.com/ljramones/MeshForge/pull/5) | [`c11c730`](https://github.com/ljramones/MeshForge/commit/c11c730) | Cache v3, bake version 1, MGI 1.1 and bounded inflation. |
+| 2 | F1 F3 F6 F7 F8 F10 F11 F12 D3 D9 | [#6](https://github.com/ljramones/MeshForge/pull/6) | [Merge status](https://github.com/ljramones/MeshForge/pull/6) | Bake version 2, golden OBJ, cache v4. The PR records the red tests and the repro output. |
 | 3 | F4 F5 P2 D4 | | | |
 | 4 | L5 L9 L10 L1 L2 L3 L4 L6 L7 L8 L11 R4 R5 | | | |
 | 5 | P1 P3 P4 P5 P6 P7 P8 T3 | | | |

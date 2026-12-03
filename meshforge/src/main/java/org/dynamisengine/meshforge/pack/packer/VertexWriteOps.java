@@ -26,6 +26,9 @@ final class VertexWriteOps {
         if (entry.format() == VertexFormat.F32x2) {
             out.putFloat(offset, data[src]);
             out.putFloat(offset + 4, data[src + 1]);
+        } else if (entry.format() == VertexFormat.UNORM16x2) {
+            out.putShort(offset, (short) Math.round(data[src] * 65535f));
+            out.putShort(offset + 2, (short) Math.round(data[src + 1] * 65535f));
         } else {
             out.putShort(offset, Half.pack(data[src]));
             out.putShort(offset + 2, Half.pack(data[src + 1]));
@@ -47,9 +50,23 @@ final class VertexWriteOps {
                 out.putFloat(offset + 12, w);
             }
             case SNORM8x4 -> out.putInt(offset, packSnorm8x4Inline(x, y, z, w));
-            case UNORM8x4 -> out.putInt(offset, PackedNorm.packUnorm8x4(x, y, z, w));
+            case UNORM8x4 -> out.putInt(offset, entry.key().equals(MeshPacker.WEIGHTS_0)
+                ? packWeights(x, y, z, w) : PackedNorm.packUnorm8x4(x, y, z, w));
             default -> throw new IllegalStateException("Unsupported format for " + entry.key() + ": " + entry.format());
         }
+    }
+
+    // Round cumulative boundaries so differences are nonnegative and sum to 255 exactly.
+    private static int packWeights(float x, float y, float z, float w) {
+        double a = Math.clamp(x, 0f, 1f), b = Math.clamp(y, 0f, 1f);
+        double c = Math.clamp(z, 0f, 1f), d = Math.clamp(w, 0f, 1f);
+        double sum = a + b + c + d;
+        if (!(sum > 0)) return 255;
+        double scale = 255 / sum;
+        int first = (int) Math.round(a * scale);
+        int second = (int) Math.round((a + b) * scale);
+        int third = (int) Math.round((a + b + c) * scale);
+        return first | ((second - first) << 8) | ((third - second) << 16) | ((255 - third) << 24);
     }
 
     static void writeJoints(ByteBuffer out, int base, VertexLayout.Entry entry, int[] data,
@@ -57,11 +74,6 @@ final class VertexWriteOps {
         int offset = base + entry.offsetBytes();
         for (int c = 0; c < 4; c++) {
             int joint = data == null ? view.getInt(vertex, c) : data[vertex * 4 + c];
-            if (view.format() == VertexFormat.U16x4) {
-                joint &= 0xffff;
-            } else if (view.format() == VertexFormat.U8x4) {
-                joint &= 0xff;
-            }
             switch (entry.format()) {
                 case I32x4 -> out.putInt(offset + 4 * c, joint);
                 case U16x4 -> {
@@ -103,8 +115,16 @@ final class VertexWriteOps {
         float[] weightsData,
         VertexLayout.Entry weightsEntry
     ) {
+        int used = posOff < 0 ? 0 : posOff + 12;
+        if (hasNormal) used = normalOff + normalFormat.bytesPerVertex();
+        if (tangentEntry != null) used = end(tangentEntry);
+        if (uvEntry != null) used = end(uvEntry);
+        if (colorEntry != null) used = end(colorEntry);
+        if (jointsEntry != null) used = end(jointsEntry);
+        if (weightsEntry != null) used = end(weightsEntry);
         for (int i = 0; i < vertexCount; i++) {
             int base = i * stride;
+            for (int offset = used; offset < stride; offset++) out.put(base + offset, (byte) 0);
             if (posOff >= 0) {
                 int src = i * 3;
                 out.putFloat(base + posOff, positionData[src]);
@@ -131,6 +151,10 @@ final class VertexWriteOps {
                 writeVector4(out, base, weightsEntry, weightsData, i);
             }
         }
+    }
+
+    private static int end(VertexLayout.Entry entry) {
+        return entry.offsetBytes() + entry.format().bytesPerVertex();
     }
 
     static int packSnorm8x4Inline(float x, float y, float z, float w) {

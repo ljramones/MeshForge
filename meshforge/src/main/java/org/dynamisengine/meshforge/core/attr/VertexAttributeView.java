@@ -14,6 +14,7 @@ public interface VertexAttributeView {
 
     void setFloat(int vertexIndex, int component, float value);
 
+    /** Integer storage component. For F16 this exposes the raw binary16 code unit. */
     int getInt(int vertexIndex, int component);
 
     void setInt(int vertexIndex, int component, int value);
