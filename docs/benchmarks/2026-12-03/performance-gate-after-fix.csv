@@ -1,0 +1,6 @@
+"Benchmark","Mode","Threads","Samples","Score","Score Error (99.9%)","Unit"
+"org.dynamisengine.meshforge.bench.MeshOpsBenchmark.recalculateTangents","avgt",1,20,1.158438,0.009390,"ms/op"
+"org.dynamisengine.meshforge.bench.MeshOpsBenchmark.weld","avgt",1,20,7.714469,0.131821,"ms/op"
+"org.dynamisengine.meshforge.bench.MeshPackerBenchmark.packRealtime","avgt",1,20,1.243361,0.067263,"ms/op"
+"org.dynamisengine.meshforge.bench.MeshPipelineBenchmark.realtimePipeline","avgt",1,20,183.886951,3.699791,"ms/op"
+"org.dynamisengine.meshforge.bench.OptimizeVertexCacheBenchmark.optimizeAndMeasureAcmr","avgt",1,20,316.073000,4.234612,"ms/op"

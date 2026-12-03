@@ -1,6 +1,6 @@
 # MeshForge benchmarks on Apple M4 Max
 
-Measured December 3, 2026 on macOS 27.0.1, arm64, with Temurin 25.0.4, native Metal and MoltenVK from Vulkan SDK 1.4.341.0. MeshForge ran on its own for the CPU measurements. The GPU runs used the same MeshForge import, processing, packing and cache code. The measurements use MeshForge core and loader revision `de15a30` and the 1.15.0-based DynamisGPU integration at `ee1e458`.
+Measured December 3, 2026 on macOS 27.0.1, arm64, with Temurin 25.0.4, native Metal and MoltenVK from Vulkan SDK 1.4.341.0. MeshForge ran on its own for the CPU measurements. The GPU runs used the same MeshForge import, processing, packing and cache code. The current backend tables use MeshForge `4df60ca` and the 1.15.0-based DynamisGPU integration at `b7e66bb`. The original full CPU survey used MeshForge `de15a30`.
 
 ## Time to a usable mesh
 
@@ -10,15 +10,15 @@ Each cell is the median measured time per asset in **milliseconds**. The CPU end
 
 | Fixture | Packed MB | CPU | Vulkan borrowed | Metal borrowed | Vulkan snapshot | Metal snapshot |
 |---|---:|---:|---:|---:|---:|---:|
-| beast | 0.90 | 0.166 | 0.426 | 0.455 | 0.487 | 0.478 |
-| cow | 0.08 | 0.071 | 0.309 | 0.310 | 0.308 | 0.308 |
-| lucy | 1.40 | 0.221 | 0.468 | 0.482 | 0.555 | 0.518 |
-| nefertiti | 1.40 | 0.214 | 0.462 | 0.462 | 0.524 | 0.590 |
-| RevitHouse | 24.82 | 4.259 | 5.661 | 6.150 | 6.110 | 6.634 |
-| stanford-bunny | 0.99 | 0.171 | 0.460 | 0.436 | 0.479 | 0.429 |
-| suzanne | 0.01 | 0.031 | 0.215 | 0.201 | 0.213 | 0.203 |
-| teapot | 0.10 | 0.044 | 0.230 | 0.239 | 0.230 | 0.226 |
-| xyzrgb_dragon | 5.00 | 0.701 | 1.079 | 1.050 | 1.309 | 1.227 |
+| beast | 0.90 | 0.189 | 0.447 | 0.489 | 0.525 | 0.482 |
+| cow | 0.08 | 0.074 | 0.310 | 0.337 | 0.335 | 0.308 |
+| lucy | 1.40 | 0.261 | 0.454 | 0.517 | 0.533 | 0.531 |
+| nefertiti | 1.40 | 0.258 | 0.468 | 0.493 | 0.506 | 0.619 |
+| RevitHouse | 24.82 | 4.884 | 5.731 | 5.728 | 6.116 | 6.047 |
+| stanford-bunny | 0.99 | 0.202 | 0.479 | 0.474 | 0.486 | 0.441 |
+| suzanne | 0.01 | 0.031 | 0.222 | 0.226 | 0.227 | 0.210 |
+| teapot | 0.10 | 0.043 | 0.243 | 0.251 | 0.223 | 0.223 |
+| xyzrgb_dragon | 5.00 | 0.818 | 1.082 | 1.184 | 1.177 | 1.218 |
 
 ### Forced OBJ rebuild
 
@@ -26,25 +26,25 @@ Each sample imports the OBJ, runs `Pipelines.realtimeFast`, packs the mesh, and 
 
 | Fixture | Packed MB | CPU | Vulkan borrowed | Metal borrowed | Vulkan snapshot | Metal snapshot |
 |---|---:|---:|---:|---:|---:|---:|
-| beast | 0.90 | 4.796 | 5.676 | 5.529 | 5.593 | 5.595 |
-| cow | 0.08 | 0.689 | 0.995 | 0.954 | 1.127 | 1.061 |
-| lucy | 1.40 | 8.043 | 8.803 | 8.930 | 8.849 | 8.861 |
-| nefertiti | 1.40 | 7.168 | 7.955 | 7.985 | 7.994 | 8.046 |
-| RevitHouse | 24.82 | 89.961 | 91.348 | 92.793 | 92.639 | 92.672 |
-| stanford-bunny | 0.99 | 4.755 | 5.598 | 5.577 | 5.550 | 5.515 |
-| suzanne | 0.01 | 0.381 | 0.683 | 0.624 | 0.662 | 0.651 |
-| teapot | 0.10 | 0.686 | 0.896 | 0.972 | 0.923 | 1.000 |
-| xyzrgb_dragon | 5.00 | 19.796 | 20.636 | 21.582 | 21.104 | 22.033 |
+| beast | 0.90 | 4.880 | 5.954 | 5.959 | 5.464 | 5.540 |
+| cow | 0.08 | 0.755 | 1.200 | 1.383 | 1.097 | 1.078 |
+| lucy | 1.40 | 8.295 | 9.274 | 9.503 | 8.648 | 9.009 |
+| nefertiti | 1.40 | 7.412 | 8.439 | 8.372 | 7.806 | 7.935 |
+| RevitHouse | 24.82 | 89.924 | 91.954 | 93.461 | 90.598 | 91.575 |
+| stanford-bunny | 0.99 | 4.977 | 6.073 | 6.039 | 5.590 | 5.478 |
+| suzanne | 0.01 | 0.370 | 0.798 | 0.676 | 0.626 | 0.661 |
+| teapot | 0.10 | 0.700 | 1.046 | 1.025 | 0.902 | 0.925 |
+| xyzrgb_dragon | 5.00 | 20.059 | 21.762 | 22.395 | 20.365 | 21.201 |
 
-There were two independent JVMs per configuration. Each ran 12 warmups and 30 measured cache hits, or three warmups and nine measured rebuilds, per fixture. The second fork reversed configuration and source order. All 3,510 samples used identical packed sizes and SHA-256 hashes across modes for each fixture. Performance runs held the host benchmark lock. The per-stage median and p95 table includes load, plan, and upload times. [Per-stage results](https://github.com/ljramones/DynamicGPU/blob/ee1e458/docs/evidence/meshforge-upload/m4max-backends-summary.csv) · [Paired raw samples](https://github.com/ljramones/DynamicGPU/blob/ee1e458/docs/evidence/meshforge-upload/m4max-backends.csv.gz)
+There were two independent JVMs per configuration. Each ran 12 warmups and 30 measured cache hits, or three warmups and nine measured rebuilds, per fixture. The second fork reversed configuration and source order. All 3,510 samples used identical packed sizes and SHA-256 hashes across modes for each fixture. Performance runs held the host benchmark lock. The per-stage median and p95 table includes load, plan, and upload times. [Per-stage results](https://github.com/ljramones/DynamicGPU/blob/b7e66bb/docs/evidence/meshforge-upload/m4max-retired-backends-summary.csv) · [Paired raw samples](https://github.com/ljramones/DynamicGPU/blob/b7e66bb/docs/evidence/meshforge-upload/m4max-retired-backends.csv.gz)
 
 ## Metal staging and backend differences
 
-RevitHouse has a 19,874,880-byte vertex buffer and a 4,945,428-byte index buffer. The initial Metal path allocated a new dedicated staging buffer and a new private destination on each large upload. Retaining staging in the executor lowered median cache-hit **upload** time from 3.227 ms to 1.819 ms. Vulkan took 1.327 ms. Vulkan also reuses retired device-local allocations. The Metal allocator still creates a dedicated destination above 16 MiB.
+RevitHouse has a 19,874,880-byte vertex buffer and a 4,945,428-byte index buffer. The initial Metal path allocated a new dedicated staging buffer and a new private destination on each large upload. Retaining staging in the executor lowered median cache-hit **upload** time from 3.227 ms to 1.819 ms. Vulkan took 1.327 ms. Vulkan also reuses retired device-local allocations. The first implementation still created a dedicated destination above 16 MiB. The production executor now retains a released destination within its configured limit.
 
 In the allocation probe, raising the vertex buffer from 16 MiB to 16 MiB + 256 bytes changed the initial native allocation count from zero to 80 per 40 uploads. With staging retained, the larger case used 40. Both versions held the index payload, input contents, driver, and device constant. Native readback checked a six-byte index payload, its alignment padding, and the offsets used to bind pooled Metal buffers. [Allocation probe and fork results](https://github.com/ljramones/DynamicGPU/blob/ee1e458/docs/evidence/meshforge-upload/m4max-metal-allocations.csv) · [Initial backend run](https://github.com/ljramones/DynamicGPU/blob/ee1e458/docs/evidence/meshforge-upload/m4max-before-staging-reuse.csv.gz)
 
-### Destination reuse control
+### Initial destination reuse experiment
 
 To isolate allocation from file I/O and GPU API choice, the probe prepared one plan and interleaved three blocking uploads of those same bytes. Both Metal cases used the production executor, the same device, queue and staging buffers. A device wrapper changed only the allocation of the private destinations. It could safely reuse them because each previous upload and resource release had finished and the benchmark issued no draws. Vulkan used its optimized executor. There were two JVMs, 24 warmup rounds and 60 measured rounds per fixture per JVM. Timings below are median milliseconds, through upload completion.
 
@@ -56,13 +56,27 @@ To isolate allocation from file I/O and GPU API choice, the probe prepared one p
 
 The ranking reversed on RevitHouse when both backends reused destinations. The smaller meshes already fit in Metal's ordinary pool. Their allocations stayed at zero and explicit destination reuse changed their timings by only a few microseconds. This experiment explains the observed difference for these uploads. A scene that retains many live meshes needs a separate destination for each simultaneously resident geometry payload. [Control harness](https://github.com/ljramones/DynamicGPU/blob/ee1e458/docs/evidence/meshforge-upload/MetalDestinationControl.java) · [Per-upload measurements](https://github.com/ljramones/DynamicGPU/blob/ee1e458/docs/evidence/meshforge-upload/m4max-metal-destination-control.csv.gz)
 
+### Production destination reuse
+
+The default Metal executor can retain one released private vertex buffer and one released private index buffer, up to 64 MiB each. A later upload can reuse the same allocation for an equal or smaller payload. The renderer closes each resource after its final draw completes. Other live meshes retain their own bytes. Hardware readback verified that a live mesh survives both reuse of another mesh's buffer and closure of the executor.
+
+These medians compare the shipped Metal executor with its retention limit set to zero, the same executor with its default settings, and the optimized Vulkan executor. Each timed upload completed before the next began, with the plan already in memory. Two forks contributed 120 timed uploads per fixture and configuration.
+
+| Mesh | Metal, retention disabled (ms) | Metal, default (ms) | Vulkan (ms) | New native Metal allocations, disabled → default |
+|---|---:|---:|---:|---:|
+| Lucy | 0.194 | 0.196 | 0.235 | 0 → 0 |
+| Dragon | 0.268 | 0.270 | 0.320 | 0 → 0 |
+| RevitHouse | 1.302 | 0.833 | 0.906 | 120 → 0 |
+
+On RevitHouse, borrowed cache-hit activation including I/O measured 5.728 ms on Metal and 5.731 ms on Vulkan. Their upload stages took 1.370 and 1.374 ms, respectively. Differences of this size do not establish an end-to-end winner. [Production comparison and reproduction](https://github.com/ljramones/DynamicGPU/blob/b7e66bb/docs/meshforge-upload.md#destination-reuse-on-metal) · [Per-upload measurements](https://github.com/ljramones/DynamicGPU/blob/b7e66bb/docs/evidence/meshforge-upload/m4max-production-destinations.csv.gz)
+
 For an area made of repeated entities, these times apply when **new geometry becomes resident**. An instance can reuse an already uploaded mesh. Draw time, frame rate, GPU terrain generation, and scene-wide instancing were outside this measurement. The Vulkan meshlet rendering smoke test reported that this MoltenVK device lacks `VK_EXT_mesh_shader`.
 
 ## CPU benchmark coverage
 
 The forked JMH run executed **301 parameter/mode cases across all 34 methods** in the core and loader modules. This included mesh operations, packing, pipeline scaling, vertex-cache optimization, Vectrix hot paths and meshopt decoding. All of these benchmarks run CPU implementations. They used one thread and one fork per case, two 250 ms warmup iterations, and three 400 ms measurement iterations. The CSV retains the JMH unit and declared mode for each case. [Full JMH results](benchmarks/2026-12-03/jmh.csv)
 
-The separate performance gate ran two forks, five warmup iterations and ten measurements per fork. Four of its five historical thresholds passed. `MeshPackerBenchmark.packRealtime` measured **1.707 ms/op**, 37.4% above its 1.242 ms/op baseline and above the 1.490 ms/op limit. This is a CPU packing regression against the gate. The numerical thresholds were preserved and the benchmark identifiers were updated to the current Java package. [Gate measurements](benchmarks/2026-12-03/performance-gate.csv)
+The separate gate runs two forks, five warmup iterations and ten measurements per fork. The initial run found one regression. `MeshPackerBenchmark.packRealtime` took 1.707 ms/op against a 1.242 ms/op baseline and a 1.490 ms/op limit. The packer now transfers its freshly generated vertex and meshlet descriptor buffers directly into the result and bulk-writes 32-bit indices. Application-supplied buffers passed to the public constructors are still snapshotted. After these changes `packRealtime` measured **1.243 ms/op** and **all five checks passed** at their original thresholds. [Original gate](benchmarks/2026-12-03/performance-gate.csv) · [Gate after the fix](benchmarks/2026-12-03/performance-gate-after-fix.csv)
 
 All 14 fixture timing programs and the historical baseline harness use CPU-side processing. Their reports cover OBJ and MGI activation, cache building, planned and repeated packing, meshlet generation, frustum culling, and copy costs. The upload simulations in those programs measure host copies or queue scheduling. The backend tables above use real GPU executions. [Fixture timing reports](benchmarks/2026-12-03/fixture-timings.md)
 

@@ -50,8 +50,9 @@ connector brings in the MeshForge runtime payload and the DynamisGPU API transit
 Given a `RuntimeGeometryPayload` and the renderer's `GpuUploadExecutor`, submit the payload through
 the connector. Use `new MetalGpuUploadExecutor(device)` on the owner thread of an open native
 Metal `GpuDevice`, or the existing `VulkanGpuUploadExecutor` on a Vulkan device. Metal uses a
-pooled native buffer. Reuse the Metal executor across uploads and close it to release its staging
-buffers. Bind each vertex or index buffer at its `offsetBytes()` within
+pooled native buffer. Reuse the Metal executor across uploads. It retains staging and at most
+one released dedicated destination per vertex or index stream, up to 64 MiB each by default.
+Closing the executor frees these idle buffers. Bind each vertex or index buffer at its `offsetBytes()` within
 `handle().value()`. The renderer owns the returned resource and closes it after its last GPU draw
 completes. Both backends use the same MeshForge plan adapter.
 

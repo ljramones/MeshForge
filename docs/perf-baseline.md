@@ -12,7 +12,7 @@ This project uses a benchmark baseline gate for high-confidence performance trac
 
 ## Last Updated Benchmarks
 
-The December 2026 run includes the full CPU benchmark suite and a matched Metal and Vulkan geometry upload comparison. The historical gate thresholds below provide a separate reference. [Measurements and reproduction](meshforge-backend-benchmarks.md)
+The December 2026 run includes the full CPU benchmark suite and a matched Metal and Vulkan geometry upload comparison. All five existing gate checks passed after the packing fix, including realtime packing at 1.243 ms/op. [Measurements and reproduction](meshforge-backend-benchmarks.md)
 
 - Date: February 22, 2026 (full outside-suite run captured)
 - Environment: outside sandbox, JDK 25.0.1, forked JMH runs
