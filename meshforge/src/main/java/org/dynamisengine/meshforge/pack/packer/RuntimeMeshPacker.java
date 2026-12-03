@@ -146,13 +146,13 @@ public final class RuntimeMeshPacker {
                 "Vertex buffer size overflow: vertexCount=" + vertexCount + ", stride=" + stride, ex);
         }
 
-        float[] positionData = requireFloat(position, "POSITION");
-        float[] normalData = normal == null ? null : normal.rawFloatArrayOrNull();
-        float[] tangentData = tangent == null ? null : tangent.rawFloatArrayOrNull();
-        float[] uvData = uv0 == null ? null : uv0.rawFloatArrayOrNull();
-        float[] colorData = color0 == null ? null : color0.rawFloatArrayOrNull();
+        float[] positionData = floatSource(position, spec.targetFormat(POSITION_0), 3);
+        float[] normalData = floatSource(normal, spec.targetFormat(NORMAL_0), 3);
+        float[] tangentData = floatSource(tangent, spec.targetFormat(TANGENT_0), 4);
+        float[] uvData = floatSource(uv0, spec.targetFormat(UV_0), 2);
+        float[] colorData = floatSource(color0, spec.targetFormat(COLOR_0), 4);
         int[] jointsData = joints0 == null ? null : joints0.rawIntArrayOrNull();
-        float[] weightsData = weights0 == null ? null : weights0.rawFloatArrayOrNull();
+        float[] weightsData = floatSource(weights0, spec.targetFormat(WEIGHTS_0), 4);
 
         VertexLayout.Entry posEntry = layout.entry(POSITION_0);
         VertexLayout.Entry normalEntry = layout.entry(NORMAL_0);
@@ -164,18 +164,8 @@ public final class RuntimeMeshPacker {
 
         int posOff = posEntry == null ? -1 : posEntry.offsetBytes();
         int normalOff = normalEntry == null ? -1 : normalEntry.offsetBytes();
-        int tangentOff = tangentEntry == null ? -1 : tangentEntry.offsetBytes();
-        int uvOff = uvEntry == null ? -1 : uvEntry.offsetBytes();
-        int colorOff = colorEntry == null ? -1 : colorEntry.offsetBytes();
-        int jointsOff = jointsEntry == null ? -1 : jointsEntry.offsetBytes();
-        int weightsOff = weightsEntry == null ? -1 : weightsEntry.offsetBytes();
 
         boolean hasNormal = normalData != null && normalOff >= 0;
-        boolean hasTangent = tangentData != null && tangentOff >= 0;
-        boolean hasUv = uvData != null && uvOff >= 0;
-        boolean hasColor = colorData != null && colorOff >= 0;
-        boolean hasJoints = joints0 != null && jointsOff >= 0;
-        boolean hasWeights = weightsData != null && weightsOff >= 0;
         VertexFormat normalFormat = normalEntry == null ? null : normalEntry.format();
 
         VertexWriteOps.writeFusedPass(
@@ -189,21 +179,16 @@ public final class RuntimeMeshPacker {
             normalOff,
             normalFormat,
             tangentData,
-            hasTangent,
-            tangentOff,
+            tangentEntry,
             uvData,
-            hasUv,
-            uvOff,
+            uvEntry,
             colorData,
-            hasColor,
-            colorOff,
+            colorEntry,
             jointsData,
             joints0,
-            hasJoints,
-            jointsOff,
+            jointsEntry,
             weightsData,
-            hasWeights,
-            weightsOff
+            weightsEntry
         );
     }
 
@@ -282,13 +267,13 @@ public final class RuntimeMeshPacker {
         int vertexCount = mesh.vertexCount();
         int stride = layout.strideBytes();
 
-        float[] positionData = requireFloat(position, "POSITION");
-        float[] normalData = normal == null ? null : normal.rawFloatArrayOrNull();
-        float[] tangentData = tangent == null ? null : tangent.rawFloatArrayOrNull();
-        float[] uvData = uv0 == null ? null : uv0.rawFloatArrayOrNull();
-        float[] colorData = color0 == null ? null : color0.rawFloatArrayOrNull();
+        float[] positionData = floatSource(position, spec.targetFormat(POSITION_0), 3);
+        float[] normalData = floatSource(normal, spec.targetFormat(NORMAL_0), 3);
+        float[] tangentData = floatSource(tangent, spec.targetFormat(TANGENT_0), 4);
+        float[] uvData = floatSource(uv0, spec.targetFormat(UV_0), 2);
+        float[] colorData = floatSource(color0, spec.targetFormat(COLOR_0), 4);
         int[] jointsData = joints0 == null ? null : joints0.rawIntArrayOrNull();
-        float[] weightsData = weights0 == null ? null : weights0.rawFloatArrayOrNull();
+        float[] weightsData = floatSource(weights0, spec.targetFormat(WEIGHTS_0), 4);
 
         VertexLayout.Entry posEntry = layout.entry(POSITION_0);
         VertexLayout.Entry normalEntry = layout.entry(NORMAL_0);
@@ -300,18 +285,8 @@ public final class RuntimeMeshPacker {
 
         int posOff = posEntry == null ? -1 : posEntry.offsetBytes();
         int normalOff = normalEntry == null ? -1 : normalEntry.offsetBytes();
-        int tangentOff = tangentEntry == null ? -1 : tangentEntry.offsetBytes();
-        int uvOff = uvEntry == null ? -1 : uvEntry.offsetBytes();
-        int colorOff = colorEntry == null ? -1 : colorEntry.offsetBytes();
-        int jointsOff = jointsEntry == null ? -1 : jointsEntry.offsetBytes();
-        int weightsOff = weightsEntry == null ? -1 : weightsEntry.offsetBytes();
 
         boolean hasNormal = normalData != null && normalOff >= 0;
-        boolean hasTangent = tangentData != null && tangentOff >= 0;
-        boolean hasUv = uvData != null && uvOff >= 0;
-        boolean hasColor = colorData != null && colorOff >= 0;
-        boolean hasJoints = joints0 != null && jointsOff >= 0;
-        boolean hasWeights = weightsData != null && weightsOff >= 0;
         VertexFormat normalFormat = normalEntry == null ? null : normalEntry.format();
 
         return new RuntimePackPlan(
@@ -325,21 +300,16 @@ public final class RuntimeMeshPacker {
             normalOff,
             normalFormat,
             tangentData,
-            hasTangent,
-            tangentOff,
+            tangentEntry,
             uvData,
-            hasUv,
-            uvOff,
+            uvEntry,
             colorData,
-            hasColor,
-            colorOff,
+            colorEntry,
             jointsData,
             joints0,
-            hasJoints,
-            jointsOff,
+            jointsEntry,
             weightsData,
-            hasWeights,
-            weightsOff,
+            weightsEntry,
             mesh.indicesOrNull(),
             spec.indexPolicy(),
             mesh.submeshes()
@@ -424,21 +394,16 @@ public final class RuntimeMeshPacker {
             plan.normalOff,
             plan.normalFormat,
             plan.tangentData,
-            plan.hasTangent,
-            plan.tangentOff,
+            plan.tangentEntry,
             plan.uvData,
-            plan.hasUv,
-            plan.uvOff,
+            plan.uvEntry,
             plan.colorData,
-            plan.hasColor,
-            plan.colorOff,
+            plan.colorEntry,
             plan.jointsData,
             plan.jointsView,
-            plan.hasJoints,
-            plan.jointsOff,
+            plan.jointsEntry,
             plan.weightsData,
-            plan.hasWeights,
-            plan.weightsOff
+            plan.weightsEntry
         );
     }
 

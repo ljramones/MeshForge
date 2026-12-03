@@ -25,20 +25,20 @@ Not yet cached in prototype:
 
 - bounds
 - source provenance / hash
-- pack preset fingerprint
 - compression
 
-## Binary Layout (v1 draft)
+## Binary Layout (v2)
 
-All values are little-endian.
+Header fields, counts and material slots use Java data-stream big-endian order. The packed vertex and index payloads use little-endian order.
 
 Header:
 
 - `magic` (`MFGC`, 4 bytes)
-- `version` (`uint32`, currently `1`)
+- `version` (`uint32`, currently `2`)
 - `endianness` (`uint8`, currently `1` = little-endian)
 - `flags` (`uint32`)
 - `layoutHash` (`uint64`, FNV-1a over stride + layout entries)
+- `hasPackSpecHash` (one byte), followed by a 64-bit pack-spec fingerprint when present
 
 Core:
 
@@ -69,12 +69,11 @@ Submeshes:
 - repeated entries:
   - `firstIndex` (`uint32`)
   - `indexCount` (`uint32`)
-  - `hasMaterialId` (`uint8`)
-  - if `hasMaterialId == 1`: `materialIdUtf` (`utf`)
+  - material tag (one byte) with values 0 for absent, 1 for a modified UTF string, or 2 for a 32-bit integer glTF material slot
 
 ## Versioning
 
-- Strict magic + version check on read.
+- Direct payload reads accept v1 and v2. The runtime loader rebuilds v1 and unkeyed v2 files on first use.
 - Any incompatible layout change increments version.
 - Reader should fail fast for unknown versions.
 
@@ -104,5 +103,4 @@ else:
 
 - add optional bounds block
 - add source hash block (invalidates stale caches)
-- add pack preset id / schema fingerprint
 - add optional block compression

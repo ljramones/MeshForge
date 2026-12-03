@@ -238,14 +238,14 @@ public final class MeshPacker {
                 "Vertex buffer size overflow: vertexCount=" + vertexCount + ", stride=" + stride, ex);
         }
 
-        float[] positionData = requireFloat(position, "POSITION");
-        float[] normalData = normal == null ? null : normal.rawFloatArrayOrNull();
-        float[] tangentData = tangent == null ? null : tangent.rawFloatArrayOrNull();
-        float[] uvData = uv0 == null ? null : uv0.rawFloatArrayOrNull();
-        float[] colorData = color0 == null ? null : color0.rawFloatArrayOrNull();
+        float[] positionData = floatSource(position, spec.targetFormat(POSITION_0), 3);
+        float[] normalData = floatSource(normal, spec.targetFormat(NORMAL_0), 3);
+        float[] tangentData = floatSource(tangent, spec.targetFormat(TANGENT_0), 4);
+        float[] uvData = floatSource(uv0, spec.targetFormat(UV_0), 2);
+        float[] colorData = floatSource(color0, spec.targetFormat(COLOR_0), 4);
 
         int[] jointsData = joints0 == null ? null : joints0.rawIntArrayOrNull();
-        float[] weightsData = weights0 == null ? null : weights0.rawFloatArrayOrNull();
+        float[] weightsData = floatSource(weights0, spec.targetFormat(WEIGHTS_0), 4);
 
         VertexLayout.Entry posEntry = layout.entry(POSITION_0);
         VertexLayout.Entry normalEntry = layout.entry(NORMAL_0);
@@ -257,18 +257,8 @@ public final class MeshPacker {
 
         int posOff = posEntry == null ? -1 : posEntry.offsetBytes();
         int normalOff = normalEntry == null ? -1 : normalEntry.offsetBytes();
-        int tangentOff = tangentEntry == null ? -1 : tangentEntry.offsetBytes();
-        int uvOff = uvEntry == null ? -1 : uvEntry.offsetBytes();
-        int colorOff = colorEntry == null ? -1 : colorEntry.offsetBytes();
-        int jointsOff = jointsEntry == null ? -1 : jointsEntry.offsetBytes();
-        int weightsOff = weightsEntry == null ? -1 : weightsEntry.offsetBytes();
 
         boolean hasNormal = normalData != null && normalOff >= 0;
-        boolean hasTangent = tangentData != null && tangentOff >= 0;
-        boolean hasUv = uvData != null && uvOff >= 0;
-        boolean hasColor = colorData != null && colorOff >= 0;
-        boolean hasJoints = joints0 != null && jointsOff >= 0;
-        boolean hasWeights = weightsData != null && weightsOff >= 0;
         VertexFormat normalFormat = normalEntry == null ? null : normalEntry.format();
         if (posEntry == null) {
             throw new IllegalStateException("PackSpec must include target format for POSITION[0]");
@@ -277,8 +267,10 @@ public final class MeshPacker {
         boolean hotPosNormalLayout = posOff == 0 && normalOff == 12 && stride == 16;
         boolean hotPosOnlyLayout = posOff == 0 && stride == 16;
 
+        boolean onlyPositionAndNormal = tangentEntry == null && uvEntry == null && colorEntry == null
+            && jointsEntry == null && weightsEntry == null;
         // Hot path for common unskinned meshes: position + normal only.
-        if (!profileEnabled && hasNormal && !hasTangent && !hasUv && !hasColor && !hasJoints && !hasWeights) {
+        if (!profileEnabled && hasNormal && onlyPositionAndNormal) {
             int[] simdPackedNormals = null;
             boolean useSimdPackedNormals = SimdNormalPacker.isEnabled()
                 && (normalFormat == VertexFormat.OCTA_SNORM16x2 || normalFormat == VertexFormat.SNORM8x4);
@@ -314,7 +306,7 @@ public final class MeshPacker {
                     }
                 }
             }
-        } else if (!profileEnabled && !hasNormal && !hasTangent && !hasUv && !hasColor && !hasJoints && !hasWeights) {
+        } else if (!profileEnabled && !hasNormal && onlyPositionAndNormal) {
             // Hot path for position-only meshes.
             if (hotPosOnlyLayout) {
                 for (int p = 0; p < vertexCount * 3; p += 3) {
@@ -373,69 +365,45 @@ public final class MeshPacker {
                     }
                 }
 
-                if (hasTangent) {
+                if (tangentEntry != null) {
                     long sectionStart = sampleThisVertex ? System.nanoTime() : 0L;
-                    int src = i * 4;
-                    int packed = VertexWriteOps.packSnorm8x4Inline(
-                        tangentData[src], tangentData[src + 1], tangentData[src + 2], tangentData[src + 3]);
-                    vertexBuffer.putInt(base + tangentOff, packed);
+                    VertexWriteOps.writeVector4(vertexBuffer, base, tangentEntry, tangentData, i);
                     if (sampleThisVertex) {
                         tangentPackNs += System.nanoTime() - sectionStart;
                         tangentSamples++;
                     }
                 }
 
-                if (hasUv) {
+                if (uvEntry != null) {
                     long sectionStart = sampleThisVertex ? System.nanoTime() : 0L;
-                    int src = i * 2;
-                    vertexBuffer.putShort(base + uvOff, org.dynamisengine.vectrix.gpu.Half.pack(uvData[src]));
-                    vertexBuffer.putShort(base + uvOff + 2, org.dynamisengine.vectrix.gpu.Half.pack(uvData[src + 1]));
+                    VertexWriteOps.writeUv(vertexBuffer, base, uvEntry, uvData, i);
                     if (sampleThisVertex) {
                         uvPackNs += System.nanoTime() - sectionStart;
                         uvSamples++;
                     }
                 }
 
-                if (hasColor) {
+                if (colorEntry != null) {
                     long sectionStart = sampleThisVertex ? System.nanoTime() : 0L;
-                    int src = i * 4;
-                    int packed = org.dynamisengine.vectrix.gpu.PackedNorm.packUnorm8x4(
-                        colorData[src], colorData[src + 1], colorData[src + 2], colorData[src + 3]);
-                    vertexBuffer.putInt(base + colorOff, packed);
+                    VertexWriteOps.writeVector4(vertexBuffer, base, colorEntry, colorData, i);
                     if (sampleThisVertex) {
                         colorPackNs += System.nanoTime() - sectionStart;
                         colorSamples++;
                     }
                 }
 
-                if (hasJoints) {
+                if (jointsEntry != null) {
                     long sectionStart = sampleThisVertex ? System.nanoTime() : 0L;
-                    int packed;
-                    if (jointsData != null) {
-                        int src = i * 4;
-                        packed = (jointsData[src] & 0xFF)
-                            | ((jointsData[src + 1] & 0xFF) << 8)
-                            | ((jointsData[src + 2] & 0xFF) << 16)
-                            | ((jointsData[src + 3] & 0xFF) << 24);
-                    } else {
-                        packed = (joints0.getInt(i, 0) & 0xFF)
-                            | ((joints0.getInt(i, 1) & 0xFF) << 8)
-                            | ((joints0.getInt(i, 2) & 0xFF) << 16)
-                            | ((joints0.getInt(i, 3) & 0xFF) << 24);
-                    }
-                    vertexBuffer.putInt(base + jointsOff, packed);
+                    VertexWriteOps.writeJoints(vertexBuffer, base, jointsEntry, jointsData, joints0, i);
                     if (sampleThisVertex) {
                         skinPackNs += System.nanoTime() - sectionStart;
                         skinSamples++;
                     }
                 }
 
-                if (hasWeights) {
+                if (weightsEntry != null) {
                     long sectionStart = sampleThisVertex ? System.nanoTime() : 0L;
-                    int src = i * 4;
-                    int packed = org.dynamisengine.vectrix.gpu.PackedNorm.packUnorm8x4(
-                        weightsData[src], weightsData[src + 1], weightsData[src + 2], weightsData[src + 3]);
-                    vertexBuffer.putInt(base + weightsOff, packed);
+                    VertexWriteOps.writeVector4(vertexBuffer, base, weightsEntry, weightsData, i);
                     if (sampleThisVertex) {
                         skinPackNs += System.nanoTime() - sectionStart;
                         skinSamples++;
@@ -461,21 +429,16 @@ public final class MeshPacker {
                 normalOff,
                 normalFormat,
                 tangentData,
-                hasTangent,
-                tangentOff,
+                tangentEntry,
                 uvData,
-                hasUv,
-                uvOff,
+                uvEntry,
                 colorData,
-                hasColor,
-                colorOff,
+                colorEntry,
                 jointsData,
                 joints0,
-                hasJoints,
-                jointsOff,
+                jointsEntry,
                 weightsData,
-                hasWeights,
-                weightsOff
+                weightsEntry
             );
         }
         if (profile != null) {
@@ -517,6 +480,7 @@ public final class MeshPacker {
             meshletDescriptorBuffer = MeshletBuffers.packDescriptors(meshlets, spec.alignmentBytes());
         }
 
+        vertexBuffer.rewind();
         return new PackedMesh(
             layout,
             vertexBuffer,
@@ -538,6 +502,19 @@ public final class MeshPacker {
     ) {
         if (format == null) {
             return offset;
+        }
+        boolean supported = switch (key.semantic()) {
+            case POSITION -> format == VertexFormat.F32x3;
+            case NORMAL -> format == VertexFormat.F32x3 || format == VertexFormat.SNORM8x4
+                || format == VertexFormat.OCTA_SNORM16x2;
+            case TANGENT -> format == VertexFormat.F32x4 || format == VertexFormat.SNORM8x4;
+            case UV -> format == VertexFormat.F32x2 || format == VertexFormat.F16x2;
+            case COLOR, WEIGHTS -> format == VertexFormat.F32x4 || format == VertexFormat.UNORM8x4;
+            case JOINTS -> format == VertexFormat.I32x4 || format == VertexFormat.U16x4 || format == VertexFormat.U8x4;
+            default -> false;
+        };
+        if (!supported) {
+            throw new IllegalArgumentException("Unsupported packed format for " + key + ": " + format);
         }
         entries.put(key, new VertexLayout.Entry(key, format, offset));
         return offset + format.bytesPerVertex();
@@ -599,10 +576,13 @@ public final class MeshPacker {
         return mesh.attributeOrNull(key);
     }
 
-    static float[] requireFloat(VertexAttributeView view, String label) {
+    static float[] floatSource(VertexAttributeView view, VertexFormat target, int components) {
+        if (view == null || target == null) {
+            return null;
+        }
         float[] values = view.rawFloatArrayOrNull();
-        if (values == null) {
-            throw new IllegalStateException(label + " must be float-backed in authoring MeshData for v1 packer");
+        if (values == null || view.format().components() != components) {
+            throw new IllegalStateException(view.key() + " requires " + components + " float components for packing");
         }
         return values;
     }

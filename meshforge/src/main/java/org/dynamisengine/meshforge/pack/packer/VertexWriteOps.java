@@ -2,7 +2,7 @@ package org.dynamisengine.meshforge.pack.packer;
 
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
-import org.dynamisengine.meshforge.pack.simd.SimdNormalPacker;
+import org.dynamisengine.meshforge.pack.layout.VertexLayout;
 import org.dynamisengine.vectrix.gpu.Half;
 import org.dynamisengine.vectrix.gpu.OctaNormal;
 import org.dynamisengine.vectrix.gpu.PackedNorm;
@@ -20,99 +20,64 @@ final class VertexWriteOps {
     private VertexWriteOps() {
     }
 
-    static void writePositionPass(ByteBuffer out, float[] positionData, int vertexCount, int stride, int offset) {
-        for (int i = 0, src = 0; i < vertexCount; i++, src += 3) {
-            int base = (i * stride) + offset;
-            out.putFloat(base, positionData[src]);
-            out.putFloat(base + 4, positionData[src + 1]);
-            out.putFloat(base + 8, positionData[src + 2]);
+    static void writeUv(ByteBuffer out, int base, VertexLayout.Entry entry, float[] data, int vertex) {
+        int offset = base + entry.offsetBytes();
+        int src = vertex * 2;
+        if (entry.format() == VertexFormat.F32x2) {
+            out.putFloat(offset, data[src]);
+            out.putFloat(offset + 4, data[src + 1]);
+        } else {
+            out.putShort(offset, Half.pack(data[src]));
+            out.putShort(offset + 2, Half.pack(data[src + 1]));
         }
     }
 
-    static void writeNormalPass(
-        ByteBuffer out,
-        float[] normalData,
-        int vertexCount,
-        int stride,
-        int offset,
-        VertexFormat normalFormat
-    ) {
-        if (SimdNormalPacker.isEnabled()
-            && (normalFormat == VertexFormat.OCTA_SNORM16x2 || normalFormat == VertexFormat.SNORM8x4)) {
-            int[] packed = ensureNormalPackScratch(vertexCount);
-            if (normalFormat == VertexFormat.OCTA_SNORM16x2) {
-                SimdNormalPacker.packOctaNormals(normalData, vertexCount, packed);
-            } else {
-                SimdNormalPacker.packSnorm8Normals(normalData, vertexCount, packed);
+    static void writeVector4(ByteBuffer out, int base, VertexLayout.Entry entry, float[] data, int vertex) {
+        int offset = base + entry.offsetBytes();
+        int src = vertex * 4;
+        float x = data[src];
+        float y = data[src + 1];
+        float z = data[src + 2];
+        float w = data[src + 3];
+        switch (entry.format()) {
+            case F32x4 -> {
+                out.putFloat(offset, x);
+                out.putFloat(offset + 4, y);
+                out.putFloat(offset + 8, z);
+                out.putFloat(offset + 12, w);
             }
-            for (int i = 0; i < vertexCount; i++) {
-                out.putInt((i * stride) + offset, packed[i]);
+            case SNORM8x4 -> out.putInt(offset, packSnorm8x4Inline(x, y, z, w));
+            case UNORM8x4 -> out.putInt(offset, PackedNorm.packUnorm8x4(x, y, z, w));
+            default -> throw new IllegalStateException("Unsupported format for " + entry.key() + ": " + entry.format());
+        }
+    }
+
+    static void writeJoints(ByteBuffer out, int base, VertexLayout.Entry entry, int[] data,
+                            VertexAttributeView view, int vertex) {
+        int offset = base + entry.offsetBytes();
+        for (int c = 0; c < 4; c++) {
+            int joint = data == null ? view.getInt(vertex, c) : data[vertex * 4 + c];
+            if (view.format() == VertexFormat.U16x4) {
+                joint &= 0xffff;
+            } else if (view.format() == VertexFormat.U8x4) {
+                joint &= 0xff;
             }
-            return;
-        }
-
-        for (int i = 0, src = 0; i < vertexCount; i++, src += 3) {
-            writeNormal(out, (i * stride) + offset, normalFormat, normalData[src], normalData[src + 1], normalData[src + 2]);
-        }
-    }
-
-    static void writeTangentPass(ByteBuffer out, float[] tangentData, int vertexCount, int stride, int offset) {
-        for (int i = 0, src = 0; i < vertexCount; i++, src += 4) {
-            int packed = packSnorm8x4Inline(
-                tangentData[src], tangentData[src + 1], tangentData[src + 2], tangentData[src + 3]);
-            out.putInt((i * stride) + offset, packed);
-        }
-    }
-
-    static void writeUvPass(ByteBuffer out, float[] uvData, int vertexCount, int stride, int offset) {
-        for (int i = 0, src = 0; i < vertexCount; i++, src += 2) {
-            int base = (i * stride) + offset;
-            out.putShort(base, Half.pack(uvData[src]));
-            out.putShort(base + 2, Half.pack(uvData[src + 1]));
-        }
-    }
-
-    static void writeColorPass(ByteBuffer out, float[] colorData, int vertexCount, int stride, int offset) {
-        for (int i = 0, src = 0; i < vertexCount; i++, src += 4) {
-            int packed = PackedNorm.packUnorm8x4(
-                colorData[src], colorData[src + 1], colorData[src + 2], colorData[src + 3]);
-            out.putInt((i * stride) + offset, packed);
-        }
-    }
-
-    static void writeJointsPass(
-        ByteBuffer out,
-        int[] jointsData,
-        VertexAttributeView jointsView,
-        int vertexCount,
-        int stride,
-        int offset
-    ) {
-        if (jointsData != null) {
-            for (int i = 0, src = 0; i < vertexCount; i++, src += 4) {
-                int packed = (jointsData[src] & 0xFF)
-                    | ((jointsData[src + 1] & 0xFF) << 8)
-                    | ((jointsData[src + 2] & 0xFF) << 16)
-                    | ((jointsData[src + 3] & 0xFF) << 24);
-                out.putInt((i * stride) + offset, packed);
+            switch (entry.format()) {
+                case I32x4 -> out.putInt(offset + 4 * c, joint);
+                case U16x4 -> {
+                    if ((joint & ~0xffff) != 0) {
+                        throw new IllegalArgumentException("Joint index does not fit U16: " + joint);
+                    }
+                    out.putShort(offset + 2 * c, (short) joint);
+                }
+                case U8x4 -> {
+                    if ((joint & ~0xff) != 0) {
+                        throw new IllegalArgumentException("Joint index does not fit U8: " + joint);
+                    }
+                    out.put(offset + c, (byte) joint);
+                }
+                default -> throw new IllegalStateException("Unsupported joint format: " + entry.format());
             }
-            return;
-        }
-
-        for (int i = 0; i < vertexCount; i++) {
-            int packed = (jointsView.getInt(i, 0) & 0xFF)
-                | ((jointsView.getInt(i, 1) & 0xFF) << 8)
-                | ((jointsView.getInt(i, 2) & 0xFF) << 16)
-                | ((jointsView.getInt(i, 3) & 0xFF) << 24);
-            out.putInt((i * stride) + offset, packed);
-        }
-    }
-
-    static void writeWeightsPass(ByteBuffer out, float[] weightsData, int vertexCount, int stride, int offset) {
-        for (int i = 0, src = 0; i < vertexCount; i++, src += 4) {
-            int packed = PackedNorm.packUnorm8x4(
-                weightsData[src], weightsData[src + 1], weightsData[src + 2], weightsData[src + 3]);
-            out.putInt((i * stride) + offset, packed);
         }
     }
 
@@ -127,21 +92,16 @@ final class VertexWriteOps {
         int normalOff,
         VertexFormat normalFormat,
         float[] tangentData,
-        boolean hasTangent,
-        int tangentOff,
+        VertexLayout.Entry tangentEntry,
         float[] uvData,
-        boolean hasUv,
-        int uvOff,
+        VertexLayout.Entry uvEntry,
         float[] colorData,
-        boolean hasColor,
-        int colorOff,
+        VertexLayout.Entry colorEntry,
         int[] jointsData,
         VertexAttributeView jointsView,
-        boolean hasJoints,
-        int jointsOff,
+        VertexLayout.Entry jointsEntry,
         float[] weightsData,
-        boolean hasWeights,
-        int weightsOff
+        VertexLayout.Entry weightsEntry
     ) {
         for (int i = 0; i < vertexCount; i++) {
             int base = i * stride;
@@ -155,47 +115,20 @@ final class VertexWriteOps {
                 int src = i * 3;
                 writeNormal(out, base + normalOff, normalFormat, normalData[src], normalData[src + 1], normalData[src + 2]);
             }
-            if (hasTangent) {
-                int src = i * 4;
-                int packed = packSnorm8x4Inline(
-                    tangentData[src], tangentData[src + 1], tangentData[src + 2], tangentData[src + 3]
-                );
-                out.putInt(base + tangentOff, packed);
+            if (tangentEntry != null) {
+                writeVector4(out, base, tangentEntry, tangentData, i);
             }
-            if (hasUv) {
-                int src = i * 2;
-                out.putShort(base + uvOff, Half.pack(uvData[src]));
-                out.putShort(base + uvOff + 2, Half.pack(uvData[src + 1]));
+            if (uvEntry != null) {
+                writeUv(out, base, uvEntry, uvData, i);
             }
-            if (hasColor) {
-                int src = i * 4;
-                int packed = PackedNorm.packUnorm8x4(
-                    colorData[src], colorData[src + 1], colorData[src + 2], colorData[src + 3]
-                );
-                out.putInt(base + colorOff, packed);
+            if (colorEntry != null) {
+                writeVector4(out, base, colorEntry, colorData, i);
             }
-            if (hasJoints) {
-                int packed;
-                if (jointsData != null) {
-                    int src = i * 4;
-                    packed = (jointsData[src] & 0xFF)
-                        | ((jointsData[src + 1] & 0xFF) << 8)
-                        | ((jointsData[src + 2] & 0xFF) << 16)
-                        | ((jointsData[src + 3] & 0xFF) << 24);
-                } else {
-                    packed = (jointsView.getInt(i, 0) & 0xFF)
-                        | ((jointsView.getInt(i, 1) & 0xFF) << 8)
-                        | ((jointsView.getInt(i, 2) & 0xFF) << 16)
-                        | ((jointsView.getInt(i, 3) & 0xFF) << 24);
-                }
-                out.putInt(base + jointsOff, packed);
+            if (jointsEntry != null) {
+                writeJoints(out, base, jointsEntry, jointsData, jointsView, i);
             }
-            if (hasWeights) {
-                int src = i * 4;
-                int packed = PackedNorm.packUnorm8x4(
-                    weightsData[src], weightsData[src + 1], weightsData[src + 2], weightsData[src + 3]
-                );
-                out.putInt(base + weightsOff, packed);
+            if (weightsEntry != null) {
+                writeVector4(out, base, weightsEntry, weightsData, i);
             }
         }
     }

@@ -11,8 +11,13 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+
+import org.dynamisengine.meshforge.core.mesh.Submesh;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -34,6 +39,19 @@ final class RuntimeGeometryCacheIOTest {
         assertEquals(payload.layout().strideBytes(), loaded.layout().strideBytes());
         assertEquals(payload.submeshes().size(), loaded.submeshes().size());
         assertNotNull(loaded.vertexBytes());
+    }
+
+    @Test
+    void preservesIntegerMaterialSlotsAndByteOrderOnCacheHits(@TempDir Path dir) throws Exception {
+        MeshData mesh = Meshes.cube(1);
+        mesh.setSubmeshes(List.of(new Submesh(0, 18, 1), new Submesh(18, 18, 0)));
+        var payload = MeshForgeGpuBridge.payloadFromPackedMesh(MeshPacker.pack(mesh, Packers.realtime()));
+        Path path = dir.resolve("slots.mfgc");
+        RuntimeGeometryCacheIO.write(path, payload);
+        var cached = RuntimeGeometryCacheIO.read(path);
+        assertEquals(payload.submeshes(), cached.submeshes());
+        assertEquals(ByteOrder.LITTLE_ENDIAN, cached.vertexBytes().order());
+        assertEquals(ByteOrder.LITTLE_ENDIAN, cached.indexBytes().order());
     }
 
     @Test

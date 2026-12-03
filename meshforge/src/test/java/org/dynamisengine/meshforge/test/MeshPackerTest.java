@@ -1,6 +1,10 @@
 package org.dynamisengine.meshforge.test;
 
 import org.junit.jupiter.api.Test;
+import org.dynamisengine.meshforge.api.Meshes;
+import org.dynamisengine.meshforge.pack.packer.PackProfile;
+import org.dynamisengine.meshforge.pack.packer.RuntimeMeshPacker;
+import org.dynamisengine.meshforge.pack.packer.RuntimePackWorkspace;
 import org.dynamisengine.meshforge.core.attr.AttributeKey;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
@@ -17,6 +21,8 @@ import org.dynamisengine.vectrix.gpu.OctaNormal;
 import org.dynamisengine.vectrix.gpu.PackedNorm;
 
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.ReadOnlyBufferException;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -81,6 +87,68 @@ class MeshPackerTest {
         PackedMesh packed = MeshPacker.pack(mesh, PackSpec.debug());
         assertEquals(96, packed.layout().strideBytes());
         assertEquals(PackedMesh.IndexType.UINT16, packed.indexBuffer().type());
+    }
+
+    @Test
+    void debugBytesMatchAllDeclaredFormatsInEveryPackPath() {
+        MeshData mesh = new MeshData(VertexSchema.standardSkinned(), 2);
+        mesh.addAttribute(AttributeSemantic.COLOR, 0, VertexFormat.F32x4);
+        mesh.attribute(AttributeSemantic.POSITION, 0).set3f(1, 3f, 2f, 1f);
+        mesh.attribute(AttributeSemantic.NORMAL, 0).set3f(1, 0f, 1f, 0f);
+        mesh.attribute(AttributeSemantic.TANGENT, 0).set4f(1, 1f, 0f, 0f, -1f);
+        mesh.attribute(AttributeSemantic.UV, 0).set2f(1, 0.5f, 1f);
+        mesh.attribute(AttributeSemantic.COLOR, 0).set4f(1, 0.1f, 0.2f, 0.3f, 0.4f);
+        mesh.attribute(AttributeSemantic.JOINTS, 0).setInt(1, 2, 40000);
+        mesh.attribute(AttributeSemantic.WEIGHTS, 0).set4f(1, 0.75f, 0f, 0.25f, 0f);
+
+        PackSpec spec = PackSpec.debug();
+        var packed = MeshPacker.pack(mesh, spec);
+        var layout = packed.layout();
+        var direct = new RuntimePackWorkspace();
+        var planned = new RuntimePackWorkspace();
+        RuntimeMeshPacker.packInto(mesh, spec, direct);
+        RuntimeMeshPacker.packPlannedInto(RuntimeMeshPacker.buildRuntimePlan(mesh, spec), planned);
+        for (var bytes : List.of(packed.vertexBuffer(), MeshPacker.pack(mesh, spec, new PackProfile()).vertexBuffer(),
+                                 direct.vertexBuffer(), planned.vertexBuffer())) {
+            assertEquals(ByteOrder.LITTLE_ENDIAN, bytes.order());
+            for (var entry : layout.entries().values()) {
+                var attribute = mesh.attribute(entry.key());
+                assertEquals(spec.targetFormat(entry.key()), entry.format());
+                int offset = layout.strideBytes() + entry.offsetBytes();
+                for (int c = 0; c < entry.format().components(); c++) {
+                    if (entry.key().semantic() == AttributeSemantic.JOINTS) {
+                        assertEquals(attribute.getInt(1, c) & 0xffff, bytes.getInt(offset + c * 4));
+                    } else {
+                        assertEquals(attribute.getFloat(1, c), bytes.getFloat(offset + c * 4));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void packedBuffersAreIndependentReadOnlyViewsReadyForUpload() {
+        var packed = MeshPacker.pack(Meshes.cube(1f), PackSpec.realtimeWithMeshlets());
+        for (var bytes : List.of(packed.vertexBuffer(), packed.indexBuffer().buffer(),
+                                 packed.meshletDescriptorBufferOrNull())) {
+            assertTrue(bytes.isDirect());
+            assertTrue(bytes.remaining() > 0);
+            assertEquals(ByteOrder.LITTLE_ENDIAN, bytes.order());
+            assertThrows(ReadOnlyBufferException.class, () -> bytes.put(0, (byte) 42));
+            bytes.position(bytes.limit());
+        }
+        assertEquals(128, packed.vertexBuffer().remaining());
+        assertEquals(72, packed.indexBuffer().buffer().remaining());
+        assertEquals(0, packed.meshletDescriptorBufferOrNull().position());
+
+        ByteBuffer source = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
+        source.putInt(4, 123).position(4);
+        var index = new PackedMesh.IndexBufferView(PackedMesh.IndexType.UINT32, source, 1);
+        var copy = new PackedMesh(packed.layout(), source, index, List.of(), null, source, 4);
+        source.putInt(4, 456);
+        assertEquals(123, copy.vertexBuffer().getInt());
+        assertEquals(123, copy.indexBuffer().buffer().getInt());
+        assertEquals(123, copy.meshletDescriptorBufferOrNull().getInt());
     }
 
     @Test

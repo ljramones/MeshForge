@@ -3,24 +3,19 @@ package org.dynamisengine.meshforge.ops.weld;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
+import org.dynamisengine.meshforge.core.mesh.MorphTarget;
 import org.dynamisengine.meshforge.ops.optimize.CompactVerticesOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
- * Boundary-safe weld using union-find with 13-direction forward neighbor checks.
- *
- * Performance note: this intentionally costs more than a single-bucket weld.
- * The extra neighbor-cell comparisons are required for correctness: vertices
- * within epsilon that straddle quantization cell boundaries must still weld.
- * The old single-bucket approach missed those cases and could produce invalid
- * topology on real multi-material assets.
- *
- * Baseline (current): ~7.3 ms on RevitHouse-scale fixture in JMH weld bench.
- * Working arrays are thread-local and reused across calls to keep allocation
- * near-zero in steady state.
+ * Welds vertices within a position tolerance when their remaining attributes and morph deltas match.
+ * Neighbor-cell checks cover positions on opposite sides of a quantization boundary.
+ * Spatial lookup and union-find arrays are reused per thread.
  */
 public final class WeldVerticesOp implements MeshOp {
     private static final int[][] FORWARD_NEIGHBOR_OFFSETS = new int[][] {
@@ -79,8 +74,8 @@ public final class WeldVerticesOp implements MeshOp {
 
         int tableCapacity = tableCapacityFor(vertexCount * 2);
         WeldWorkBuffers work = WORK_BUFFERS.get();
-        work.ensure(vertexCount, indices.length, tableCapacity);
-        work.reset(vertexCount, indices.length, tableCapacity);
+        work.ensure(vertexCount, tableCapacity);
+        work.reset(vertexCount, tableCapacity);
 
         long[] tableHashes = work.tableHashes;
         int[] tableCellIndex = work.tableCellIndex;
@@ -146,8 +141,10 @@ public final class WeldVerticesOp implements MeshOp {
             parent[i] = i;
         }
 
+        VertexSeams seams = posComps == 3 && mesh.schema().attributeCount() == 1 && mesh.morphTargets().isEmpty()
+            ? null : new VertexSeams(mesh, position);
         for (int cell = 0; cell < cellCount; cell++) {
-            mergeWithinCell(cellHead[cell], vertexNext, pos, posComps, epsilonSquared, parent, rank);
+            mergeWithinCell(cellHead[cell], vertexNext, pos, posComps, epsilonSquared, seams, parent, rank);
         }
 
         for (int cell = 0; cell < cellCount; cell++) {
@@ -168,27 +165,38 @@ public final class WeldVerticesOp implements MeshOp {
                 if (minDistanceSquaredBetweenBounds(cell, neighbor, cellMinX, cellMinY, cellMinZ, cellMaxX, cellMaxY, cellMaxZ) > epsilonSquared) {
                     continue;
                 }
-                mergeAcrossCells(cellHead[cell], cellHead[neighbor], vertexNext, pos, posComps, epsilonSquared, parent, rank);
+                mergeAcrossCells(cellHead[cell], cellHead[neighbor], vertexNext, pos, posComps, epsilonSquared, seams, parent, rank);
             }
         }
 
-        int[] remapped = work.remap;
         boolean changed = false;
-        for (int i = 0; i < indices.length; i++) {
-            int idx = indices[i];
-            int root = find(parent, idx);
-            remapped[i] = root;
-            if (root != idx) {
+        for (int index : indices) {
+            if (parent[index] != index) {
                 changed = true;
+                break;
             }
         }
-
         if (!changed) {
             return mesh;
         }
 
-        MeshData remappedMesh = CompactVerticesOp.remap(mesh, remapped);
-        MeshData compacted = new CompactVerticesOp().apply(remappedMesh, context);
+        // Keep only referenced representatives, in their original vertex order.
+        int[] oldToNew = new int[vertexCount];
+        Arrays.fill(oldToNew, -1);
+        for (int index : indices) {
+            oldToNew[find(parent, index)] = 0;
+        }
+        int kept = 0;
+        for (int v = 0; v < vertexCount; v++) {
+            if (oldToNew[v] >= 0) {
+                oldToNew[v] = kept++;
+            }
+        }
+        int[] remapped = new int[indices.length];
+        for (int i = 0; i < indices.length; i++) {
+            remapped[i] = oldToNew[parent[indices[i]]];
+        }
+        MeshData compacted = CompactVerticesOp.reorderAndCompact(mesh, remapped, oldToNew, kept);
         compacted.setBounds(null);
         return compacted;
     }
@@ -272,6 +280,7 @@ public final class WeldVerticesOp implements MeshOp {
         float[] positions,
         int posComps,
         float epsilonSquared,
+        VertexSeams seams,
         int[] parent,
         byte[] rank
     ) {
@@ -285,7 +294,7 @@ public final class WeldVerticesOp implements MeshOp {
                 float dx = ix - positions[pj];
                 float dy = iy - positions[pj + 1];
                 float dz = iz - positions[pj + 2];
-                if ((dx * dx + dy * dy + dz * dz) <= epsilonSquared) {
+                if ((dx * dx + dy * dy + dz * dz) <= epsilonSquared && (seams == null || seams.match(i, j))) {
                     union(parent, rank, i, j);
                 }
             }
@@ -299,6 +308,7 @@ public final class WeldVerticesOp implements MeshOp {
         float[] positions,
         int posComps,
         float epsilonSquared,
+        VertexSeams seams,
         int[] parent,
         byte[] rank
     ) {
@@ -312,7 +322,7 @@ public final class WeldVerticesOp implements MeshOp {
                 float dx = ax - positions[pb];
                 float dy = ay - positions[pb + 1];
                 float dz = az - positions[pb + 2];
-                if ((dx * dx + dy * dy + dz * dz) <= epsilonSquared) {
+                if ((dx * dx + dy * dy + dz * dz) <= epsilonSquared && (seams == null || seams.match(a, b))) {
                     union(parent, rank, a, b);
                 }
             }
@@ -416,6 +426,64 @@ public final class WeldVerticesOp implements MeshOp {
         return values;
     }
 
+    /** Position XYZ uses the weld tolerance. Every other authored component must agree. */
+    private static final class VertexSeams {
+        private final VertexAttributeView[] attributes;
+        private final VertexAttributeView position;
+        private final float[][] morphStreams;
+
+        VertexSeams(MeshData mesh, VertexAttributeView position) {
+            this.position = position;
+            attributes = mesh.schema().entries().stream()
+                .filter(entry -> !entry.getKey().equals(position.key()))
+                .map(entry -> mesh.attribute(entry.getKey()))
+                .toArray(VertexAttributeView[]::new);
+            List<float[]> streams = new ArrayList<>();
+            for (MorphTarget target : mesh.morphTargets()) {
+                streams.add(target.positionDeltas());
+                float[] normals = target.normalDeltas();
+                float[] tangents = target.tangentDeltas();
+                if (normals != null) {
+                    streams.add(normals);
+                }
+                if (tangents != null) {
+                    streams.add(tangents);
+                }
+            }
+            morphStreams = streams.toArray(float[][]::new);
+        }
+
+        boolean match(int a, int b) {
+            for (int c = 3; c < position.format().components(); c++) {
+                if (Float.compare(position.getFloat(a, c), position.getFloat(b, c)) != 0) {
+                    return false;
+                }
+            }
+            for (VertexAttributeView attr : attributes) {
+                int components = attr.format().components();
+                float[] values = attr.rawFloatArrayOrNull();
+                if (values != null) {
+                    if (!Arrays.equals(values, a * components, (a + 1) * components,
+                                       values, b * components, (b + 1) * components)) {
+                        return false;
+                    }
+                } else {
+                    for (int c = 0; c < components; c++) {
+                        if (attr.getInt(a, c) != attr.getInt(b, c)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            for (float[] values : morphStreams) {
+                if (!Arrays.equals(values, a * 3, a * 3 + 3, values, b * 3, b * 3 + 3)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
     private static final class WeldWorkBuffers {
         long[] tableHashes;
         int[] tableCellIndex;
@@ -432,9 +500,8 @@ public final class WeldVerticesOp implements MeshOp {
         int[] vertexNext;
         int[] parent;
         byte[] rank;
-        int[] remap;
 
-        void ensure(int vertexCount, int indexCount, int tableCapacity) {
+        void ensure(int vertexCount, int tableCapacity) {
             if (tableHashes == null || tableHashes.length < tableCapacity) {
                 tableHashes = new long[tableCapacity];
                 tableCellIndex = new int[tableCapacity];
@@ -454,12 +521,9 @@ public final class WeldVerticesOp implements MeshOp {
                 parent = new int[vertexCount];
                 rank = new byte[vertexCount];
             }
-            if (remap == null || remap.length < indexCount) {
-                remap = new int[indexCount];
-            }
         }
 
-        void reset(int vertexCount, int indexCount, int tableCapacity) {
+        void reset(int vertexCount, int tableCapacity) {
             Arrays.fill(tableCellIndex, 0, tableCapacity, -1);
             Arrays.fill(cellHead, 0, vertexCount, -1);
             Arrays.fill(cellMinX, 0, vertexCount, Float.POSITIVE_INFINITY);
@@ -469,7 +533,6 @@ public final class WeldVerticesOp implements MeshOp {
             Arrays.fill(cellMaxY, 0, vertexCount, Float.NEGATIVE_INFINITY);
             Arrays.fill(cellMaxZ, 0, vertexCount, Float.NEGATIVE_INFINITY);
             Arrays.fill(rank, 0, vertexCount, (byte) 0);
-            Arrays.fill(remap, 0, indexCount, 0);
         }
     }
 }

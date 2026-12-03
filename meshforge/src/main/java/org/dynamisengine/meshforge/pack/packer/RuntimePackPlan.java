@@ -23,21 +23,16 @@ public final class RuntimePackPlan {
     final int normalOff;
     final VertexFormat normalFormat;
     final float[] tangentData;
-    final boolean hasTangent;
-    final int tangentOff;
+    final VertexLayout.Entry tangentEntry;
     final float[] uvData;
-    final boolean hasUv;
-    final int uvOff;
+    final VertexLayout.Entry uvEntry;
     final float[] colorData;
-    final boolean hasColor;
-    final int colorOff;
+    final VertexLayout.Entry colorEntry;
     final int[] jointsData;
     final VertexAttributeView jointsView;
-    final boolean hasJoints;
-    final int jointsOff;
+    final VertexLayout.Entry jointsEntry;
     final float[] weightsData;
-    final boolean hasWeights;
-    final int weightsOff;
+    final VertexLayout.Entry weightsEntry;
     final int[] indices;
     final PackSpec.IndexPolicy indexPolicy;
     final List<Submesh> submeshes;
@@ -53,21 +48,16 @@ public final class RuntimePackPlan {
         int normalOff,
         VertexFormat normalFormat,
         float[] tangentData,
-        boolean hasTangent,
-        int tangentOff,
+        VertexLayout.Entry tangentEntry,
         float[] uvData,
-        boolean hasUv,
-        int uvOff,
+        VertexLayout.Entry uvEntry,
         float[] colorData,
-        boolean hasColor,
-        int colorOff,
+        VertexLayout.Entry colorEntry,
         int[] jointsData,
         VertexAttributeView jointsView,
-        boolean hasJoints,
-        int jointsOff,
+        VertexLayout.Entry jointsEntry,
         float[] weightsData,
-        boolean hasWeights,
-        int weightsOff,
+        VertexLayout.Entry weightsEntry,
         int[] indices,
         PackSpec.IndexPolicy indexPolicy,
         List<Submesh> submeshes
@@ -82,21 +72,16 @@ public final class RuntimePackPlan {
         this.normalOff = normalOff;
         this.normalFormat = normalFormat;
         this.tangentData = tangentData;
-        this.hasTangent = hasTangent;
-        this.tangentOff = tangentOff;
+        this.tangentEntry = tangentEntry;
         this.uvData = uvData;
-        this.hasUv = hasUv;
-        this.uvOff = uvOff;
+        this.uvEntry = uvEntry;
         this.colorData = colorData;
-        this.hasColor = hasColor;
-        this.colorOff = colorOff;
+        this.colorEntry = colorEntry;
         this.jointsData = jointsData;
         this.jointsView = jointsView;
-        this.hasJoints = hasJoints;
-        this.jointsOff = jointsOff;
+        this.jointsEntry = jointsEntry;
         this.weightsData = weightsData;
-        this.hasWeights = hasWeights;
-        this.weightsOff = weightsOff;
+        this.weightsEntry = weightsEntry;
         this.indices = indices;
         this.indexPolicy = indexPolicy;
         this.submeshes = submeshes;

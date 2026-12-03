@@ -36,7 +36,7 @@ Common op families:
 
 - Validation and repair
 - Normal/tangent/bounds generation
-- Degenerate removal and weld/compact
+- Degenerate removal and weld/compact. Welding compares position XYZ within the supplied tolerance and preserves distinct attribute values and morph deltas.
 - Index reorder and meshlet clustering/order
 
 ## Packing (`org.dynamisengine.meshforge.pack.*`)
@@ -50,12 +50,14 @@ Current behavior notes:
 
 - `PackSpec.LayoutMode.MULTI_STREAM` exists in the contract.
 - v1 pack implementation currently supports interleaved output (`INTERLEAVED`) only and fails fast for unsupported layout modes.
+- Each packed buffer accessor returns an independent read-only view positioned at the first payload byte.
 - Morph targets are preserved in `MeshData`; packed output in v1 is base-mesh only.
 
 ## Loader Surface (`meshforge-loader`)
 
 - `MeshLoaders.defaults()`: OBJ/FastOBJ, STL, PLY, OFF
 - `MeshLoaders.planned()`: includes glTF/glb path while rollout continues
+- The glTF loader imports all triangle primitives of a mesh and preserves their material draw ranges. Explicit bindings retain their integer glTF material indices. For files with several mesh definitions, use `GltfMeshLoader.loadMeshes(path, options)` to read them in local coordinates and mesh-index order.
 - glTF support includes skinning attributes (`JOINTS_0`, `WEIGHTS_0`) and morph targets
 
 ## Canonical Flow

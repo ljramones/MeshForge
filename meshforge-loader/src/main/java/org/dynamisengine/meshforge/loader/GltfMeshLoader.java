@@ -14,8 +14,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -41,28 +43,39 @@ public final class GltfMeshLoader implements MeshFileLoader {
      * @return resulting value
      */
     public MeshData load(Path path, MeshLoadOptions options) throws IOException {
-        String name = path.getFileName() == null ? "" : path.getFileName().toString().toLowerCase();
+        List<MeshData> meshes = readMeshes(path, options, true);
+        return meshes.getFirst();
+    }
+
+    /**
+     * Reads each mesh definition in its own local coordinate space, in glTF mesh-index order.
+     * Each mesh contains a submesh range for every primitive with an index or material binding.
+     *
+     * @param path glTF or GLB file
+     * @param options import options, or null to use defaults
+     * @return geometry definitions in file order
+     * @throws IOException if the file cannot be decoded
+     */
+    public List<MeshData> loadMeshes(Path path, MeshLoadOptions options) throws IOException {
+        return readMeshes(path, options, false);
+    }
+
+    private List<MeshData> readMeshes(Path path, MeshLoadOptions options, boolean singleMesh) throws IOException {
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        String json;
+        byte[] embeddedBin = null;
         if (name.endsWith(".glb")) {
-            return loadGlb(path, options == null ? MeshLoadOptions.defaults() : options);
-        }
-        if (!name.endsWith(".gltf")) {
+            var glb = GltfBufferOps.parseGlb(path, Files.readAllBytes(path));
+            json = glb.json();
+            embeddedBin = glb.binChunk();
+        } else if (name.endsWith(".gltf")) {
+            json = Files.readString(path, StandardCharsets.UTF_8);
+        } else {
             throw new IOException("Unsupported glTF extension: " + path);
         }
-        return loadGltf(path, options == null ? MeshLoadOptions.defaults() : options);
-    }
-
-    private MeshData loadGltf(Path path, MeshLoadOptions options) throws IOException {
-        String json = Files.readString(path, StandardCharsets.UTF_8);
-        return loadFromJson(path, options, json, null);
-    }
-
-    private MeshData loadGlb(Path path, MeshLoadOptions options) throws IOException {
-        byte[] bytes = Files.readAllBytes(path);
-        GltfBufferOps.GlbDocument glb = GltfBufferOps.parseGlb(path, bytes);
-        return loadFromJson(path, options, glb.json(), glb.binChunk());
-    }
-
-    private MeshData loadFromJson(Path path, MeshLoadOptions options, String json, byte[] embeddedBin) throws IOException {
+        if (options == null) {
+            options = MeshLoadOptions.defaults();
+        }
         Map<String, Object> root;
         try {
             root = MiniJson.parseObject(json);
@@ -73,11 +86,48 @@ public final class GltfMeshLoader implements MeshFileLoader {
         List<byte[]> buffers = GltfBufferOps.decodeBuffers(root, path, embeddedBin);
         List<Map<String, Object>> bufferViews = listOfObjects(root.get("bufferViews"), "bufferViews");
         List<Map<String, Object>> accessors = listOfObjects(root.get("accessors"), "accessors");
-        PrimitiveRef primitiveRef = firstPrimitive(root);
+        var definitions = listOfObjects(root.get("meshes"), "meshes");
+        if (definitions.isEmpty()) {
+            throw new IOException("glTF has no mesh definitions");
+        }
+        if (singleMesh && definitions.size() != 1) {
+            throw new IOException("glTF contains " + definitions.size() + " mesh definitions; use GltfMeshLoader.loadMeshes");
+        }
+        int materialCount = root.containsKey("materials") ? listOfObjects(root.get("materials"), "materials").size() : 0;
+        List<MeshData> meshes = new ArrayList<>(definitions.size());
+        for (int m = 0; m < definitions.size(); m++) {
+            var primitives = listOfObjects(definitions.get(m).get("primitives"), "meshes[" + m + "].primitives");
+            if (primitives.isEmpty()) {
+                throw new IOException("meshes[" + m + "] has no primitives");
+            }
+            List<MeshData> parts = new ArrayList<>(primitives.size());
+            for (int i = 0; i < primitives.size(); i++) {
+                var ref = new PrimitiveRef(m, i, primitives.get(i));
+                parts.add(readPrimitive(root, ref, accessors, bufferViews, buffers, options, materialCount));
+            }
+            try {
+                meshes.add(parts.size() == 1 ? parts.getFirst() : GltfPrimitiveMerger.merge(parts));
+            } catch (ArithmeticException ex) {
+                throw new IOException("Combined vertex or index data exceeds array limits for meshes[" + m + "]", ex);
+            }
+        }
+        return List.copyOf(meshes);
+    }
+
+    private static MeshData readPrimitive(
+        Map<String, Object> root, PrimitiveRef primitiveRef, List<Map<String, Object>> accessors,
+        List<Map<String, Object>> bufferViews, List<byte[]> buffers, MeshLoadOptions options, int materialCount
+    ) throws IOException {
         Map<String, Object> primitive = primitiveRef.primitive();
 
-        @SuppressWarnings("unchecked")
-        Map<String, Object> attrs = asObject(primitive.get("attributes"), "meshes[0].primitives[0].attributes");
+        if (numberAsInt(primitive.get("mode"), "primitive.mode", 4) != 4) {
+            throw new IOException("Unsupported glTF primitive mode at " + primitiveRef.label() + " (expected TRIANGLES)");
+        }
+        Integer material = numberAsInt(primitive.get("material"), "primitive.material");
+        if (material != null && (material < 0 || material >= materialCount)) {
+            throw new IOException("Material index out of range at " + primitiveRef.label() + ": " + material);
+        }
+        Map<String, Object> attrs = asObject(primitive.get("attributes"), primitiveRef.label() + ".attributes");
         Integer positionAccessorIndex = numberAsInt(attrs.get("POSITION"), "POSITION accessor index");
         if (positionAccessorIndex == null) {
             throw new IOException("glTF primitive is missing POSITION attribute");
@@ -154,12 +204,24 @@ public final class GltfMeshLoader implements MeshFileLoader {
         Integer indicesAccessor = numberAsInt(primitive.get("indices"), "indices accessor");
         if (indicesAccessor != null) {
             GltfAccessorOps.AccessorData idx = GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, indicesAccessor, options);
+            if (idx.components() != 1) {
+                throw new IOException("glTF indices must be SCALAR at " + primitiveRef.label());
+            }
             int[] indices = new int[idx.count()];
             for (int i = 0; i < idx.count(); i++) {
                 indices[i] = GltfAccessorOps.readUnsignedIntComponent(idx, i, 0);
+                if (indices[i] < 0 || indices[i] >= vertexCount) {
+                    throw new IOException("Vertex index out of range at " + primitiveRef.label() + ": " + indices[i]);
+                }
             }
             mesh.setIndices(indices);
-            mesh.setSubmeshes(List.of(new Submesh(0, indices.length, "default")));
+        } else if (material != null) {
+            int[] sequential = new int[vertexCount];
+            Arrays.setAll(sequential, i -> i);
+            mesh.setIndices(sequential);
+        }
+        if (mesh.indicesOrNull() != null) {
+            mesh.setSubmeshes(List.of(new Submesh(0, mesh.indicesOrNull().length, material == null ? "default" : material)));
         }
         return mesh;
     }
@@ -178,7 +240,7 @@ public final class GltfMeshLoader implements MeshFileLoader {
         if (rawTargets == null) {
             return List.of();
         }
-        List<Map<String, Object>> targets = listOfObjects(rawTargets, "meshes[0].primitives[0].targets");
+        List<Map<String, Object>> targets = listOfObjects(rawTargets, primitiveRef.label() + ".targets");
         if (targets.isEmpty()) {
             return List.of();
         }
@@ -325,18 +387,6 @@ public final class GltfMeshLoader implements MeshFileLoader {
         return list.size();
     }
 
-    private static PrimitiveRef firstPrimitive(Map<String, Object> root) throws IOException {
-        List<Map<String, Object>> meshes = listOfObjects(root.get("meshes"), "meshes");
-        if (meshes.isEmpty()) {
-            throw new IOException("glTF JSON missing meshes[0]");
-        }
-        List<Map<String, Object>> primitives = listOfObjects(meshes.get(0).get("primitives"), "meshes[0].primitives");
-        if (primitives.isEmpty()) {
-            throw new IOException("glTF JSON missing meshes[0].primitives[0]");
-        }
-        return new PrimitiveRef(0, 0, primitives.get(0));
-    }
-
     @SuppressWarnings("unchecked")
     static List<Map<String, Object>> listOfObjects(Object value, String label) throws IOException {
         if (!(value instanceof List<?> list)) {
@@ -380,5 +430,8 @@ public final class GltfMeshLoader implements MeshFileLoader {
     }
 
     record PrimitiveRef(int meshIndex, int primitiveIndex, Map<String, Object> primitive) {
+        String label() {
+            return "meshes[" + meshIndex + "].primitives[" + primitiveIndex + "]";
+        }
     }
 }

@@ -77,11 +77,11 @@ public final class PackedMesh {
         int meshletDescriptorStrideBytes
     ) {
         this.layout = layout;
-        this.vertexBuffer = vertexBuffer;
+        this.vertexBuffer = snapshot(vertexBuffer);
         this.indexBuffer = indexBuffer;
         this.submeshes = List.copyOf(submeshes);
-        this.meshlets = meshlets;
-        this.meshletDescriptorBuffer = meshletDescriptorBuffer;
+        this.meshlets = meshlets == null ? null : MeshletBufferView.of(meshlets.asList());
+        this.meshletDescriptorBuffer = meshletDescriptorBuffer == null ? null : snapshot(meshletDescriptorBuffer);
         this.meshletDescriptorStrideBytes = meshletDescriptorStrideBytes;
     }
 
@@ -94,11 +94,11 @@ public final class PackedMesh {
     }
 
     /**
-     * Executes vertexBuffer.
-     * @return resulting value
+     * Returns an independent read-only view positioned at the first packed vertex byte.
+     * @return packed vertices in layout order
      */
     public ByteBuffer vertexBuffer() {
-        return vertexBuffer;
+        return readOnlyView(vertexBuffer);
     }
 
     /**
@@ -138,7 +138,7 @@ public final class PackedMesh {
      * @return resulting value
      */
     public ByteBuffer meshletDescriptorBufferOrNull() {
-        return meshletDescriptorBuffer;
+        return meshletDescriptorBuffer == null ? null : readOnlyView(meshletDescriptorBuffer);
     }
 
     /**
@@ -147,6 +147,18 @@ public final class PackedMesh {
      */
     public int meshletDescriptorStrideBytes() {
         return meshletDescriptorStrideBytes;
+    }
+
+    private static ByteBuffer snapshot(ByteBuffer source) {
+        ByteBuffer copy = source.isDirect()
+            ? ByteBuffer.allocateDirect(source.remaining())
+            : ByteBuffer.allocate(source.remaining());
+        copy.order(source.order()).put(source.duplicate()).flip();
+        return readOnlyView(copy);
+    }
+
+    private static ByteBuffer readOnlyView(ByteBuffer source) {
+        return source.asReadOnlyBuffer().order(source.order());
     }
 
     /**
@@ -177,5 +189,13 @@ public final class PackedMesh {
      * @param indexCount number of indices in the buffer
      */
     public record IndexBufferView(IndexType type, ByteBuffer buffer, int indexCount) {
+        public IndexBufferView {
+            buffer = snapshot(buffer);
+        }
+
+        @Override
+        public ByteBuffer buffer() {
+            return readOnlyView(buffer);
+        }
     }
 }

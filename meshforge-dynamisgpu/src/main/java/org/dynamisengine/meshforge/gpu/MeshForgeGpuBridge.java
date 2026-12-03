@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Translator from MeshForge runtime geometry into GPU upload plans.
+ * Exposes packed MeshForge geometry and its backend-neutral upload metadata.
  */
 public final class MeshForgeGpuBridge {
     private MeshForgeGpuBridge() {
@@ -86,7 +86,8 @@ public final class MeshForgeGpuBridge {
     }
 
     /**
-     * Builds a GPU upload plan from a neutral runtime geometry payload.
+     * Describes buffer sizes, bindings and draw ranges for inspection or budgeting.
+     * The optional DynamisGPU connector accepts the payload itself for device uploads.
      *
      * @param payload runtime geometry payload
      * @return upload plan
@@ -115,7 +116,7 @@ public final class MeshForgeGpuBridge {
     }
 
     private static ByteBuffer asReadOnly(ByteBuffer buffer) {
-        ByteBuffer ro = buffer.asReadOnlyBuffer();
+        ByteBuffer ro = buffer.asReadOnlyBuffer().order(buffer.order());
         ro.position(0);
         return ro;
     }
