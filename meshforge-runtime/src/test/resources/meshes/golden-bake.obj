@@ -1,0 +1,8 @@
+# A tilted indexed triangle with nontrivial UVs and an odd index count.
+v -0.25 0.5 1
+v 1.25 0 0
+v 0 1.5 0.125
+vt 0.125 0.25
+vt 0.875 0.375
+vt 0.5 1
+f 1/1 2/2 3/3
