@@ -10,6 +10,8 @@ It provides a clear, layered workflow:
 
 MeshForge is renderer-agnostic and designed to pair naturally with **Vectrix** for math and numeric helpers.
 
+Use `org.dynamisengine:meshforge` on its own to build, process, and pack meshes. For vertex and index uploads, add the optional `org.dynamisengine:dynamis-gpu-meshforge` connector and select the native Metal or Vulkan backend from the DynamisGPU feature branch based on 1.15.0. [Dependencies and upload example](docs/runtime-geometry-flow.md)
+
 Core docs:
 
 - `API.md` (public API reference)
@@ -321,7 +323,7 @@ mvn clean test                          # build and test all modules
 mvn -pl meshforge clean test            # build/test core mesh module only
 mvn -pl meshforge-loader clean test     # build/test loader module
 mvn -pl meshforge-demo package          # build demo module
-./scripts/run-jmh.sh                    # run JMH benchmarks for meshforge module (fork-capable)
+./scripts/run-jmh.sh                    # run core and loader JMH benchmarks (fork-capable)
 ```
 
 ---
@@ -358,8 +360,7 @@ mvn -pl meshforge-demo javafx:run
 ```
 
 3. `org.dynamisengine.meshforge.demo.MeshletDispatchDemo` and `org.dynamisengine.meshforge.demo.VulkanPreflight`
-- These are optional experimental harnesses under `meshforge-demo` only.
-- They are intentionally non-contract and not required for using MeshForge as a mesh manipulation library.
+- DynamisGPU owns these experimental Vulkan harnesses. Their Java entry points are preserved. To run them from MeshForge, install `dynamis-gpu-bench` from the connector branch into the same local Maven repository, then add `-Pdynamisgpu-demos` to the demo invocation. The rendering sample requires `VK_EXT_mesh_shader`.
 
 4. `org.dynamisengine.meshforge.demo.PrepQueueTransferTtfuFixtureTiming`
 - Runtime geometry timing split with explicit timestamps:
@@ -379,6 +380,8 @@ See `docs/mesh-fixtures.md` for sample asset sources and local fixture setup.
 ---
 
 # Performance and Baselines
+
+The M4 Max report covers standalone MeshForge, Vulkan through MoltenVK and native Metal, with measurements for cache hits and OBJ rebuilds. [Backend comparison, CPU benchmarks and raw results](docs/meshforge-backend-benchmarks.md)
 
 For detailed benchmark methodology and historical profiling snapshots, use:
 
@@ -419,7 +422,7 @@ Canonical loader usage:
 RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtime());
 RuntimeGeometryLoader.Result loaded = loader.load(assetPath);
 RuntimeGeometryLoader.PrebuildResult prebuilt = loader.prebuild(assetPath);
-GpuGeometryUploadPlan plan = MeshForgeGpuBridge.buildUploadPlan(loaded.payload());
+RuntimeGeometryPayload payload = loaded.payload();
 ```
 
 Runtime flow references:
@@ -443,10 +446,9 @@ v2 planning references:
 - Packing tiers (`pack`, `packInto`, `packPlannedInto`)
 - Runtime geometry cache (`.mfgc`) with validation + load-or-build lifecycle
 - Canonical runtime loader + prebuild support
-- MeshForge -> DynamisGPU bridge (`RuntimeGeometryPayload` -> `GpuGeometryUploadPlan`)
+- Backend-neutral packed buffers and draw ranges for downstream upload
 - Multi-module structure (`meshforge`, `meshforge-loader`, `meshforge-dynamisgpu`, `meshforge-demo`)
 
 ## Status
 
 MeshForge v1 runtime geometry infrastructure is complete and stable.
-Primary next work shifts to DynamisGPU/renderer consumption and real upload/streaming integration.

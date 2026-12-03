@@ -16,6 +16,7 @@ Last updated: 2026-03-09
 
 ## Performance
 
+- [M4 Max MeshForge benchmarks](meshforge-backend-benchmarks.md) covers CPU geometry work and native Metal and Vulkan asset activation.
 - `docs/performance-profile.md` - measurement rules and profiler workflow
 - `docs/perf-baseline.md` - baseline policy and tracked benchmark values
 - `perf/baseline.csv` - perf-gate input
