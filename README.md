@@ -10,7 +10,7 @@ It provides a clear, layered workflow:
 
 MeshForge is renderer-agnostic and designed to pair naturally with **Vectrix** for math and numeric helpers.
 
-Use `org.dynamisengine:meshforge` on its own to build, process, and pack meshes. For vertex and index uploads, add the optional `org.dynamisengine:dynamis-gpu-meshforge` connector and select the native Metal or Vulkan backend from the companion DynamisGPU revision for MeshForge 1.2.0. [Dependencies and upload example](docs/runtime-geometry-flow.md)
+Use `org.dynamisengine:meshforge` on its own to build, process, and pack meshes. For vertex and index uploads, add the optional `org.dynamisengine:dynamis-gpu-meshforge` connector and select the native Metal or Vulkan backend from DynamisGPU 1.16.0 with MeshForge 1.2.0. [Dependencies and upload example](docs/runtime-geometry-flow.md)
 
 Core docs:
 

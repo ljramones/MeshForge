@@ -19,32 +19,27 @@ source mesh. Tooling can call `prebuild(assetPath)` ahead of time. For an existi
 
 ## Upload with DynamisGPU
 
-DynamisGPU merged its original connector in [PR #4](https://github.com/ljramones/DynamicGPU/pull/4).
-For MeshForge 1.2.0 use the companion connector revision that consumes `meshforge-runtime`.
-Before release, build both review branches with JDK 25 using the same isolated Maven repository.
-Set `meshforge` and `gpu` to the two checkout directories.
+MeshForge produces the same packed geometry for native Metal and Vulkan. DynamisGPU owns the single MeshForge connector and both upload executors. The application selects its device and backend. On Apple Silicon, select native Metal for the direct Apple path. Select Vulkan explicitly to exercise the Vulkan shaders and driver.
 
-```sh
-repo=$(mktemp -d)/repository
-cp -R "$HOME/.m2/repository" "$repo"
-mvn -f "$meshforge/pom.xml" -Dmaven.repo.local="$repo" install
-mvn -f "$gpu/pom.xml" -Dmaven.repo.local="$repo" -Pmetal-native -pl dynamis-gpu-meshforge,dynamis-gpu-metal -am install
-```
+Install the MeshForge 1.2.0 and DynamisGPU 1.16.0 Maven bundles by extracting each ZIP and running `sh install.sh` in its top-level directory. [MeshForge release](https://github.com/ljramones/MeshForge/releases/tag/v1.2.0) · [DynamisGPU release](https://github.com/ljramones/DynamicGPU/releases/tag/v1.16.0)
 
-The example builds the macOS Metal backend. For Vulkan, select `dynamis-gpu-vulkan` in the module
-list and omit `-Pmetal-native`. Use the same choice in the application's dependencies. The
-connector brings in the MeshForge runtime payload and the DynamisGPU API transitively.
+| Execution path | Application dependency alongside `dynamis-gpu-meshforge` | Runtime |
+|---|---|---|
+| Native Metal | `dynamis-gpu-metal` | Apple Silicon, with the arm64 Metal bridge included in the released JAR |
+| Vulkan | `dynamis-gpu-vulkan` | A Vulkan device and loader. On macOS this path uses MoltenVK. |
+
+For CPU-only geometry, use the standalone dependencies above. For GPU uploads, the connector brings in `meshforge-runtime` and the DynamisGPU API transitively. This example selects native Metal.
 
 ```xml
 <dependency>
     <groupId>org.dynamisengine</groupId>
     <artifactId>dynamis-gpu-meshforge</artifactId>
-    <version>1.15.0</version>
+    <version>1.16.0</version>
 </dependency>
 <dependency>
     <groupId>org.dynamisengine</groupId>
     <artifactId>dynamis-gpu-metal</artifactId>
-    <version>1.15.0</version>
+    <version>1.16.0</version>
 </dependency>
 ```
 
@@ -75,3 +70,8 @@ including time in an upload queue. Use `toApiPlan(payload)` for a snapshot when 
 workspace needs to be reused immediately. Both methods assign shader locations in packed-layout
 order and retain nonempty draw ranges in source order. Material bindings stay with the MeshForge
 submeshes.
+
+
+## Backend verification
+
+DynamisGPU release CI runs native Metal shaders, geometry upload/readback and cross-backend tests on Apple hardware. It also runs Vulkan on Linux lavapipe and through MoltenVK on Apple hardware. Cross-backend tests compare results from separately executed implementations. Application-specific render passes require their own shader and image checks on each backend. [Apple GPU checks](https://github.com/ljramones/DynamicGPU/actions/runs/47190989140/job/144556137933) · [Linux Vulkan checks](https://github.com/ljramones/DynamicGPU/actions/runs/47190989140/job/144556137358)

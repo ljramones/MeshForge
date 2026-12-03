@@ -347,17 +347,17 @@ The implementer prepares branches and pull requests. The owner merges and releas
 |---|---|---|
 | D1 | Rename the runtime payload module, and how far: artifact only, or artifact, module and packages? | Rename artifact, module and packages (W3) |
 | D2 | Who owns GPU images, samplers and buffer allocation for Layer 4? | DynamisGPU `dynamis-gpu-api` (W6) |
-| D3 | Do Sky, VFX or Terrain need Metal? | Not yet. Their direct use of Vulkan helpers in `*-vulkan` modules stays. |
+| D3 | Do Sky, VFX or Terrain need Metal? | Native Metal and Vulkan are first-class backend targets. Each renderer must demonstrate its own shader and draw coverage before claiming support. Sky and Terrain currently expose Vulkan rendering. |
 | D4 | Where do foliage LODs come from? | Authored LOD files. Generated LODs wait for a MeshForge simplification op. |
-| D5 | `dynamisterrain-vulkan` requires `org.dynamisengine.sky.vulkan`, a dependency between two implementation modules in the same layer. | Out of scope here. Flagged for a separate review. |
+| D5 | `dynamisterrain-vulkan` requires `org.dynamisengine.sky.vulkan`, a dependency between two implementation modules in the same layer. | Resolved in [Terrain PR 3](https://github.com/ljramones/DynamisTerran/pull/3). Terrain consumes the Sky API. |
 
 ## 8. Non-goals
 
 - No top-level reactor POM.
 - No change to the fastnoiselitenouveau public API.
 - No mesh simplification op.
-- No Metal ports of Sky, VFX or Terrain.
-- No DynamisLightEngine changes beyond the W3 rename.
+- The W1–W6 integration delivers shared GPU contracts. Track native graphics ports for feature modules separately, with native shader execution and output verification for each supported pass.
+- The LightEngine rewrite is deferred. Host-specific adapters belong in the consuming renderer.
 
 ## 9. Verification
 
