@@ -87,7 +87,7 @@ final class MgiStaticMeshReader {
             meshletRemapEntry,
             meshletTriangleEntry,
             meshletBoundsEntry,
-            submeshCount
+            file.header().version(), vertexCount, submeshCount
         );
         MgiMeshletLodData meshletLodData = decodeMeshletLodLevels(bytes, meshletLodEntry);
         MgiMeshletStreamingData meshletStreamingData = decodeMeshletStreamUnits(bytes, meshletStreamEntry);
@@ -282,7 +282,7 @@ final class MgiStaticMeshReader {
         MgiChunkEntry remapEntry,
         MgiChunkEntry triangleEntry,
         MgiChunkEntry boundsEntry,
-        int submeshCount
+        MgiVersion version, int vertexCount, int submeshCount
     ) {
         int present = 0;
         if (descriptorEntry != null) {
@@ -307,8 +307,19 @@ final class MgiStaticMeshReader {
         int[] descriptorInts = decodeIntPayloadMultiple(bytes, descriptorEntry, MESHLET_DESCRIPTOR_INTS);
         int descriptorCount = descriptorInts.length / MESHLET_DESCRIPTOR_INTS;
         int[] remap = decodeIntPayloadAny(bytes, remapEntry);
-        int[] triangles = decodeIntPayloadAny(bytes, triangleEntry);
-        List<MgiMeshletBounds> bounds = decodeMeshletBounds(bytes, boundsEntry);
+        for (int global : remap) {
+            if (global < 0 || global >= vertexCount) throw new MgiValidationException("Invalid meshlet parent vertex");
+        }
+        boolean compact = version.compareTo(MgiVersion.V1_2) >= 0;
+        int[] triangles;
+        if (compact) {
+            triangles = new int[Math.toIntExact(triangleEntry.lengthBytes())];
+            int at = Math.toIntExact(triangleEntry.offsetBytes());
+            for (int i = 0; i < triangles.length; i++) triangles[i] = Byte.toUnsignedInt(bytes[at+i]);
+        } else {
+            triangles = decodeIntPayloadAny(bytes, triangleEntry);
+        }
+        List<MgiMeshletBounds> bounds = decodeMeshletBounds(bytes, boundsEntry, compact);
 
         ArrayList<MgiMeshletDescriptor> descriptors = new ArrayList<>(descriptorCount);
         for (int i = 0; i < descriptorCount; i++) {
@@ -323,6 +334,7 @@ final class MgiStaticMeshReader {
                 descriptorInts[base + 6],
                 descriptorInts[base + 7]
             );
+            if (compact && descriptor.vertexCount() > 256) throw new MgiValidationException("Meshlet vertex count exceeds u8 addressing");
             if (descriptor.submeshIndex() >= submeshCount) {
                 throw new MgiValidationException("meshlet descriptor submesh index out of range");
             }
@@ -351,27 +363,26 @@ final class MgiStaticMeshReader {
         return decodeIntPayload(bytes, entry, count);
     }
 
-    private static List<MgiMeshletBounds> decodeMeshletBounds(byte[] bytes, MgiChunkEntry entry) {
+    private static List<MgiMeshletBounds> decodeMeshletBounds(byte[] bytes, MgiChunkEntry entry, boolean compact) {
         if ((entry.lengthBytes() % Float.BYTES) != 0) {
             throw new MgiValidationException("meshlet bounds payload is not float-aligned");
         }
         int floatCount = Math.toIntExact(entry.lengthBytes() / Float.BYTES);
-        if ((floatCount % MESHLET_BOUNDS_FLOATS) != 0) {
+        int width = compact ? MESHLET_BOUNDS_FLOATS : 6;
+        if ((floatCount % width) != 0) {
             throw new MgiValidationException("invalid meshlet bounds payload size");
         }
-        int boundCount = floatCount / MESHLET_BOUNDS_FLOATS;
+        int boundCount = floatCount / width;
         ByteBuffer b = ByteBuffer.wrap(bytes, Math.toIntExact(entry.offsetBytes()), Math.toIntExact(entry.lengthBytes()))
             .order(ByteOrder.LITTLE_ENDIAN);
+        var values = b.asFloatBuffer();
         ArrayList<MgiMeshletBounds> out = new ArrayList<>(boundCount);
         for (int i = 0; i < boundCount; i++) {
-            out.add(new MgiMeshletBounds(
-                b.getFloat(),
-                b.getFloat(),
-                b.getFloat(),
-                b.getFloat(),
-                b.getFloat(),
-                b.getFloat()
-            ));
+            float x = values.get(), y = values.get(), z = values.get();
+            float maxX = values.get(), maxY = values.get(), maxZ = values.get();
+            out.add(compact ? new MgiMeshletBounds(x,y,z,maxX,maxY,maxZ,
+                org.dynamisengine.meshforge.core.bounds.MeshletCullBounds.read(values))
+                : new MgiMeshletBounds(x,y,z,maxX,maxY,maxZ));
         }
         return List.copyOf(out);
     }

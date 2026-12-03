@@ -1,7 +1,6 @@
 package org.dynamisengine.meshforge.ops.optimize;
 
 import org.dynamisengine.meshforge.core.mesh.MeshData;
-import org.dynamisengine.meshforge.core.mesh.SubmeshRanges;
 import org.dynamisengine.meshforge.core.topology.Topology;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
@@ -9,8 +8,7 @@ import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 /**
  * Reorders triangle indices in deterministic meshlet-cluster order.
  * <p>
- * v1 implementation uses a pure CPU greedy clustering pass and writes only
- * reordered triangle indices back to the mesh.
+ * The resulting partition retains the draw ranges and local triangle topology for packing.
  */
 public final class ClusterizeMeshletsOp implements MeshOp {
     private final int maxVertices;
@@ -50,8 +48,7 @@ public final class ClusterizeMeshletsOp implements MeshOp {
         if ((indices.length % 3) != 0) {
             throw new IllegalStateException("Triangle index buffer length must be divisible by 3");
         }
-        mesh.setIndices(SubmeshRanges.reorder(indices, mesh.submeshes(),
-            slice -> MeshletClusters.reorderIndicesByMeshlets(slice, maxVertices, maxTriangles)));
+        mesh.clusterMeshlets(maxVertices, maxTriangles);
         return mesh;
     }
 }

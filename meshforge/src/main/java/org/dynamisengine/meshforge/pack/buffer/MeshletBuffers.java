@@ -8,9 +8,9 @@ import java.nio.ByteOrder;
  */
 public final class MeshletBuffers {
     /**
-     * 5 ints + 10 floats = 60 bytes before alignment.
+     * Eight integer fields, six AABB floats and eleven sphere/cone floats.
      */
-    public static final int RAW_DESCRIPTOR_BYTES = 60;
+    public static final int RAW_DESCRIPTOR_BYTES = 100;
 
     private MeshletBuffers() {
     }
@@ -37,8 +37,9 @@ public final class MeshletBuffers {
 
         int stride = descriptorStrideBytes(alignmentBytes);
         int count = meshlets.meshletCount();
-        ByteBuffer out = ByteBuffer.allocateDirect(count * stride).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer out = ByteBuffer.allocateDirect(Math.multiplyExact(count, stride)).order(ByteOrder.LITTLE_ENDIAN);
 
+        int vertexOffset = 0, triangleOffset = 0;
         for (int i = 0; i < count; i++) {
             Meshlet m = meshlets.meshlet(i);
             int start = out.position();
@@ -47,16 +48,19 @@ public final class MeshletBuffers {
             out.putInt(m.firstIndex());
             out.putInt(m.indexCount());
             out.putInt(m.uniqueVertexCount());
+            out.putInt(m.submeshIndex());
+            out.putInt(vertexOffset);
+            out.putInt(triangleOffset);
+            vertexOffset = Math.addExact(vertexOffset, m.uniqueVertexCount());
+            triangleOffset = Math.addExact(triangleOffset, m.indexCount());
             out.putFloat(m.bounds().minX());
             out.putFloat(m.bounds().minY());
             out.putFloat(m.bounds().minZ());
             out.putFloat(m.bounds().maxX());
             out.putFloat(m.bounds().maxY());
             out.putFloat(m.bounds().maxZ());
-            out.putFloat(m.coneAxisX());
-            out.putFloat(m.coneAxisY());
-            out.putFloat(m.coneAxisZ());
-            out.putFloat(m.coneCutoffCos());
+            m.cullBounds().write(out.asFloatBuffer());
+            out.position(out.position() + org.dynamisengine.meshforge.core.bounds.MeshletCullBounds.FLOATS * Float.BYTES);
             int wrote = out.position() - start;
             for (int pad = wrote; pad < stride; pad++) {
                 out.put((byte) 0);
@@ -65,6 +69,24 @@ public final class MeshletBuffers {
 
         out.flip();
         return out;
+    }
+
+    /** Concatenated 32-bit local-to-global vertex remaps in descriptor order. */
+    public static ByteBuffer packVertices(MeshletBufferView meshlets) {
+        int count = 0;
+        for (var m : meshlets.asList()) count = Math.addExact(count, m.uniqueVertexCount());
+        var out = ByteBuffer.allocateDirect(Math.multiplyExact(count, 4)).order(ByteOrder.LITTLE_ENDIAN);
+        for (var m : meshlets.asList()) for (int vertex : m.vertices()) out.putInt(vertex);
+        return out.flip();
+    }
+
+    /** Concatenated unsigned-byte local triangles. Descriptor offsets are in bytes. */
+    public static ByteBuffer packTriangles(MeshletBufferView meshlets) {
+        int count = 0;
+        for (var m : meshlets.asList()) count = Math.addExact(count, m.indexCount());
+        var out = ByteBuffer.allocateDirect(count).order(ByteOrder.LITTLE_ENDIAN);
+        for (var m : meshlets.asList()) out.put(m.triangles());
+        return out.flip();
     }
 
     private static int align(int value, int alignment) {

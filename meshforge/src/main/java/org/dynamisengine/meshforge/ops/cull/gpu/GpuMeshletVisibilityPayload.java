@@ -4,6 +4,9 @@ import org.dynamisengine.meshforge.ops.compress.gpu.CompressedRuntimePayload;
 import org.dynamisengine.meshforge.ops.compress.gpu.RuntimePayloadCompression;
 import org.dynamisengine.meshforge.ops.compress.gpu.RuntimePayloadCompressionMode;
 
+import org.dynamisengine.meshforge.pack.buffer.MeshletBufferView;
+import org.dynamisengine.meshforge.core.bounds.MeshletCullBounds;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -11,7 +14,8 @@ import java.nio.FloatBuffer;
 /**
  * GPU-ready meshlet visibility payload containing flattened meshlet bounds.
  *
- * Layout v1:
+ * The full layout uses 17 floats (AABB, sphere, apex, axis, cutoff) and retains local topology.
+ * AABB-only layout v1:
  * - meshlet bounds are packed as 6 float values per meshlet
  * - order per meshlet: minX, minY, minZ, maxX, maxY, maxZ
  * - little-endian byte export
@@ -20,11 +24,24 @@ public record GpuMeshletVisibilityPayload(
     int meshletCount,
     int boundsOffsetFloats,
     int boundsStrideFloats,
-    float[] boundsPayload
+    float[] boundsPayload,
+    MeshletBufferView meshlets
 ) {
     public static final int BOUNDS_COMPONENTS = 6;
 
+    public static final int CULL_COMPONENTS = BOUNDS_COMPONENTS + MeshletCullBounds.FLOATS;
+
+    public GpuMeshletVisibilityPayload(int count, int offset, int stride, float[] bounds) {
+        this(count, offset, stride, bounds, null);
+    }
+
     public GpuMeshletVisibilityPayload {
+        if (meshlets != null) {
+            meshlets = MeshletBufferView.of(meshlets.asList());
+            if (meshlets.meshletCount() != meshletCount || boundsStrideFloats < CULL_COMPONENTS) {
+                throw new IllegalArgumentException("Geometry and visibility bounds must describe the same meshlets");
+            }
+        }
         if (meshletCount < 0) {
             throw new IllegalArgumentException("meshletCount must be >= 0");
         }
@@ -108,6 +125,6 @@ public record GpuMeshletVisibilityPayload(
     }
 
     private static int expectedBoundsPayloadLengthFloats(int meshletCount, int offset, int stride) {
-        return meshletCount == 0 ? 0 : (offset + (meshletCount * stride));
+        return meshletCount == 0 ? 0 : Math.addExact(offset, Math.multiplyExact(meshletCount, stride));
     }
 }

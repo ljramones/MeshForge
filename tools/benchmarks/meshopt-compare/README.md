@@ -22,6 +22,7 @@ have not been compiled yet.
 | `MeshForge cache` | `Ops.optimizeVertexCache()`, which also reorders vertices by first use | |
 | `meshopt cache` | | `optimizeVertexCache`, then `optimizeVertexFetchRemap`, per submesh |
 | `meshopt +overdraw` | | Same, with `optimizeOverdraw(threshold 1.05)` in between |
+| `MeshForge cluster op on original input` | `Ops.clusterizeMeshlets(64, 124)` on the original triangle order, restored outside the timing window | |
 | `meshlets` | `MeshletClusters.buildMeshlets` (the packer's path), 64 vertices / 124 triangles | `buildMeshlets`, 64 / 124, cone weight 0 |
 
 Metrics:
@@ -44,8 +45,20 @@ Metrics:
   overstates its time slightly.
 - **Weld semantics differ.** `weld` compares MeshForge's epsilon weld with meshoptimizer's
   exact-match remap, so the vertex counts can differ slightly.
-- **`Ops.clusterizeMeshlets()` is not timed here.** It is quadratic in triangle count and takes
-  about 80 s on the 69k-triangle bunny. See `docs/meshforge-review-2026-12-03.md`.
+
+## Phase 3 meshlet results
+
+Apple Silicon, JDK 25, December 3, 2026. Each time is the median of seven runs after three
+warmups. The clustering op was timed on the original OBJ index order. The last two columns
+count meshlets after each library's vertex-cache optimization. Limits were 64 vertices and
+124 triangles.
+
+| Fixture | MeshForge cluster op | MeshForge count | meshoptimizer count |
+|---|---:|---:|---:|
+| Stanford bunny | 39.5 ms | 739 | 719 |
+| Lucy | 58.5 ms | 1,072 | 1,045 |
+| Dragon | 144.7 ms | 2,644 | 2,583 |
+| Nefertiti | 57.7 ms | 1,049 | 1,024 |
 
 ## Adding a comparison
 

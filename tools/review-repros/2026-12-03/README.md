@@ -26,8 +26,8 @@ Keep these standalone programs alongside the JUnit regressions in the owning mod
 
 | Program | Findings | Cases |
 |---|---|---|
-| `core/Repro1.java` | F1, F5, F6, F7, F8, D3, D9 | `submeshGap`, `submeshOverlap`, `normalsSeam`, `normalsCube`, `tangentZeroUv`, `weldChain`, `weldDegenerate`, `unsigned`, `cone`, `meshletMaterial`, `tangent3` |
-| `core/Repro2.java` | P2, P3, P1 | `weld`, `cluster`, `vcache`. `cluster` takes minutes by design. |
+| `core/Repro1.java` | F1, F4, F5, F6, F7, F8, D3, D9 | `submeshGap`, `submeshOverlap`, `normalsSeam`, `normalsCube`, `tangentZeroUv`, `weldChain`, `weldDegenerate`, `unsigned`, `cone`, `meshletMaterial`, `tangent3` |
+| `core/Repro2.java` | P2, P3, P1 | `weld`, `cluster`, `vcache`. `nonfiniteWeld` exercises the standalone weld. |
 | `core/Repro3.java` | F6 | Ridge with and without a UV seam, through `Pipelines.realtime` |
 | `core/Repro4.java` | D1, P1 | Input mutation by `Pipelines.realtime`; vertex-cache timing at 180k triangles |
 | `core/Repro5.java` | F1 | `removeDegenerates` and `optimizeMeshletOrder` with an uncovered triangle |
@@ -43,7 +43,7 @@ Keep these standalone programs alongside the JUnit regressions in the owning mod
 | `pack-cache-mgi/Mgi.java` | R2, R3, F9 | Truncated directory (1b), meshlet offset (6), NaN through the trusted path, dropped attributes and material IDs |
 | `pack-cache-mgi/Pack.java` | F3, F11, P4, P5, D2 | Packer byte parity, workspace reuse padding, stride padding, index 0xFFFF, index byte size, empty index array, meshlet spec through the loader |
 | `pack-cache-mgi/Plan.java` | F12 | Stale `RuntimePackPlan` after mesh edits |
-| `pack-cache-mgi/Meshlet.java` | F4 | Meshlets spanning two materials |
+| `pack-cache-mgi/Meshlet.java` | F4, D4 | Material ownership and reuse of the stored partition |
 | `pack-cache-mgi/Joints.java` | F10 | UNORM8 weight sums; joint index above 255 |
 | `pack-cache-mgi/Quant.java` | F10, strengths | F16 UV error; Half and octahedral exhaustive checks |
 | `pack-cache-mgi/Bench.java` | P5 | SIMD vs scalar normal packing |

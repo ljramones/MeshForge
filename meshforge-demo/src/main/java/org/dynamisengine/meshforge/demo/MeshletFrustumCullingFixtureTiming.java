@@ -22,7 +22,7 @@ public final class MeshletFrustumCullingFixtureTiming {
     private static final int DEFAULT_WARMUP = 2;
     private static final int DEFAULT_RUNS = 9;
     private static final int DEFAULT_MAX_VERTS = 64;
-    private static final int DEFAULT_MAX_TRIS = 64;
+    private static final int DEFAULT_MAX_TRIS = 124;
     private static final float DEFAULT_WINDOW_RATIO = 0.5f;
 
     private MeshletFrustumCullingFixtureTiming() {

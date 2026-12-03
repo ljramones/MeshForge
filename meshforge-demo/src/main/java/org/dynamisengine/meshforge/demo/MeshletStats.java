@@ -107,6 +107,7 @@ public final class MeshletStats {
         System.out.println(summarize(packed));
     }
 
+    /** The supplied direction points from the mesh toward the camera. */
     public static String summarizeConeCulling(PackedMesh packed, String label, float vx, float vy, float vz) {
         if (packed == null || !packed.hasMeshlets()) {
             return String.format(Locale.ROOT, "%s view: 0 / 0 rejected (0.0%%)", label);
@@ -126,8 +127,7 @@ public final class MeshletStats {
         int rejected = 0;
         for (int i = 0; i < total; i++) {
             Meshlet meshlet = view.meshlet(i);
-            float dot = (dx * meshlet.coneAxisX()) + (dy * meshlet.coneAxisY()) + (dz * meshlet.coneAxisZ());
-            if (dot < meshlet.coneCutoffCos()) {
+            if (meshlet.cullBounds().rejectsDirection(-dx, -dy, -dz)) {
                 rejected++;
             }
         }

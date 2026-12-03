@@ -72,6 +72,20 @@ padding to a four-byte boundary. Use `indexCount` for the draw count. Building a
 `RuntimePackPlan` snapshots vertex data, indices and draw ranges. Build another plan after
 editing a mesh, or use `RuntimeMeshPacker.packInto` to pack the current values directly.
 
+### Meshlets
+
+`Ops.clusterizeMeshlets()` groups indexed triangles within each draw, with limits of 64
+vertices and 124 triangles by default. Uncovered spans retain their indices. Each meshlet stores
+its submesh index, an `int[]` local-to-global remap and three unsigned bytes per triangle.
+Read local indices with `Byte.toUnsignedInt`. `firstIndex()` addresses the clustered
+index buffer. Standalone callers can obtain that buffer from `MeshletClusters.partition(...).indices()`.
+
+`MeshData.meshletPartitionOrNull()` returns the stored partition after clustering.
+`MeshPacker.pack` with meshlets reuses a compatible partition, including smaller clusters built
+with stricter limits. Replacing draw ranges or editing indices or positions invalidates it.
+`MeshletVisibilityUploadPrep.fromMeshlets` prepares sphere and cone data for GPU visibility.
+[GPU buffer layouts](docs/meshforge-phase2-gpu-meshlet-visibility-foundation.md#clustered-meshlet-layout)
+
 ## Loader Surface (`meshforge-loader`)
 
 - `MeshLoaders.defaults()`: OBJ/FastOBJ, STL, PLY, OFF
@@ -109,10 +123,10 @@ PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
 The optional `org.dynamisengine:meshforge-runtime:1.2.0` module provides runtime payloads and cache I/O. [1.2.0 migration](docs/releases/1.2.0.md)
 
 On current main, `RuntimeGeometryLoader` writes cache v4 next to the complete source filename
-(for example `mesh.obj.mfgc`). The current bake version is 2. A change in source size, timestamp,
+(for example `mesh.obj.mfgc`). The current bake version is 3. A change in source size, timestamp,
 registry identity, prep operations or pack spec triggers a rebuild. `load` returns usable
 geometry even if persistence fails. `prebuild` reports the write failure. [Cache lifecycle](docs/runtime-geometry-cache-lifecycle.md)
 
-`MgiMeshDataCodec` writes MGI 1.1 and reads 1.0 and 1.1. Invalid binary input raises
+`MgiMeshDataCodec` writes MGI 1.2 for meshlets and 1.1 for ordinary geometry, and reads 1.0 through 1.2. Invalid binary input raises
 `MgiValidationException`, a `RuntimeException`. Version 1.1 preserves skinning, tangents,
 color and material identity. [MGI wire format](docs/meshforge-mgi-v1-design.md#implemented-wire-format)

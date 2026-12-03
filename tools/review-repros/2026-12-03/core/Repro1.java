@@ -179,9 +179,9 @@ public class Repro1 {
         List<Meshlet> ms = MeshletClusters.buildMeshlets(m, m.indicesOrNull(), 64, 64);
         Meshlet ml = ms.get(0);
         System.out.printf("[cone] flat meshlet axis=(%.2f,%.2f,%.2f) coneCutoffCos=%.4f%n", ml.coneAxisX(), ml.coneAxisY(), ml.coneAxisZ(), ml.coneCutoffCos());
-        float vx = 0.1f, vy = 0f, vz = 1f; float len = (float) Math.sqrt(vx*vx+vy*vy+vz*vz);
-        float dot = (vx*ml.coneAxisX() + vy*ml.coneAxisY() + vz*ml.coneAxisZ()) / len;
-        System.out.printf("[cone] demo MeshletStats test for front-facing view dir (0.1,0,1): dot=%.4f < cutoff -> rejected=%b%n", dot, dot < ml.coneCutoffCos());
+        float vx = 0.1f, vy = 0f, vz = 1f;
+        System.out.printf("[cone] front-facing rejected=%b, back-facing rejected=%b%n",
+            ml.cullBounds().rejectsDirection(-vx, -vy, -vz), ml.cullBounds().rejectsDirection(vx, vy, vz));
         // a cluster wrapping > 90 deg: tetra-like fan
         MeshData t = new MeshData(Topology.TRIANGLES, pos(), 4, new int[] {0, 1, 2, 0, 2, 3, 0, 3, 1}, List.of());
         setPos(t, new float[] {0,0,1, 1,0,0, -0.5f,0.87f,0, -0.5f,-0.87f,0});

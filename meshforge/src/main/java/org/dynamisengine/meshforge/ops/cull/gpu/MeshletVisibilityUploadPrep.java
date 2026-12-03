@@ -2,6 +2,8 @@ package org.dynamisengine.meshforge.ops.cull.gpu;
 
 import org.dynamisengine.meshforge.core.bounds.Aabbf;
 
+import org.dynamisengine.meshforge.pack.buffer.MeshletBufferView;
+import java.nio.FloatBuffer;
 import java.util.List;
 
 /**
@@ -11,6 +13,19 @@ import java.util.List;
  */
 public final class MeshletVisibilityUploadPrep {
     private MeshletVisibilityUploadPrep() {
+    }
+
+    /** Full visibility input with AABB, sphere, apex and axis/cutoff plus local topology. */
+    public static GpuMeshletVisibilityPayload fromMeshlets(MeshletBufferView meshlets) {
+        int count = meshlets.meshletCount();
+        int stride = GpuMeshletVisibilityPayload.CULL_COMPONENTS;
+        var data = FloatBuffer.allocate(Math.multiplyExact(count, stride));
+        for (var meshlet : meshlets.asList()) {
+            var b = meshlet.bounds();
+            data.put(b.minX()).put(b.minY()).put(b.minZ()).put(b.maxX()).put(b.maxY()).put(b.maxZ());
+            meshlet.cullBounds().write(data);
+        }
+        return new GpuMeshletVisibilityPayload(count, 0, stride, data.array(), meshlets);
     }
 
     /**

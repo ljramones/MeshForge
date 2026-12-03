@@ -28,9 +28,14 @@ public class Compare {
     interface Job { void run() throws Exception; }
 
     static double medianMs(Job job) throws Exception {
-        for (int i = 0; i < WARM; i++) job.run();
+        return medianMs(() -> {}, job);
+    }
+
+    static double medianMs(Job setup, Job job) throws Exception {
+        for (int i = 0; i < WARM; i++) { setup.run(); job.run(); }
         double[] t = new double[RUNS];
         for (int i = 0; i < RUNS; i++) {
+            setup.run();
             long s = System.nanoTime();
             job.run();
             t[i] = (System.nanoTime() - s) / 1e6;
@@ -152,6 +157,9 @@ public class Compare {
             System.out.printf("  time (ms, median): MeshForge op=%.1f (algorithm only=%.1f) | meshopt cache+fetch=%.1f | +overdraw=%.1f%n",
                 mfOpMs, mfAlgoMs, moMs, moOdMs);
 
+            double clusterMs = medianMs(() -> src.setIndices(idx), () -> MeshPipeline.run(src, Ops.clusterizeMeshlets(MAX_V, MAX_T)));
+            System.out.printf("  MeshForge cluster op on original input: %d meshlets (%.1f ms)%n",
+                src.meshletPartitionOrNull().meshlets().size(), clusterMs);
             double mfMlMs = medianMs(() -> MeshletClusters.buildMeshlets(mf, mf.indicesOrNull(), MAX_V, MAX_T));
             double moMlMs = medianMs(() -> moMeshlets(moHolder[0].idx(), moHolder[0].pos(), moHolder[0].vc()));
             System.out.printf("  meshlets MeshForge: %s  (%.1f ms)%n", mfMeshlets(mf), mfMlMs);

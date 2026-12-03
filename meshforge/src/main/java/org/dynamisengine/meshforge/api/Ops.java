@@ -29,6 +29,10 @@ public final class Ops {
         return new OptimizeVertexCacheOp();
     }
 
+    public static MeshOp clusterizeMeshlets() {
+        return clusterizeMeshlets(64, 124);
+    }
+
     /**
      * Executes clusterizeMeshlets.
      * @param maxVertices parameter value
@@ -54,7 +58,7 @@ public final class Ops {
      * @return resulting value
      */
     public static MeshOp optimizeMeshletOrder() {
-        return optimizeMeshletOrder(128, 64);
+        return optimizeMeshletOrder(64, 124);
     }
 
     /**

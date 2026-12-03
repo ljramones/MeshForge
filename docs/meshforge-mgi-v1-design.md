@@ -2,8 +2,8 @@
 
 ## Implemented wire format
 
-The static mesh writer emits MGI 1.1. Both 1.0 and 1.1 decode through `MgiMeshDataCodec`.
-The 36-byte header and 32-byte directory entries stay little-endian. In a 1.1 directory
+The static mesh writer emits MGI 1.2 when meshlets are present and 1.1 otherwise. Versions 1.0 through 1.2 decode through `MgiMeshDataCodec`.
+The 36-byte header and 32-byte directory entries stay little-endian. In a 1.1 or 1.2 directory
 entry, the first four bytes of the former eight-byte reserved field contain CRC32C over the
 chunk payload. The remaining four bytes are reserved. Readers verify each checksum before
 decoding geometry.
@@ -23,6 +23,19 @@ numeric material IDs. Readers interpret 1.0 material slots as integers.
 Malformed byte input raises the unchecked `MgiValidationException`. Readers validate counts
 against available bytes before allocation and check finite positions and stored bounds before
 returning runtime geometry.
+
+### Meshlets in MGI 1.2
+
+`MESHLET_DESCRIPTORS` retains eight int32 fields in order: submesh index, material slot,
+vertex remap offset and count, triangle offset and count, bounds index and flags. Triangle offsets
+count triangles. The remap chunk stores uint32 parent indices. The local triangle chunk stores
+exactly three uint8 indices per triangle. Each bounds record contains 17 float32 values in
+the visibility layout, starting with the AABB and ending with the sphere and apex cone.
+
+Readers decode 1.0 and 1.1 meshlet triangles as int32, derive a conservative sphere from the
+six-float AABB and disable cone rejection. The runtime decoder exposes the stored meshlets.
+A complete partition that matches the decoded draw ranges and parent index stream can also
+be reused by the packer. [Visibility layout](meshforge-phase2-gpu-meshlet-visibility-foundation.md#clustered-meshlet-layout)
 
 ## 1. Purpose
 

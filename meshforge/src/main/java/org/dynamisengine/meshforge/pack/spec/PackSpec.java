@@ -66,8 +66,8 @@ public final class PackSpec {
         .failIfMissingNormals(false)
         .failIfMissingTangents(false)
         .meshletsEnabled(true)
-        .maxMeshletVertices(128)
-        .maxMeshletTriangles(64)
+        .maxMeshletVertices(64)
+        .maxMeshletTriangles(124)
         .build();
     private static final PackSpec REALTIME_WITH_OCTA_NORMALS_PRESET = builder()
         .layout(LayoutMode.INTERLEAVED)
@@ -328,8 +328,8 @@ public final class PackSpec {
         private boolean failIfMissingNormals;
         private boolean failIfMissingTangents;
         private boolean meshletsEnabled;
-        private int maxMeshletVertices = 128;
-        private int maxMeshletTriangles = 64;
+        private int maxMeshletVertices = 64;
+        private int maxMeshletTriangles = 124;
         private NormalPacking normalPacking = NormalPacking.SNORM8x4;
         private final LinkedHashMap<AttributeKey, VertexFormat> targetFormats = new LinkedHashMap<>();
 
