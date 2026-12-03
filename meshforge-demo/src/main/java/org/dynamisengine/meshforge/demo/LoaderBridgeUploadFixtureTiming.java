@@ -1,11 +1,11 @@
 package org.dynamisengine.meshforge.demo;
 
 import org.dynamisengine.meshforge.api.Packers;
-import org.dynamisengine.meshforge.gpu.GpuGeometryUploadPlan;
-import org.dynamisengine.meshforge.gpu.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.gpu.RuntimeGeometryPayload;
-import org.dynamisengine.meshforge.gpu.cache.RuntimeGeometryCachePolicy;
-import org.dynamisengine.meshforge.gpu.cache.RuntimeGeometryLoader;
+import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
+import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
+import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.runtime.cache.RuntimeGeometryCachePolicy;
+import org.dynamisengine.meshforge.runtime.cache.RuntimeGeometryLoader;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
 

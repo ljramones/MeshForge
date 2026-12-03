@@ -1,22 +1,26 @@
 #!/usr/bin/env bash
-
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-echo "Boundary guardrails: scanning meshforge core imports..."
-
-FORBIDDEN_REGEX='import[[:space:]]+org\.lwjgl|import[[:space:]]+org\.lwjgl\.vulkan|import[[:space:]]+org\.lwjgl\.util\.shaderc|import[[:space:]]+org\.lwjgl\.glfw'
-TARGET_DIR="meshforge/src/main"
-
-if [[ ! -d "${TARGET_DIR}" ]]; then
-  echo "ERROR: target dir not found: ${TARGET_DIR}"
+sources=()
+for dir in meshforge*/src/main; do
+  [[ "$dir" == meshforge-demo/src/main ]] || sources+=("$dir")
+done
+# Java permits newlines after import and static. Report the actual offending file and line.
+if rg -nU --glob '*.java' '\bimport\s+(?:static\s+)?(?:org\.lwjgl|org\.dynamisengine\.gpu|com\.cognitivedynamics)\b' "${sources[@]}"; then
+  echo "Forbidden production import in MeshForge" >&2
   exit 1
+else
+  status=$?
+  [[ "$status" == 1 ]] || exit "$status"
 fi
 
-if rg -n "${FORBIDDEN_REGEX}" "${TARGET_DIR}" > /tmp/meshforge_guardrail_hits.txt; then
-  echo "ERROR: Forbidden renderer/shader imports detected in MeshForge core:"
-  cat /tmp/meshforge_guardrail_hits.txt
+# Include transitives and the demo in its default configuration. TGF nodes start with a numeric ID.
+tree=$(mktemp)
+trap 'rm -f "$tree"' EXIT
+mvn -B -ntp '-P!dynamisgpu-demos' dependency:tree -DoutputType=tgf "-DoutputFile=$tree" -DappendOutput=true "$@"
+if grep -En '^[0-9]+ (org\.dynamisengine:dynamis-gpu-|com\.cognitivedynamics:)' "$tree"; then
+  echo "Forbidden dependency in the default MeshForge reactor" >&2
   exit 1
 fi
-
-echo "PASS: MeshForge core remains renderer-agnostic (no forbidden imports found)."
-
+echo "PASS: MeshForge production imports and default Maven dependencies"

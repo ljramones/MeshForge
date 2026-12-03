@@ -21,13 +21,13 @@ This baseline is used as a production guardrail for cold-load geometry performan
 ## Reproduction
 
 ```bash
-mvn -q -pl meshforge-dynamisgpu,meshforge-demo -am test
+mvn -q -pl meshforge-runtime,meshforge-demo -am test
 
 mvn -q -pl meshforge-demo -DskipTests dependency:build-classpath \
   -Dmdep.includeScope=runtime \
   -Dmdep.outputFile=/tmp/mf_demo_cp_cache_guardrail.txt
 
-CP="meshforge/target/classes:meshforge-loader/target/classes:meshforge-dynamisgpu/target/classes:meshforge-demo/target/classes:$(cat /tmp/mf_demo_cp_cache_guardrail.txt)"
+CP="meshforge/target/classes:meshforge-loader/target/classes:meshforge-runtime/target/classes:meshforge-demo/target/classes:$(cat /tmp/mf_demo_cp_cache_guardrail.txt)"
 
 java --enable-preview --add-modules jdk.incubator.vector \
   -cp "$CP" org.dynamisengine.meshforge.demo.CacheVsObjFixtureTiming --fixture=revithouse

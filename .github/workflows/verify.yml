@@ -1,0 +1,20 @@
+name: MeshForge verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Build and test the reactor
+        run: mvn -B -ntp clean install
+      - name: Install ripgrep for the source import check
+        run: sudo apt-get update -qq && sudo apt-get install -y ripgrep
+      - name: Check default dependency boundaries
+        run: scripts/ci_guardrails.sh

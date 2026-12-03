@@ -13,7 +13,7 @@ cache file -> RuntimeGeometryPayload -> GpuGeometryUploadPlan
 
 ## Scope (Phase E2 prototype)
 
-The prototype caches `RuntimeGeometryPayload` fields needed by `meshforge-dynamisgpu`:
+The prototype caches `RuntimeGeometryPayload` fields needed by `meshforge-runtime`:
 
 - vertex payload bytes
 - index payload bytes

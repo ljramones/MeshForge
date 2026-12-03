@@ -2,8 +2,8 @@
 
 ## Standalone MeshForge
 
-Depend on `org.dynamisengine:meshforge:1.1.0` for mesh creation, processing and packing. The
-`meshforge-loader` module adds importers. The `meshforge-dynamisgpu` module provides
+Depend on `org.dynamisengine:meshforge:1.2.0` for mesh creation, processing and packing. The
+`meshforge-loader` module adds importers. The `meshforge-runtime` module provides
 `RuntimeGeometryLoader`, the geometry cache, and backend-neutral payloads. Each works without
 DynamisGPU or a graphics device.
 
@@ -19,15 +19,16 @@ source mesh. Tooling can call `prebuild(assetPath)` ahead of time. For an existi
 
 ## Upload with DynamisGPU
 
-The connector is developed on DynamisGPU's `feat/meshforge-upload` branch based on 1.15.0.
-The published 1.15.0 bundle predates this artifact. To use the branch before its first release,
-build it into a separate local Maven repository. From the DynamisGPU feature checkout, run the
-following with JDK 25. Use the same Maven repository for your application build. [DynamisGPU connector branch](https://github.com/ljramones/DynamicGPU/tree/feat/meshforge-upload)
+DynamisGPU merged its original connector in [PR #4](https://github.com/ljramones/DynamicGPU/pull/4).
+For MeshForge 1.2.0 use the companion connector revision that consumes `meshforge-runtime`.
+Before release, build both review branches with JDK 25 using the same isolated Maven repository.
+Set `meshforge` and `gpu` to the two checkout directories.
 
 ```sh
 repo=$(mktemp -d)/repository
 cp -R "$HOME/.m2/repository" "$repo"
-mvn -Dmaven.repo.local="$repo" -Pmetal-native -pl dynamis-gpu-meshforge,dynamis-gpu-metal -am install
+mvn -f "$meshforge/pom.xml" -Dmaven.repo.local="$repo" install
+mvn -f "$gpu/pom.xml" -Dmaven.repo.local="$repo" -Pmetal-native -pl dynamis-gpu-meshforge,dynamis-gpu-metal -am install
 ```
 
 The example builds the macOS Metal backend. For Vulkan, select `dynamis-gpu-vulkan` in the module
@@ -61,7 +62,7 @@ import org.dynamisengine.gpu.api.error.GpuException;
 import org.dynamisengine.gpu.api.resource.GpuMeshResource;
 import org.dynamisengine.gpu.api.upload.GpuUploadExecutor;
 import org.dynamisengine.gpu.meshforge.MeshForgeRuntimePlanAdapter;
-import org.dynamisengine.meshforge.gpu.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
 
 static GpuMeshResource upload(RuntimeGeometryPayload payload, GpuUploadExecutor executor)
         throws GpuException {
