@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -104,15 +105,15 @@ public final class StlMeshLoader {
             throw new IOException("Invalid STL triangle count: " + triangleCount);
         }
 
-        final float[] positions;
-        final int[] indices;
+        final int components;
         try {
-            positions = new float[Math.multiplyExact(triangleCount, 9)];
-            indices = new int[Math.multiplyExact(triangleCount, 3)];
+            components = Math.multiplyExact(triangleCount, 9);
         } catch (ArithmeticException ex) {
             throw new IOException("STL triangle count is too large: " + triangleCount, ex);
         }
 
+        // The stream may end before its declared count. Grow only as complete records arrive.
+        float[] positions = new float[Math.min(components, 9 * 1024)];
         byte[] triRecord = new byte[BINARY_TRIANGLE_RECORD_BYTES];
         ByteBuffer bb = ByteBuffer.wrap(triRecord).order(ByteOrder.LITTLE_ENDIAN);
 
@@ -123,18 +124,23 @@ public final class StlMeshLoader {
                 throw new EOFException("Unexpected EOF while reading STL triangle data");
             }
 
+            if (vertex * 3 + 9 > positions.length) {
+                int capacity = (int) Math.min(components, 2L * positions.length);
+                positions = Arrays.copyOf(positions, capacity);
+            }
             bb.position(12); // skip normal
             for (int i = 0; i < 3; i++) {
                 positions[vertex * 3] = bb.getFloat();
                 positions[vertex * 3 + 1] = bb.getFloat();
                 positions[vertex * 3 + 2] = bb.getFloat();
-                indices[vertex] = vertex;
                 vertex++;
             }
             bb.getShort(); // attribute byte count
             bb.rewind();
         }
 
+        int[] indices = new int[vertex];
+        Arrays.setAll(indices, i -> i);
         return createMesh(positions, indices);
     }
 
