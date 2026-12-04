@@ -61,7 +61,7 @@ final class RuntimeGeometryCacheIOTest {
         assertEquals(36, payload.indexCount());
         Path current = dir.resolve("current.mfgc");
         RuntimeGeometryCacheIO.write(current, payload);
-        assertEquals(4, ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
+        assertEquals(5, ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
     }
 
     @Test

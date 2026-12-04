@@ -26,14 +26,14 @@ Not yet cached in prototype:
 - bounds
 - compression
 
-## Binary Layout (v4)
+## Binary Layout (v5)
 
 Header fields, counts and material slots use Java data-stream big-endian order. The packed vertex and index payloads use little-endian order.
 
 Header:
 
 - `magic` (`MFGC`, 4 bytes)
-- `version` (`uint32`, currently `4`)
+- `version` (`uint32`, currently `5`)
 - `endianness` (`uint8`, currently `1` = little-endian)
 - `flags` (`uint32`)
 - `layoutHash` (`uint64`, FNV-1a over stride + layout entries)
@@ -70,6 +70,11 @@ Submeshes:
   - `indexCount` (`uint32`)
   - material tag (one byte) with values 0 for absent, 1 for a modified UTF string, or 2 for a 32-bit integer glTF material slot
 
+After the submeshes, v5 stores a 32-bit external-buffer count. Each entry has a modified UTF
+relative URI, signed 64-bit file size and modification time in epoch seconds (64 bits) plus
+nanoseconds (32 bits). A 32-bit byte length follows the table and includes the count. The
+reader can locate the table from the end of the file and check freshness without parsing glTF.
+
 The fixed footer contains the source file size (signed 64 bits), modification time (epoch seconds
 as signed 64 bits and nanoseconds as 32 bits), bake version (32 bits), and pipeline fingerprint
 (64 bits). A final unsigned 32-bit CRC32C covers the entire preceding file, including both
@@ -78,7 +83,7 @@ written by `RuntimeGeometryCacheIO.write`.
 
 ## Versioning
 
-- Direct payload reads accept v1 through v4. The index byte count in v1–v3 excludes padding. In v4 it includes padding while the draw count stays in index elements. Runtime loads rebuild older versions and standalone payloads.
+- Direct payload reads accept v1 through v5. The index byte count in v1–v3 excludes padding. In v4 it includes padding while the draw count stays in index elements. Runtime loads rebuild older versions and standalone payloads.
 - Any incompatible layout change increments version.
 - Reader should fail fast for unknown versions.
 

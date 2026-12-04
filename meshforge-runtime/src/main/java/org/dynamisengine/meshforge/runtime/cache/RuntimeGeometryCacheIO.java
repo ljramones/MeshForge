@@ -38,7 +38,7 @@ import java.util.zip.CheckedOutputStream;
  */
 public final class RuntimeGeometryCacheIO {
     private static final int MAGIC = 0x4D464743; // MFGC
-    private static final int VERSION = 4;
+    private static final int VERSION = 5;
     private static final byte ENDIAN_LITTLE = 1;
     private static final int SUPPORTED_FLAGS = 0x3;
     private static final int FLAG_INDEXED = 1 << 0;
@@ -60,10 +60,11 @@ public final class RuntimeGeometryCacheIO {
     }
 
     public static void write(Path path, RuntimeGeometryPayload payload) throws IOException {
-        write(path, payload, null, null);
+        write(path, payload, null, null, java.util.Map.of());
     }
 
-    static void write(Path path, RuntimeGeometryPayload payload, Long packSpecHash, BakeKey key) throws IOException {
+    static void write(Path path, RuntimeGeometryPayload payload, Long packSpecHash, BakeKey key,
+                      java.util.Map<String, RuntimeGeometryCachePolicy.SourceStamp> dependencies) throws IOException {
         if (path == null) {
             throw new NullPointerException("path");
         }
@@ -82,6 +83,9 @@ public final class RuntimeGeometryCacheIO {
                 var crc = new CRC32C();
                 var out = new DataOutputStream(new CheckedOutputStream(buffer, crc));
                 writePayload(out, payload, packSpecHash);
+                var table = new DataOutputStream(out);
+                writeDependencies(table, dependencies);
+                out.writeInt(table.size());
                 out.writeLong(key == null ? -1 : key.source().size());
                 out.writeLong(key == null ? 0 : key.source().seconds());
                 out.writeInt(key == null ? 0 : key.source().nanos());
@@ -101,8 +105,7 @@ public final class RuntimeGeometryCacheIO {
         }
     }
 
-    private static void writePayload(DataOutputStream out, RuntimeGeometryPayload payload, Long packSpecHash)
-        throws IOException {
+    private static void writePayload(DataOutputStream out, RuntimeGeometryPayload payload, Long packSpecHash) throws IOException {
         int flags = computeFlags(payload);
         long layoutHash = computeLayoutHash(payload.layout());
 
@@ -155,16 +158,44 @@ public final class RuntimeGeometryCacheIO {
     }
 
     public static RuntimeGeometryPayload read(Path path) throws IOException {
-        return read(path, null, null);
+        return read(path, null, null, null);
     }
 
-    static boolean matchesSource(Path path, RuntimeGeometryCachePolicy.SourceStamp expected) throws IOException {
+    static boolean matchesSource(Path path, Path source, RuntimeGeometryCachePolicy.SourceStamp expected) throws IOException {
         try (var channel = FileChannel.open(path)) {
             var in = new DataInputStream(Channels.newInputStream(channel));
             if (in.readInt() != MAGIC || in.readInt() != VERSION || channel.size() < KEY_BYTES + 4) return false;
+            long lengthOffset = channel.size() - KEY_BYTES - 8;
+            if (lengthOffset < 4) return false;
+            channel.position(lengthOffset);
+            int length = in.readInt();
+            if (length < 4 || length > lengthOffset) return false;
+            channel.position(lengthOffset - length);
+            checkDependencies(in, source);
+            if (channel.position() != lengthOffset) return false;
             channel.position(channel.size() - KEY_BYTES - 4);
             BakeKey key = readKey(in);
             return key.source().equals(expected) && key.bakeVersion() == RuntimeGeometryLoader.BAKE_VERSION;
+        }
+    }
+
+    private static void writeDependencies(DataOutputStream out, java.util.Map<String, RuntimeGeometryCachePolicy.SourceStamp> dependencies) throws IOException {
+        out.writeInt(dependencies.size());
+        for (var entry : dependencies.entrySet()) {
+            out.writeUTF(entry.getKey());
+            out.writeLong(entry.getValue().size());
+            out.writeLong(entry.getValue().seconds());
+            out.writeInt(entry.getValue().nanos());
+        }
+    }
+
+    private static void checkDependencies(DataInputStream in, Path source) throws IOException {
+        int count = in.readInt();
+        if (count < 0 || count > in.available() / 22) throw new IOException("Invalid dependency count");
+        for (int i = 0; i < count; i++) {
+            String uri = in.readUTF();
+            var stamp = new RuntimeGeometryCachePolicy.SourceStamp(in.readLong(), in.readLong(), in.readInt());
+            if (source != null && !stamp.matchesBuffer(source, uri)) throw new IOException("Stale external buffer " + uri);
         }
     }
 
@@ -173,7 +204,7 @@ public final class RuntimeGeometryCacheIO {
         return new BakeKey(source, in.readInt(), in.readLong());
     }
 
-    static RuntimeGeometryPayload read(Path path, Long expectedSpecHash, BakeKey expectedKey) throws IOException {
+    static RuntimeGeometryPayload read(Path path, Long expectedSpecHash, BakeKey expectedKey, Path source) throws IOException {
         if (path == null) {
             throw new NullPointerException("path");
         }
@@ -268,6 +299,12 @@ public final class RuntimeGeometryCacheIO {
                 long index = indexWidth == 2 ? Short.toUnsignedInt(indexBuffer.getShort(i * 2))
                     : Integer.toUnsignedLong(indexBuffer.getInt(i * 4));
                 if (index >= vertexCount) throw new IOException("Cache index exceeds vertex count");
+            }
+            if (version >= 5) {
+                int before = in.available();
+                checkDependencies(in, source);
+                int length = before - in.available();
+                if (in.readInt() != length) throw new IOException("Invalid dependency table length");
             }
             if (version >= 3) {
                 var actualKey = readKey(in);

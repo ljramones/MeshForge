@@ -22,14 +22,14 @@ import java.util.Objects;
  */
 public final class RuntimeGeometryLoader {
     /** Increment when the bake produces different packed bytes. */
-    public static final int BAKE_VERSION = 4;
+    public static final int BAKE_VERSION = 5;
     // Append one golden-bake CRC32C per version. GoldenBakeTest exercises the production loader.
-    static final List<Long> GOLDEN_BAKE_CRC32C = List.of(742556901L, 1219283184L, 1219283184L, 2669296666L);
+    static final List<Long> GOLDEN_BAKE_CRC32C = List.of(742556901L, 1219283184L, 1219283184L, 2669296666L, 2669296666L);
     private static final System.Logger LOG = System.getLogger(RuntimeGeometryLoader.class.getName());
     private final long pipelineHash;
     @FunctionalInterface
     interface CacheReader {
-        RuntimeGeometryPayload read(Path path, Long specHash, RuntimeGeometryCacheIO.BakeKey key) throws IOException;
+        RuntimeGeometryPayload read(Path path, Long specHash, RuntimeGeometryCacheIO.BakeKey key, Path source) throws IOException;
     }
 
     private final CacheReader cacheReader;
@@ -110,13 +110,20 @@ public final class RuntimeGeometryLoader {
         var key = new RuntimeGeometryCacheIO.BakeKey(stamp, BAKE_VERSION, pipelineHash);
         if (!forceRebuild && Files.isRegularFile(cacheFile)) {
             try {
-                return new Prepared(cacheReader.read(cacheFile, packSpecHash, key), Source.CACHE);
+                return new Prepared(cacheReader.read(cacheFile, packSpecHash, key, sourceMesh), Source.CACHE);
             } catch (IOException | RuntimeException invalidCache) {
                 // Fall through to rebuild on incompatible/truncated/corrupt cache.
             }
         }
 
-        MeshData loaded = loaders.load(sourceMesh);
+        var dependencies = new java.util.TreeMap<String, RuntimeGeometryCachePolicy.SourceStamp>();
+        var options = org.dynamisengine.meshforge.loader.MeshLoadOptions.builder()
+            .onExternalBuffer((uri, file) -> {
+                var current = RuntimeGeometryCachePolicy.SourceStamp.read(file);
+                var previous = dependencies.putIfAbsent(uri, current);
+                if (previous != null && !previous.equals(current)) throw new IOException("Buffer changed during load: " + uri);
+            }).build();
+        MeshData loaded = loaders.load(sourceMesh, options);
         MeshData processed = Pipelines.realtimeFast(loaded);
         RuntimePackPlan plan = RuntimeMeshPacker.buildRuntimePlan(processed, packSpec);
         RuntimePackWorkspace workspace = new RuntimePackWorkspace();
@@ -126,7 +133,10 @@ public final class RuntimeGeometryLoader {
             if (!stamp.equals(RuntimeGeometryCachePolicy.SourceStamp.read(sourceMesh))) {
                 throw new IOException("Source changed while baking " + sourceMesh);
             }
-            RuntimeGeometryCacheIO.write(cacheFile, payload, packSpecHash, key);
+            for (var entry : dependencies.entrySet()) {
+                if (!entry.getValue().matchesBuffer(sourceMesh, entry.getKey())) throw new IOException("Buffer changed while baking " + entry.getKey());
+            }
+            RuntimeGeometryCacheIO.write(cacheFile, payload, packSpecHash, key, dependencies);
         } catch (IOException | ReadOnlyFileSystemException ex) {
             if (requireWrite) {
                 throw ex;

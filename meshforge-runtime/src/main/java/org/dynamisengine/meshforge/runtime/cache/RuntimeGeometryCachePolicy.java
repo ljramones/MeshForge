@@ -53,13 +53,17 @@ public final class RuntimeGeometryCachePolicy {
         }
         var stamp = SourceStamp.read(sourceAsset);
         try {
-            return !RuntimeGeometryCacheIO.matchesSource(cacheFile, stamp);
+            return !RuntimeGeometryCacheIO.matchesSource(cacheFile, sourceAsset, stamp);
         } catch (IOException invalidCache) {
             return true;
         }
     }
 
     record SourceStamp(long size, long seconds, int nanos) {
+        boolean matchesBuffer(Path source, String uri) throws IOException {
+            return equals(read(org.dynamisengine.meshforge.loader.GltfMeshLoader.resolveExternalBuffer(source, uri)));
+        }
+
         static SourceStamp read(Path path) throws IOException {
             var attrs = Files.readAttributes(path, BasicFileAttributes.class);
             var modified = attrs.lastModifiedTime().toInstant();
