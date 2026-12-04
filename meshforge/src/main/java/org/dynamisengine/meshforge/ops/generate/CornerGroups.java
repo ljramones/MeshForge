@@ -4,51 +4,11 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.MorphTarget;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.nio.FloatBuffer;
 
-/** Split only vertices referenced by corners in different nonzero groups. */
+/** Copy geometry and morph channels for vertices split at normal or tangent discontinuities. */
 final class CornerGroups {
     private CornerGroups() {}
-
-    static MeshData split(MeshData mesh, int[] groups) {
-        int[] indices = mesh.indicesOrNull();
-        if (indices == null) return mesh;
-        int[] firstGroup = new int[mesh.vertexCount()];
-        int[] remapped = null;
-        int[] heads = null, next = null, labels = null, originals = null;
-        int splits = 0;
-        for (int corner = 0; corner < indices.length; corner++) {
-            int vertex = indices[corner], group = groups[corner];
-            if (group == 0) continue;
-            if (firstGroup[vertex] == 0) firstGroup[vertex] = group;
-            if (group == firstGroup[vertex]) continue;
-            if (remapped == null) {
-                remapped = indices.clone();
-                heads = new int[mesh.vertexCount()];
-                next = new int[16];
-                labels = new int[16];
-                originals = new int[16];
-            }
-            int split = heads[vertex] - 1;
-            while (split >= 0 && labels[split] != group) split = next[split];
-            if (split < 0) {
-                split = splits++;
-                if (split == originals.length) {
-                    originals = Arrays.copyOf(originals, split * 2);
-                    labels = Arrays.copyOf(labels, split * 2);
-                    next = Arrays.copyOf(next, split * 2);
-                }
-                originals[split] = vertex;
-                labels[split] = group;
-                next[split] = heads[vertex] - 1;
-                heads[vertex] = split + 1;
-            }
-            remapped[corner] = mesh.vertexCount() + split;
-        }
-        if (remapped == null) return mesh;
-        return duplicateVertices(mesh, remapped, Arrays.copyOf(originals, splits));
-    }
 
     static MeshData duplicateVertices(MeshData mesh, int[] remapped, int[] added) {
         var result = new MeshData(mesh.topology(), mesh.schema(), mesh.vertexCount() + added.length,

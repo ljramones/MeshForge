@@ -16,3 +16,6 @@ org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.vertexCache,80.958,20
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.weld,3.771,20,stanford-bunny
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.weld,1.912,20,xyzrgb_dragon
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.weld,5.755,20,RevitHouse
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60,1.162,20,stanford-bunny
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60,3.785,20,xyzrgb_dragon
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60,6.117,20,RevitHouse

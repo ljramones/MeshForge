@@ -106,6 +106,7 @@ public final class RecalculateTangentsOp implements MeshOp {
             }
         }
 
+        boolean uniformNormal = hasUniformNormal(normals, normalWidth);
         work.begin(mesh.vertexCount());
         int[] indices = mesh.indicesOrNull();
         int corners = indices == null ? mesh.vertexCount() : indices.length;
@@ -131,9 +132,12 @@ public final class RecalculateTangentsOp implements MeshOp {
             // T x B is parallel to the geometric normal times the sign of the UV determinant.
             // This directly indexes the two possible frames per vertex, including reversed winding.
             double fx = y1 * z2 - z1 * y2, fy = z1 * x2 - x1 * z2, fz = x1 * y2 - y1 * x2;
-            a = work.vertexFor(a, handedness(normals, a * normalWidth, fx, fy, fz, det), indices, corner);
-            b = work.vertexFor(b, handedness(normals, b * normalWidth, fx, fy, fz, det), indices, corner + 1);
-            c = work.vertexFor(c, handedness(normals, c * normalWidth, fx, fy, fz, det), indices, corner + 2);
+            byte signA = handedness(normals, a * normalWidth, fx, fy, fz, det);
+            byte signB = uniformNormal ? signA : handedness(normals, b * normalWidth, fx, fy, fz, det);
+            byte signC = uniformNormal ? signA : handedness(normals, c * normalWidth, fx, fy, fz, det);
+            a = work.vertexFor(a, signA, indices, corner);
+            b = work.vertexFor(b, signB, indices, corner + 1);
+            c = work.vertexFor(c, signC, indices, corner + 2);
             accumulate(work.sums, a, tx, ty, tz);
             accumulate(work.sums, b, tx, ty, tz);
             accumulate(work.sums, c, tx, ty, tz);
@@ -154,6 +158,13 @@ public final class RecalculateTangentsOp implements MeshOp {
             out[v * 4 + 3] = (v < work.vertexCount ? sign : -sign) < 0 ? -1f : 1f;
         }
         return mesh;
+    }
+
+    private static boolean hasUniformNormal(float[] normals, int width) {
+        for (int n = width; n < normals.length; n += width) {
+            if (normals[n] != normals[0] || normals[n + 1] != normals[1] || normals[n + 2] != normals[2]) return false;
+        }
+        return true;
     }
 
     private static byte handedness(float[] normal, int n, double x, double y, double z, float det) {

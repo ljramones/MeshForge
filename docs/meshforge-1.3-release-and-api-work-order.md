@@ -325,7 +325,7 @@ the meshoptimizer part of M9. Schedule M4, M2, M8 and M10 when a consumer needs 
 
 | Phase | Items | PR | Merged | Notes |
 |---|---|---|---|---|
-| 6 | 6.1–6.4 | | | |
+| 6 | 6.1–6.4 | [Phase 6](https://github.com/ljramones/MeshForge/pull/12) | | Five geometry CRCs recorded at `223db1e`. The PR records the timing and fixture checks. |
 | 7 | Release 1.3.0 | | | |
 | 8 | Seven consumers | | | |
 | 9 | D8 D7 | | | |

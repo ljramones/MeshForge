@@ -31,49 +31,7 @@ public final class RecalculateNormalsOp implements MeshOp {
         int count = indices == null ? n : indices.length;
         if (cosine <= -1) return smooth(mesh, points, stride, shadow, indices, count);
 
-        int[] corners = new int[count], heads = new int[n];
-        int[] next = new int[count + 1];
-        double[] directions = new double[Math.multiplyExact(count + 1, 3)];
-        double[] sums = new double[directions.length];
-        int groups = 0;
-        for (int i = 0; i + 2 < count; i += 3) {
-            int a = stride * (indices == null ? i : indices[i]);
-            int b = stride * (indices == null ? i+1 : indices[i+1]);
-            int c = stride * (indices == null ? i+2 : indices[i+2]);
-            double ux = (double)points[b]-points[a], uy = (double)points[b+1]-points[a+1], uz = (double)points[b+2]-points[a+2];
-            double vx = (double)points[c]-points[a], vy = (double)points[c+1]-points[a+1], vz = (double)points[c+2]-points[a+2];
-            double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
-            double length = Math.sqrt(x*x + y*y + z*z);
-            if (length == 0) continue;
-            double nx = x/length, ny = y/length, nz = z/length;
-            for (int k = i; k < i+3; k++) {
-                int v = shadow[indices == null ? k : indices[k]], g = heads[v];
-                while (g != 0 && directions[3*g]*nx + directions[3*g+1]*ny + directions[3*g+2]*nz < cosine - 1e-12)
-                    g = next[g];
-                if (g == 0) {
-                    g = ++groups;
-                    next[g] = heads[v];
-                    heads[v] = g;
-                    directions[3*g] = nx;
-                    directions[3*g+1] = ny;
-                    directions[3*g+2] = nz;
-                }
-                sums[3*g] += x;
-                sums[3*g+1] += y;
-                sums[3*g+2] += z;
-                corners[k] = g;
-            }
-        }
-        for (int g = 1; g <= groups; g++) normalize(sums, 3*g);
-        var result = CornerGroups.split(mesh, corners);
-        var normals = normals(result);
-        for (int v = 0; v < result.vertexCount(); v++) normals.set3f(v, 0, 1, 0);
-        int[] output = result.indicesOrNull();
-        for (int i = 0; i < count; i++) {
-            int g = corners[i]*3;
-            if (g != 0) normals.set3f(output == null ? i : output[i], (float)sums[g], (float)sums[g+1], (float)sums[g+2]);
-        }
-        return result;
+        return CreaseNormals.generate(mesh, points, stride, shadow, indices, count, cosine - 1e-12);
     }
 
     private static MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count) {
@@ -118,7 +76,7 @@ public final class RecalculateNormalsOp implements MeshOp {
         sums[p+2] += z;
     }
 
-    private static VertexAttributeView normals(MeshData mesh) {
+    static VertexAttributeView normals(MeshData mesh) {
         var normals = mesh.has(AttributeSemantic.NORMAL, 0) ? mesh.attribute(AttributeSemantic.NORMAL, 0)
             : mesh.addAttribute(AttributeSemantic.NORMAL, 0, VertexFormat.F32x3);
         if (normals.format().components() < 3 || normals.rawFloatArrayOrNull() == null)

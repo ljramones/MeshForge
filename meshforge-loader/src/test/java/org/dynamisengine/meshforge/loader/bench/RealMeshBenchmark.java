@@ -41,6 +41,7 @@ public class RealMeshBenchmark {
     }
 
     @Benchmark public MeshData vertexCache() { return MeshPipeline.run(input, Ops.optimizeVertexCache()); }
+    @Benchmark public MeshData normals60() { return MeshPipeline.run(input, Ops.normals(60)); }
     @Benchmark public MeshData weld() { return MeshPipeline.run(input, Ops.weld(1e-6f)); }
     @Benchmark public MeshData meshlets() { return MeshPipeline.run(input, Ops.clusterizeMeshlets(64, 124)); }
     @Benchmark public PackedMesh pack() { return MeshPacker.pack(input, Packers.realtime()); }

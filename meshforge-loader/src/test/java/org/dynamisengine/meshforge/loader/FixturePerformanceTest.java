@@ -75,7 +75,7 @@ class FixturePerformanceTest {
     @Test
     void realAssetBenchmarkIsDiscoverable() throws Exception {
         var type = org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.class;
-        for (String name : new String[]{"vertexCache","weld","meshlets","pack"})
+        for (String name : new String[]{"vertexCache","weld","normals60","meshlets","pack"})
             assertNotNull(type.getMethod(name));
     }
 }
