@@ -34,16 +34,18 @@ Source: the DynamisGPU library review (`DynamisGPU/docs/library-review-2026-12-0
 
 | Chunk | Steps, in order | Review stop |
 |---|---|---|
-| 1 | D0 (done) → L1 → **G0** → **G1** → Phases 9, 10 and 11 → **DynamisGPU 1.17.0** → consumer upgrades | After the consumer upgrades |
+| 1 | D0 (done) → L1 → **G0** → **G1** → **DynamisGPU 1.17.0** → five consumer upgrades → Phases 9, 10 and 11 (first MeshForge 2.0.0-alpha.N for the Phase 11 connector) | After Phase 11 |
 | 2 | L2 → **B20 move (with N0)** → L3 → **N1** → **G2** → Phases 12 and 13 → **GPU meshlet culling kernel**. Publish verified DynamisGPU 2.0.0-alpha.N pre-releases when NNJava CI needs them during the move. | After the culling kernel |
 | 3 | Phases 14 and 15 → **G3** | After G3 |
 | 4 | Phase 16 → coordinated **Dynamis 1.0** platform release | All release drafts verified together, before publication |
 
 ## Releases
 
-### DynamisGPU 1.17.0 and its consumers (end of Chunk 1)
+### DynamisGPU 1.17.0 and its consumers (immediately after G1)
 
-Publish the verified 1.17.0 bundle at the end of Chunk 1, after G1. It includes the MeshForge 1.3.0
+Cut 1.17.0 from DynamisGPU `main` immediately after G1, before any Phase 9 or Phase 11 GPU change.
+Build the post-G1 connector against the published MeshForge 1.3.0 `RuntimeGeometryPayload` API.
+Publish the verified bundle. It includes the MeshForge 1.3.0
 connector work already on `main` (11 commits past 1.16.0), the G1 correctness fixes, validation in CI,
 and removal of the archived evidence. The connector maps `UNORM16X2`, accepts padded index buffers
 and uses Vectrix 4.1. The storage-identity query adds public API, making this a minor release.
@@ -51,12 +53,23 @@ and uses Vectrix 4.1. The storage-identity query adds public API, making this a 
 The published 1.16.0 connector predates MeshForge 1.3.0's `UNORM16x2` format. Review finding 1 can
 silently corrupt numerical results when distinct buffers share a descriptor.
 
-After publication, upgrade these consumers in the same chunk and pin the verified bundle SHA-256 in CI.
+Immediately after publication, upgrade these five consumers and pin the verified bundle SHA-256 in CI.
+Continue with Phases 9–11 once those upgrades land.
 
 | Consumers | Change |
 |---|---|
 | DynamisSky, DynamisTerrain, DynamisPhysics, DynamisVFX | Upgrade DynamisGPU from 1.16.0 to 1.17.0. |
 | NNJava | Upgrade from 1.14.1 to 1.17.0, including `nnjava-gguf-metal`. Replace its local `1.15.0-step12-SNAPSHOT` pin so every NNJava module builds from release bundles. |
+
+### MeshForge 2.0.0-alpha.N and DynamisGPU 1.17.x hotfixes
+
+Publish a verified MeshForge `2.0.0-alpha.N` GitHub pre-release whenever a consumer PR needs
+unreleased MeshForge API. Apply full release verification and pin the bundle SHA-256 in consumer CI.
+The first preview comes in Phase 11 so the DynamisGPU `PackedMesh` and `PackedMeshView` connector
+builds entirely from release bundles.
+
+Once DynamisGPU `main` consumes MeshForge previews, cut the 1.17.x hotfix release branch from
+`v1.17.0`. Build hotfixes on that branch against published MeshForge 1.3.0.
 
 ### DynamisGPU 2.0.0-alpha.N (Chunk 2)
 
