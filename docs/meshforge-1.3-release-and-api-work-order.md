@@ -370,7 +370,7 @@ the meshoptimizer part of M9. Schedule M4, M2, M8 and M10 when a consumer needs 
 | 6 | 6.1–6.4 | [Phase 6](https://github.com/ljramones/MeshForge/pull/12) | [b266031](https://github.com/ljramones/MeshForge/commit/b266031) | Five geometry CRCs match `223db1e`. PLY imports UVs and colors. Bake 8 golden OBJ CRC32C is 3607498041. The PR records timing, fixture and cache-upgrade checks. |
 | 6b | Top-left UV origin and tangent handedness | [Phase 6b](https://github.com/ljramones/MeshForge/pull/13) | [05af773](https://github.com/ljramones/MeshForge/commit/05af773) | CRC32C after the generated sign correction is 369975342 for the grid, 2617240569 for Sponza, 1044745770 for Holodeck and 2227128858 for the bake 9 OBJ. Both crease-normal goldens retain their Phase 6 values. Both tracked MGI fixtures contain only positions. |
 | 7 | Release 1.3.0 | [Phase 7](https://github.com/ljramones/MeshForge/pull/14) | [dc59824](https://github.com/ljramones/MeshForge/commit/dc59824) | Superseded draft. GitHub Maven bundle, reproducibility check and seven local consumer dry runs. |
-| 7 rebuild | Vectrix 4.1.0 | | | Replacement 1.3.0 bundle requires owner publication. |
+| 7 rebuild | Vectrix 4.1.0 | [Rebuild](https://github.com/ljramones/MeshForge/pull/15) | | Replacement 1.3.0 bundle requires owner publication. |
 | 8 | Seven MeshForge consumers and four Vectrix-only upgrades | | | |
 | 9 | D8 D7 | | | |
 | 10 | D1 | | | |
