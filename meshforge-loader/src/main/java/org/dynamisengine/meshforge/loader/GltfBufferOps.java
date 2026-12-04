@@ -72,12 +72,8 @@ final class GltfBufferOps {
                         throw new IOException("Invalid data URI or buffer length");
                     bytes = Base64.getDecoder().decode(uri.substring(comma + 1));
                 } else {
-                    var ref = java.net.URI.create(uri);
-                    if (ref.isAbsolute() || ref.getAuthority() != null || ref.getQuery() != null || ref.getFragment() != null
-                            || Path.of(ref.getPath()).isAbsolute()) throw new IOException("Expected relative buffer URI");
-                    Path directory = path.toAbsolutePath().getParent().toRealPath();
-                    Path file = directory.resolve(ref.getPath()).toRealPath();
-                    if (!file.startsWith(directory)) throw new IOException("External buffer outside asset directory");
+                    Path file = GltfMeshLoader.resolveExternalBuffer(path, uri);
+                    options.externalBuffer(uri, file);
                     if (java.nio.file.Files.size(file) != length) throw new IOException("External buffer length mismatch");
                     bytes = java.nio.file.Files.readAllBytes(file);
                 }

@@ -256,6 +256,13 @@ May be split into two pull requests, (a) and (b).
   - `MeshLoaders.load` wraps any `RuntimeException` as `IOException("<path>: ...")`.
   - `LoaderStressFuzzTest` uses structured mutations of the valid fixtures, not just random ASCII.
 
+## Phase 4b. Loader conformance
+
+Load Sponza and Holodeck with their source triangle counts, corner attributes and material ranges.
+Expose triangulation diagnostics. Give unindexed glTF triangles a drawable range, omit empty
+ranges from skipped modes and invalidate sidecars when an external buffer changes. Run the six
+licensed Khronos fixtures in the normal suite with exact counts and a 0.2% winding tolerance.
+
 ## Phase 5. Performance
 
 **IDs:** P1, P3, P4, P5, P6, P7, P8, T3. Bump `BAKE_VERSION`, because P4 and P6 change the baked
@@ -358,4 +365,5 @@ decision first:
 | 2 | F1 F3 F6 F7 F8 F10 F11 F12 D3 D9 | [#6](https://github.com/ljramones/MeshForge/pull/6) | [`56c6941`](https://github.com/ljramones/MeshForge/commit/56c6941) | Bake version 2, golden OBJ, cache v4. The PR records the red tests and the repro output. |
 | 3 | F4 F5 P2 D4 + standalone weld | [#7](https://github.com/ljramones/MeshForge/pull/7) | [`a17f1cb`](https://github.com/ljramones/MeshForge/commit/a17f1cb) | Material-local meshlets, MGI 1.2 meshlet chunks, bake version 3 and finite-only welding. PR contains fixture timings and repository proof. |
 | 4 | L5 L9 L10 L1 L2 L3 L4 L6 L7 L8 L11 R4 R5 | [#8](https://github.com/ljramones/MeshForge/pull/8) | [Merge status](https://github.com/ljramones/MeshForge/pull/8) | Unified loader registry, scene import, checked allocation limits and bake version 4. PR contains test and repro evidence. |
+| 4b | Loader conformance and external buffer cache keys | [#9](https://github.com/ljramones/MeshForge/pull/9) | [Merge status](https://github.com/ljramones/MeshForge/pull/9) | Cache v5 and bake version 5. |
 | 5 | P1 P3 P4 P5 P6 P7 P8 T3 | | | |

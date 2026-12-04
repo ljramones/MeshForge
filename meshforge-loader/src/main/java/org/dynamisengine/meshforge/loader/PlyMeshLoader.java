@@ -236,6 +236,7 @@ public final class PlyMeshLoader {
         for (var face : faces) PolygonFaces.append(pos, face, face, face.length, triangles, options);
         mesh.setIndices(triangles.array());
         if (triangles.size > 0) mesh.setSubmeshes(List.of(new Submesh(0, triangles.size, "default")));
+        triangles.report(options);
         return mesh;
     }
 }

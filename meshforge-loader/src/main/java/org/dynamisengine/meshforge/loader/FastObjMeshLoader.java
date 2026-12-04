@@ -191,6 +191,7 @@ public final class FastObjMeshLoader {
             profile.triangleCount = ix.length/3;
             LAST_PROFILE.set(profile);
         } else LAST_PROFILE.remove();
+        indices.report(options);
         return mesh;
     }
 

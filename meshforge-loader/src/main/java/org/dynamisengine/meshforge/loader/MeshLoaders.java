@@ -71,7 +71,7 @@ public final class MeshLoaders {
             .register("iges", MeshLoaderFactory.cadIges())
             .register("igs", MeshLoaderFactory.cadIges())
             .register("fxml", MeshLoaderFactory.fxml())
-            .build("meshforge.defaults/2");
+            .build("meshforge.defaults/3");
     }
 
     /**
@@ -144,7 +144,7 @@ public final class MeshLoaders {
          */
         @Deprecated
         public MeshLoaders build() {
-            StringBuilder identity = new StringBuilder("meshforge.registry/2");
+            StringBuilder identity = new StringBuilder("meshforge.registry/3");
             for (var entry : new TreeMap<>(loaders).entrySet()) {
                 String name = stableName(entry.getValue());
                 if (name == null) return build(IsolatedIdentity.next());

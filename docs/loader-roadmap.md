@@ -31,8 +31,13 @@ whenever the configuration can change imported geometry. The deprecated unnamed 
 stable identity for named stateless loaders. Lambdas and configured instances get an isolated
 identity when the caller omits one.
 
-The runtime sidecar tracks the main asset file. After editing only an external glTF buffer,
-call `RuntimeGeometryLoader.load(path, true)` to rebuild it.
+The runtime sidecar tracks the main asset and each external glTF buffer by URI, file size and modification time.
+
+OBJ, OFF and PLY report zero-area polygons skipped during triangulation and fan fallbacks through
+`MeshLoadOptions.builder().onPolygonReport(...)`. Authored triangle lists retain their original
+corner count, including explicitly degenerate triangles counted separately in the report.
+Boundary corners temporarily collapsed during ear selection are restored to preserve their UVs
+and normals. Unindexed glTF triangles receive sequential indices and a drawable range.
 
 ## Planned formats
 

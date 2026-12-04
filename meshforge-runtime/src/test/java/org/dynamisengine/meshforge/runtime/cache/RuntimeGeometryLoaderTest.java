@@ -25,6 +25,44 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class RuntimeGeometryLoaderTest {
 
     @Test
+    void triangleWithoutIndicesHasDrawablePayload(@TempDir Path dir) throws Exception {
+        var fixture = Path.of("../fixtures/khronos/TriangleWithoutIndices");
+        var file = Files.copy(fixture.resolve("TriangleWithoutIndices.gltf"), dir.resolve("triangle.gltf"));
+        Files.copy(fixture.resolve("TriangleWithoutIndices.bin"), dir.resolve("TriangleWithoutIndices.bin"));
+        var payload = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime()).load(file).payload();
+        assertEquals(3, payload.indexCount());
+        org.junit.jupiter.api.Assertions.assertNotNull(payload.indexBytes());
+        assertEquals(1, payload.submeshes().size());
+        assertEquals(3, payload.submeshes().getFirst().indexCount());
+    }
+
+    @Test
+    void externalBufferEditInvalidatesSidecar(@TempDir Path dir) throws Exception {
+        Path fixture = Path.of("../fixtures/khronos/Box");
+        Path file = Files.copy(fixture.resolve("Box.gltf"), dir.resolve("Box.gltf"));
+        Path bin = Files.copy(fixture.resolve("Box0.bin"), dir.resolve("Box0.bin"));
+        var loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
+        var baked = loader.load(file);
+        assertEquals(RuntimeGeometryLoader.Source.CACHE, loader.load(file).source());
+        var data = Files.readAllBytes(bin);
+        // Accessor 2 starts 288 bytes into bufferView 1 (the view begins at byte zero).
+        var bytes = java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        int positionOffset = 288;
+        bytes.putFloat(positionOffset, bytes.getFloat(positionOffset) + 0.125f);
+        var stamp = Files.getLastModifiedTime(bin);
+        Files.write(bin, data);
+        Files.setLastModifiedTime(bin, java.nio.file.attribute.FileTime.from(stamp.toInstant().minusSeconds(5)));
+        assertTrue(RuntimeGeometryCachePolicy.shouldRebuild(file, RuntimeGeometryCachePolicy.sidecarPathFor(file), false));
+        var next = loader.load(file);
+        assertEquals(RuntimeGeometryLoader.Source.REBUILT, next.source());
+        org.junit.jupiter.api.Assertions.assertNotEquals(baked.payload().vertexBytes(), next.payload().vertexBytes());
+        assertEquals(RuntimeGeometryLoader.Source.CACHE, loader.load(file).source());
+        org.junit.jupiter.api.Assertions.assertFalse(RuntimeGeometryCachePolicy.shouldRebuild(file, RuntimeGeometryCachePolicy.sidecarPathFor(file), false));
+        Files.delete(bin);
+        org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> loader.load(file));
+    }
+
+    @Test
     void equivalentCustomRegistriesReusePersistedBake(@TempDir Path dir) throws Exception {
         var file = writeMinimalObj(dir.resolve("asset.obj"));
         var first = MeshLoaders.builder().register("obj", org.dynamisengine.meshforge.loader.MeshLoaderFactory.obj())
@@ -184,7 +222,7 @@ final class RuntimeGeometryLoaderTest {
         Path source = writeMinimalObj(dir.resolve("mesh.obj"));
         var normal = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
         normal.prebuild(source);
-        var rejected = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime(), (path, spec, key) -> {
+        var rejected = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime(), (path, spec, key, sourcePath) -> {
             throw new MgiValidationException("invalid cached geometry");
         });
         assertEquals(RuntimeGeometryLoader.Source.REBUILT, rejected.load(source).source());

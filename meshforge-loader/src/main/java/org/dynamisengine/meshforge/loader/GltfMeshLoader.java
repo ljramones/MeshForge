@@ -26,6 +26,21 @@ import java.util.Map;
  */
 public final class GltfMeshLoader implements MeshFileLoader {
 
+    /** Resolves a relative glTF buffer URI within the source directory, including symlinks. */
+    public static Path resolveExternalBuffer(Path source, String uri) throws IOException {
+        try {
+            var ref = java.net.URI.create(uri);
+            if (ref.isAbsolute() || ref.getAuthority() != null || ref.getQuery() != null || ref.getFragment() != null
+                    || Path.of(ref.getPath()).isAbsolute()) throw new IOException("Expected relative buffer URI");
+            Path directory = source.toAbsolutePath().getParent().toRealPath();
+            Path file = directory.resolve(ref.getPath()).toRealPath();
+            if (!file.startsWith(directory)) throw new IOException("External buffer outside asset directory");
+            return file;
+        } catch (IllegalArgumentException ex) {
+            throw new IOException("Invalid external buffer URI", ex);
+        }
+    }
+
     @Override
     /**
      * Loads load.
@@ -189,7 +204,7 @@ public final class GltfMeshLoader implements MeshFileLoader {
         long indexCount = mode == 4 ? corners : 3L * Math.max(0, corners - 2);
         options.geometry(vertexCount, Math.max(corners, indexCount), stride + 36L * targets.size());
         long vertexBytes = shared == null ? vertexCount * (stride + 36L*targets.size()) : 0;
-        long indexBytes = indicesAccessor == null && material == null && mode == 4 ? 0 : indexCount*4;
+        long indexBytes = indexCount * Integer.BYTES;
         if (vertexBytes + indexBytes > options.maxDecodedBytes() - previousBytes)
             throw new IOException("Decoded primitives exceed byte limit");
         MeshData mesh = shared;
@@ -209,7 +224,7 @@ public final class GltfMeshLoader implements MeshFileLoader {
                     throw new IOException("Vertex index out of range at " + primitiveRef.label() + ": " + indices[i]);
                 }
             }
-        } else if (material != null || mode != 4) {
+        } else {
             indices = new int[vertexCount];
             Arrays.setAll(indices, i -> i);
         }

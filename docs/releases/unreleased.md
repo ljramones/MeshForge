@@ -7,10 +7,13 @@ prefixed OFF files and concave polygons load through the default registry. glTF 
 sparse and quantized accessors, external buffers, strips, fans and scene transforms. Meshopt
 compression requires preprocessing with a conforming decoder.
 
-The built-in registry identity is `meshforge.defaults/2`. Bake version 4 has golden OBJ CRC32C
+The built-in registry identity is `meshforge.defaults/3`. Bake version 5 has golden OBJ CRC32C
 2669296666. The runtime rebuilds older sidecars on first use. Pass a versioned name to
 `MeshLoaders.Builder.build(String)` for persistent custom loader configurations.
 [Loader formats and options](../loader-roadmap.md)
+
+Sponza and Holodeck retain all material ranges and load with 262,267 and 4,015 triangles.
+Unindexed glTF triangles receive a draw range. Skipped point and line modes contribute zero draws.
 
 ## Meshlets and standalone welding
 
@@ -35,5 +38,5 @@ creating input bindings. Skin weights sum to 255, vertex padding is deterministi
 buffers are four-byte aligned. A runtime pack plan snapshots its input.
 
 The runtime loader rebuilds existing sidecars on first use after a bake-version change and writes cache
-v4. Standalone readers accept v1 through v4. Direct migration from v3 adds padding to odd-length
+v5 with an external-buffer dependency table. Standalone readers accept v1 through v5. Direct migration from v3 adds padding to odd-length
 UINT16 buffers and preserves the logical draw count. [Wire format](../runtime-geometry-cache-format.md)

@@ -71,6 +71,7 @@ final class GltfScene {
     }
 
     private static MeshData combine(List<MeshData> parts, MeshLoadOptions options) throws IOException {
+        parts = parts.stream().filter(m -> m.vertexCount() > 0 && (m.indicesOrNull() == null || m.indicesOrNull().length > 0)).toList();
         if (parts.isEmpty()) return new MeshData(VertexSchema.builder().add(POSITION, VertexFormat.F32x3).build(), 0);
         if (parts.size() == 1) return parts.getFirst();
         return GltfPrimitiveMerger.mergeScene(parts, options);

@@ -8,6 +8,20 @@ import java.io.IOException;
 public final class MeshLoadOptions {
     private static final MeshLoadOptions DEFAULTS = builder().build();
 
+    /** Called before reading a resolved external glTF buffer. */
+    @FunctionalInterface
+    public interface ExternalBufferObserver {
+        void reading(String relativeUri, java.nio.file.Path resolvedFile) throws IOException;
+    }
+
+    /** Polygon counters for one completed OBJ, PLY or OFF import. */
+    public record PolygonReport(int skippedZeroArea, int fanFallbacks, int authoredDegenerateTriangles) {}
+
+    private final ExternalBufferObserver externalBufferObserver;
+    private final java.util.function.Consumer<PolygonReport> polygonReporter;
+    void externalBuffer(String uri, java.nio.file.Path file) throws IOException { externalBufferObserver.reading(uri, file); }
+    void report(PolygonReport stats) { polygonReporter.accept(stats); }
+
     private final int maxVertices, maxIndices;
     private final long maxDecodedBytes;
 
@@ -36,6 +50,8 @@ public final class MeshLoadOptions {
     }
 
     private MeshLoadOptions(Builder builder) {
+        externalBufferObserver = builder.externalBufferObserver;
+        polygonReporter = builder.polygonReporter;
         maxVertices = builder.maxVertices;
         maxIndices = builder.maxIndices;
         maxDecodedBytes = builder.maxDecodedBytes;
@@ -66,6 +82,19 @@ public final class MeshLoadOptions {
     public static final class Builder {
         private int maxVertices = 50_000_000, maxIndices = 150_000_000;
         private long maxDecodedBytes = 2L << 30;
+
+        private ExternalBufferObserver externalBufferObserver = (uri, file) -> {};
+        private java.util.function.Consumer<PolygonReport> polygonReporter = stats -> {};
+
+        public Builder onExternalBuffer(ExternalBufferObserver observer) {
+            externalBufferObserver = java.util.Objects.requireNonNull(observer);
+            return this;
+        }
+
+        public Builder onPolygonReport(java.util.function.Consumer<PolygonReport> reporter) {
+            polygonReporter = java.util.Objects.requireNonNull(reporter);
+            return this;
+        }
 
         public Builder maxVertices(int value) {
             if (value < 0) throw new IllegalArgumentException("Negative vertex limit");

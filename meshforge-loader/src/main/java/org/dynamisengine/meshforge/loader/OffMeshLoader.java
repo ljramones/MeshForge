@@ -114,6 +114,7 @@ public final class OffMeshLoader {
         }
         mesh.setIndices(indices.array());
         if (indices.size > 0) mesh.setSubmeshes(List.of(new Submesh(0, indices.size, "default")));
+        indices.report(options);
         return mesh;
     }
 

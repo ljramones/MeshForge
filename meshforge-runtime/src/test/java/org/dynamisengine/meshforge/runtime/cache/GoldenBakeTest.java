@@ -38,8 +38,8 @@ class GoldenBakeTest {
                 crc.update(0);
             }
         }
-        // Skip magic, version, endian byte and the 32-byte provenance footer plus file CRC.
-        crc.update(encoded, 9, encoded.length - 9 - 36);
+        // Skip magic, version, endian byte, empty dependency table and length, provenance footer and file CRC.
+        crc.update(encoded, 9, encoded.length - 9 - 44);
         assertEquals(RuntimeGeometryLoader.BAKE_VERSION, RuntimeGeometryLoader.GOLDEN_BAKE_CRC32C.size());
         assertEquals(RuntimeGeometryLoader.GOLDEN_BAKE_CRC32C.getLast().longValue(), crc.getValue(), "golden CRC32C for bake " + RuntimeGeometryLoader.BAKE_VERSION);
     }
