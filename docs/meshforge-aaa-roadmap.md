@@ -1,0 +1,405 @@
+# MeshForge roadmap: AAA-class geometry in Java
+
+Status: Approved 2026-12-04, with every recommended default in RD1–RD9 accepted. Execution starts
+after the 1.4.0 release (Phase 15 of [the 1.3 work order](meshforge-1.3-release-and-api-work-order.md)).
+
+This roadmap replaces `docs/roadmap.md` (2026-02-23) and the priority order in
+`docs/meshforge-capability-priority.md`.
+
+| | |
+|---|---|
+| Owner | Project owner: approves decisions and milestones, merges and releases |
+| Implementer | Codex, through one work order per milestone |
+| Reviewer | Claude, against the IDs and acceptance checks in this document |
+| Yardstick | meshoptimizer through LWJGL 3.4.1, in `tools/benchmarks/meshopt-compare` |
+
+## Goal
+
+Make MeshForge the geometry layer that lets a AAA-class game run on Java. It should cover:
+- importing content;
+- simplifying it and building LODs;
+- building a cluster hierarchy for virtualized geometry;
+- compressing and streaming it;
+- handing it to DynamisGPU in layouts ready for GPU-driven rendering.
+
+**Speed:** within 1.5–2× of meshoptimizer on a single thread, and faster on wall-clock time
+with all cores.
+
+**What sets it apart:** Java engines can already call meshoptimizer natively through LWJGL, so
+raw optimizer speed is not the differentiator. MeshForge wins by being pure Java and
+deterministic, and by being the one integrated pipeline that no other Java library provides.
+
+## Where MeshForge starts
+
+Status after 1.4.0, measured on the M4 Max at `223db1e`.
+
+| Area | Status |
+|---|---|
+| Correctness | No known silent data loss. One UV and tangent convention across formats, matching glTF. |
+| Robustness | Hostile files fail with an `IOException`. Caches are checksummed and track their dependencies. |
+| Loaders | OBJ, STL, PLY, OFF and glTF/GLB, conformance-tested on Khronos samples, Sponza and Holodeck |
+| Vertex cache | Dragon in 65.5 ms vs meshoptimizer's 27.5 ms (2.4×). ACMR within 1.5%. |
+| Meshlets | Dragon in 156 ms vs 67 ms (2.3×). Counts within 1%. Cone culling within 2.5%, with no false culls. |
+| Runtime | Deterministic bakes. Meshlets in the runtime payload and cache. Camera-driven culling. |
+| Missing | Simplification and LOD, cluster hierarchy, compression and streaming, MikkTSpace, overdraw optimization, data beyond the Java array limit |
+
+## Principles
+
+1. **Pure Java.** Published modules have no native code. meshoptimizer stays in `tools/` as the
+   yardstick (see RD1).
+2. **Determinism.** Every operation produces identical bytes for the same input. That holds for
+   any thread count, any machine and any run.
+3. **Measured against meshoptimizer.** Every item that has a meshoptimizer counterpart is
+   compared with it for both quality and speed, and the output is pasted into the pull request.
+4. **Subsystem boundaries:**
+   - MeshForge builds geometry and defines its layouts.
+   - DynamisGPU owns GPU decoding, culling and choosing the level of detail at runtime.
+   - DynamisAssetPipeline orchestrates cooking.
+   - DynamisCollision owns collision shapes.
+5. **The previous work orders' rules still apply:** test first, guard values, proof of state, and
+   file-format versioning.
+
+## Decisions (approved by the owner on 2026-12-04)
+
+| ID | Decision | Recommended default | Owner |
+|---|---|---|---|
+| RD1 | Native code | Published modules stay pure Java. meshoptimizer through LWJGL is used only in `tools/`, for comparison. | OK |
+| RD2 | Storage for large meshes | Hybrid, behind one attribute-storage interface: heap arrays stay the default below the Java array limit, and off-heap `MemorySegment` storage is used for large meshes, streaming and zero-copy packing. The breaking parts land in 2.0.0, together with the D5b removals. | OK |
+| RD3 | Compression format | Bit-compatible with meshoptimizer's vertex and index codec and its filters, so that one decoder serves `EXT_meshopt_compression` glTF (and its KHR successor) and MeshForge pages, and `gltfpack` output is readable. Keep the MIT attribution, as for the vertex-cache optimizer. | OK |
+| RD4 | Who runs the LOD hierarchy | MeshForge builds the hierarchy and page layouts, and provides a CPU reference for choosing detail levels, used by tests and tools. DynamisGPU owns GPU decoding, culling and level selection at runtime. | OK |
+| RD5 | FBX and USD | Convert offline in DynamisAssetPipeline, for example FBX to glTF. MeshForge stays glTF-first and gets no FBX or USD parser. | OK |
+| RD6 | Draw path for clusters | The format must work with mesh shaders and with compute-expanded index buffers drawn indirectly. Mesh shader support is not universal across Vulkan and Metal devices. | OK |
+| RD7 | Threading | Use the common `ForkJoinPool` by default, or an `Executor` the caller supplies. Results are byte-identical for any thread count. Use virtual threads only for I/O. | OK |
+| RD8 | Default tangent generator | After TAN-1, MikkTSpace becomes the default in the realtime pipelines, with a bake bump. The current generator stays available as a faster option. | OK |
+| RD9 | Draco | Defer. Decode it only if the content requires it (ING-3). | OK |
+
+## Milestones
+
+| Milestone | Items | Release | Size | Depends on |
+|---|---|---|---|---|
+| **A. Measure and simplify** | TOOL-1–3, SIMP-1–3, OPT-1, OPT-2 | 1.5.0 | L | 1.4.0 |
+| **B. Scale architecture** | ARCH-1–4, OPT-3 | 2.0.0 | L | A, RD2, RD7 |
+| **C. Virtualized geometry** | CLOD-1–4 | 2.1.0 | L | A (SIMP-1), B |
+| **D. Streaming** | STRM-1–5, ING-1 | 2.2.0 | L | B, C, RD3 |
+| **E. Content fidelity** | TAN-1, ANIM-1–3, ING-2, OPT-4 | 2.3.0, or interleaved | M | A |
+| **F. Differentiators** | GEN-1–5, ING-3 | When a consumer needs them | M each | Varies |
+
+**How it is executed:** each milestone becomes a work order shaped like the 1.3 work order
+(phases, rules and a status table), issued once the previous milestone is reviewed. E has no
+dependency on B–D, so its items can fill gaps between milestones.
+
+**Why this order:**
+- A gives the one feature that unblocks everything else (simplification), plus the measuring
+  tools.
+- B changes internal storage, so it comes before the large features are built on top of it.
+- C is the feature that separates modern AAA geometry from everything else.
+- D makes C deliverable at open-world scale.
+
+---
+
+## Tooling
+
+**TOOL-1: Benchmark corpus.**
+- A fetch script with a SHA-256 for every file and a license table. Nothing is committed to
+  git.
+- **Contents:**
+  - the current fixtures;
+  - full-resolution scans (Stanford Lucy with about 28M triangles, Thai Statue with about 10M,
+    the full XYZ RGB Dragon with about 7M);
+  - one or two large scenes whose license permits benchmarking (for example Amazon Lumberyard
+    Bistro and the newer Intel Sponza);
+  - the Khronos tangent, skin and morph samples;
+  - a deterministic synthetic generator that reaches 100M+ triangles without downloading
+    anything.
+- **Acceptance:** the script verifies every checksum, and the README lists each license.
+
+**TOOL-2: More comparison modes.**
+- **New `meshopt-compare` modes:**
+  - `simplify`, against `simplifyWithAttributes` and `simplifySloppy`;
+  - `overdraw`, against `optimizeOverdraw` and the analyzers;
+  - `shadow`, against `generateShadowIndexBuffer`;
+  - `partition`, against `partitionClusters`;
+  - `clod`, against a reference hierarchy assembled from `buildMeshlets`, `partitionClusters`
+    and `simplifyWithAttributes`;
+  - `codec`, against the encoders, decoders and filters.
+- **New metrics:**
+  - symmetric Hausdorff error by sampling, relative to the bounding-box diagonal;
+  - a crack checker for boundary edges;
+  - a determinism checker that compares CRCs across thread counts 1, 2, 8 and all cores.
+- **Acceptance:** each mode runs on the corpus and prints both libraries' results side by side.
+
+**TOOL-3: Continuous tracking.**
+- Add each milestone's gates to `perf/baseline.csv`.
+- Record the results in `docs/performance-profile.md`.
+- Add coverage-guided fuzzing of the loaders and decoders (for example Jazzer), run nightly.
+- **Acceptance:** the gates pass twice, and the fuzzing job runs and records its coverage.
+
+## A. Simplification and parity
+
+**SIMP-1: Attribute-aware simplifier (review M1).**
+- **Algorithm:** quadric-error edge collapse that weights normals, UVs and colours.
+- **Guarantees and options:**
+  - no new non-manifold edges and no flipped triangles;
+  - seams collapse only along the seam;
+  - optional locking of borders and of chosen vertices;
+  - a target triangle count or target error, and it reports the error it achieved;
+  - an option to prune small disconnected pieces.
+- **Reference:** `simplifyWithAttributes`.
+- **Acceptance**, on the corpus at 50%, 10% and 1%:
+  - the triangle count is within ±2% of the target;
+  - the Hausdorff error is at most 1.1× meshoptimizer's at the same triangle count;
+  - zero flipped triangles;
+  - UV-seam vertices stay on their seams;
+  - locked vertices are bit-identical;
+  - the result is deterministic;
+  - it runs in at most 2× meshoptimizer's single-thread time.
+
+**SIMP-2: Fast "sloppy" simplifier.**
+- Grid-based, for distant LODs and proxy meshes.
+- **Reference:** `simplifySloppy`.
+- **Acceptance:** the Hausdorff error is at most 1.2× meshoptimizer's at the same triangle
+  count, and the time is at most 2× meshoptimizer's.
+
+**SIMP-3: LOD chains.**
+- `Ops.lodChain(ratios…)` produces LODs that keep their material ranges, with the error of each
+  level.
+- The LODs are stored in `MeshData` and MGI. This gives the hidden `ops.lod` package real content.
+- It lets Terrain switch foliage to generated LODs (integration plan decision D4).
+- **Acceptance:**
+  - MGI round-trips the LOD chain;
+  - each level's error is monotonic;
+  - the material ranges are intact.
+
+**OPT-1: Overdraw optimizer and analyzers (review M2).**
+- Overdraw optimization with a vertex-cache threshold, plus overdraw, vertex-fetch and coverage
+  analyzers.
+- **Acceptance:**
+  - at threshold 1.05, overdraw is within 2% of meshoptimizer's, and ACMR is at most 1.05× its
+    value before the optimization;
+  - the time is at most 2× meshoptimizer's.
+
+**OPT-2: Triangle order within meshlets.**
+- Reorder each meshlet's triangles for locality, and add a spatial meshlet builder for
+  ray-tracing workloads.
+- **References:** `optimizeMeshlet` and `buildMeshletsSpatial`.
+- **Acceptance:** locality metrics are at least as good as meshoptimizer's, and the meshlet
+  invariants and zero false culls still hold.
+
+## B. Scale architecture
+
+**ARCH-1: Attribute storage and zero-copy packing.**
+- One storage interface with heap and off-heap (`MemorySegment`) implementations, and 64-bit
+  sizes everywhere.
+- The packers write directly into a `MemorySegment` the caller supplies, such as a DynamisGPU
+  staging buffer.
+- **Acceptance:**
+  - every existing test passes on both implementations;
+  - packing into a segment is byte-identical to the `ByteBuffer` path;
+  - an allocation test shows no intermediate copies.
+
+**ARCH-2: Parallel and deterministic.**
+- Parallel versions of weld, normals, tangents, vertex cache (per draw), meshlets (per draw and
+  region) and simplification.
+- **Acceptance:**
+  - identical CRCs at 1, 2, 8 and all threads;
+  - at least 3× speed-up for meshlets and simplification on dragon-sized meshes on 8 or more
+    cores;
+  - wall-clock time at least as fast as meshoptimizer single-threaded.
+
+**ARCH-3: Out-of-core processing and large meshes.**
+- Loaders stream into off-heap storage.
+- Limits are configurable, with defaults sized for 100M triangles.
+- **Acceptance:** Lucy at full resolution and the synthetic 100M-triangle mesh go through load,
+  weld, normals, meshlets and pack under `-Xmx4g`, with deterministic output.
+
+**ARCH-4: Single-thread performance.**
+- Use the Vector API only in hot spots where it measurably helps, and keep a scalar fallback.
+- **Acceptance:**
+  - vertex cache and meshlets are at most 1.5× meshoptimizer on the dragon (at most 41 ms and
+    100 ms);
+  - every Part 2 guard value holds.
+
+**OPT-3: Shadow index buffers and exact weld (review M5).**
+- A position-only index buffer, and an exact weld path that hashes the raw bits.
+- **References:** `generateShadowIndexBuffer` and `generateVertexRemap`.
+- **Acceptance:** unique-vertex counts identical to meshoptimizer's, in at most 2× its time.
+
+## C. Virtualized geometry
+
+**CLOD-1: Cluster partitioning.**
+- Group meshlets into groups of a target size by adjacency and position.
+- **Reference:** `partitionClusters`.
+- **Acceptance:** the distribution of group sizes is comparable to meshoptimizer's, and the
+  result is deterministic.
+
+**CLOD-2: Building the hierarchy.**
+- Each level does the following:
+  1. partition the clusters into groups;
+  2. merge each group;
+  3. simplify it to about 50%, with the group border locked (SIMP-1);
+  4. re-cluster the result;
+  5. record each parent's and child's error.
+- **Acceptance:**
+  - error is monotonic from child to parent;
+  - every level reduces the triangle count by 40–60% on average;
+  - total clusters and triangles are within 10% of the TOOL-2 reference hierarchy;
+  - the result is deterministic and the build runs in parallel.
+
+**CLOD-3: Error bounds and a reference for choosing detail.**
+- Conservative bounding spheres for projecting error to the screen.
+- A CPU reference that picks the clusters to draw for a given camera and error threshold.
+- **Acceptance:**
+  - at every threshold tested, the selected clusters form a mesh with no cracks: boundary edges
+    match the original's;
+  - the screen-space error stays at or below the threshold.
+
+**CLOD-4: Runtime contract with DynamisGPU.**
+- Descriptors for clusters and groups, and a bounding-volume hierarchy over groups, documented
+  as a layout spec.
+- DynamisGPU implements the GPU culling and level selection in its own repository.
+- **Acceptance:**
+  - the spec document exists;
+  - MeshForge's encoder tests pass;
+  - a DynamisGPU test on its mock backend selects the same clusters as CLOD-3's reference.
+
+## D. Streaming
+
+**STRM-1: Quantization (review M6).**
+- Quantize positions on a grid shared across the whole mesh, then store them as offsets within
+  each cluster. Vertices shared between clusters must dequantize identically, or the clusters
+  crack apart.
+- Octahedral normals, with an optional quaternion encoding that packs normal and tangent
+  together.
+- 16-bit UVs and 8-bit colours.
+- **Acceptance:**
+  - zero cracks;
+  - position error at most half a grid step;
+  - the size reduction is reported.
+
+**STRM-2: Codec (review M7).**
+- Vertex and index encoders and decoders, plus the octahedral, quaternion, exponent and colour
+  filters, bit-compatible with meshoptimizer (RD3).
+- **Acceptance:**
+  - bit-exact decoding of meshoptimizer-encoded data;
+  - the compression ratio is within 5% of meshoptimizer's;
+  - decoding runs at 1 GB/s or more per core in Java;
+  - corrupt input is rejected without reading out of bounds.
+
+**STRM-3: Page format.**
+- Fixed-size pages of clusters and hierarchy (128 KB is a common choice), with a CRC32C per page
+  and links between pages.
+- It is versioned in MGI 2.0, with a written spec.
+- **Acceptance:**
+  - pages round-trip;
+  - any single page can be read on its own;
+  - a corrupt page is rejected;
+  - the format is fuzzed under TOOL-3.
+
+**STRM-4: Memory-mapped, zero-copy loading.**
+- Map cache and MGI pages as memory segments, and hand slices to DynamisGPU staging without
+  copying.
+- **Acceptance:**
+  - activation is limited by I/O;
+  - no heap allocation per page in steady state, shown by an allocation test.
+
+**STRM-5: Position-only stream.**
+- Implement the `MULTI_STREAM` layout, with a position-only stream that works together with
+  OPT-3.
+- **Acceptance:** the depth-pass layout tests pass, and positions are byte-identical with the
+  interleaved layout.
+
+**ING-1: Compressed glTF.**
+- Decode `EXT_meshopt_compression` and its KHR successor using STRM-2.
+- **Acceptance:** `gltfpack -cc` output of the corpus loads identically to the uncompressed
+  source.
+
+## E. Content fidelity
+
+**TAN-1: MikkTSpace (review M4).**
+- A Java port of the reference implementation, which is under a permissive zlib-style license;
+  keep its attribution.
+- **Acceptance:**
+  - it matches the reference C output within 1e-4, including vertex splits, on the corpus;
+  - on Khronos `NormalTangentMirrorTest`, at least 99.9% of corners agree with the authored
+    tangents on direction and handedness;
+  - it becomes the realtime default (RD8).
+
+**ANIM-1: Skin weights (review M8).**
+- Limit influences to 4 or 8 with renormalization.
+- Quantize weights with exact-sum rounding.
+- Optionally split meshes by bone palette.
+- **Acceptance:** weights sum exactly; the skinned-pose error on Khronos skins stays below a
+  documented threshold.
+
+**ANIM-2: Morph-target compression.**
+- Sparse deltas that store only the vertices that move, with quantization.
+- **Acceptance:** lossless index round-trip, and a delta error within the quantization step.
+
+**ANIM-3: Bounds for deforming meshes (review M10).**
+- Bounds that include morph extents and caller-supplied skinned-pose envelopes. The envelopes
+  come from Animis.
+- Tighter spheres.
+- **Reference:** `computeSphereBounds`.
+- **Acceptance:** no deformed geometry falls outside its bounds in the test poses, and sphere
+  radius is at most 1.01× meshoptimizer's.
+
+**ING-2: `EXT_mesh_gpu_instancing`.**
+- Expose instance transforms as data, instead of baking copies of the mesh.
+- **Acceptance:** the instance count and transforms match the Khronos sample.
+
+**OPT-4: Spatial sort.**
+- Sort unordered triangles and points before welding and clustering.
+- **References:** `spatialSortRemap` and `spatialSortTriangles`.
+
+## F. Differentiators (when a consumer needs them)
+
+- **GEN-1: isosurface op** (integration plan W9). Watertight output, error within one grid step,
+  deterministic.
+- **GEN-2: lightmap UV generation.** Chart packing, for projects that bake lighting.
+- **GEN-3: ray-tracing prep.** Opaque flags, layouts friendly to acceleration-structure
+  compaction, and simplified proxies through SIMP.
+- **GEN-4: impostor capture data.** Octahedral view directions and bounds.
+- **GEN-5: mesh repair.** Detect non-manifold edges, remove duplicate triangles, report
+  T-junctions.
+- **ING-3: Draco decoding.** Only if content requires it (RD9).
+
+## Performance targets
+
+Measure on the reference machine with the TOOL-2 modes. Record the machine and JDK in every pull
+request. Single-thread figures compare against meshoptimizer's single-thread time.
+
+| Measure | Today | Target | Milestone |
+|---|---|---|---|
+| Vertex cache, single thread | 2.4× | ≤ 1.5× | B |
+| Meshlets, single thread | 2.3× | ≤ 1.5× | B |
+| Simplification with attributes | — | ≤ 2× time; ≤ 1.1× Hausdorff error at equal triangle count | A |
+| Sloppy simplification | — | ≤ 2× time; ≤ 1.2× Hausdorff error at equal triangle count | A |
+| Overdraw optimization | — | ≤ 2× time; overdraw within 2% | A |
+| Meshlets and simplification, all cores | — | ≥ 3× speed-up on 8+ cores; faster than meshoptimizer single-threaded | B |
+| Cluster hierarchy build | — | Within 10% of the reference on cluster and triangle totals; parallel | C |
+| Decoding | — | ≥ 1 GB/s per core; within 5% of meshoptimizer's ratio | D |
+| Largest mesh | 50M vertices | 100M+ triangles out of core under `-Xmx4g` | B |
+| Activating cached data | MGI fast path | Memory-mapped and zero-copy, limited by I/O | D |
+| Quality guards | ACMR within 1.5%; cone culling within 2.5% | Equal or better throughout | All |
+| Determinism | Single-threaded, deterministic | Identical bytes at any thread count | B onward |
+
+## Out of scope
+
+- FBX and USD parsers (RD5).
+- GPU kernels for decoding, culling and level selection, which belong to DynamisGPU.
+- Shading and materials, which belong to the renderer.
+- Collision shapes and convex decomposition, which belong to DynamisCollision. MeshForge may
+  supply simplified input for them.
+- Scene graphs and instance placement beyond ING-2, which belong to DynamisSceneGraph and
+  DynamisAssetPipeline.
+
+## Status
+
+| Milestone | Work order | Release | State |
+|---|---|---|---|
+| A. Measure and simplify | | 1.5.0 | Not started |
+| B. Scale architecture | | 2.0.0 | Not started |
+| C. Virtualized geometry | | 2.1.0 | Not started |
+| D. Streaming | | 2.2.0 | Not started |
+| E. Content fidelity | | 2.3.0, or interleaved | Not started |
+| F. Differentiators | | When needed | Not started |

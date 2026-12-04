@@ -35,6 +35,8 @@ Last updated: 2026-03-09
 
 ## Planning / History
 
+- [MeshForge AAA geometry roadmap](meshforge-aaa-roadmap.md) sets the approved milestones after 1.4.0.
+
 - [MeshForge 1.3 release and API work order](meshforge-1.3-release-and-api-work-order.md) covers release checks, consumer upgrades and the owner review before API changes.
 
 - `docs/meshforge-mgi-v1-design.md` - canonical MeshForge Geometry Ingest (MGI) v1 format design
