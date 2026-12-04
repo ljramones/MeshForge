@@ -2,7 +2,7 @@
 
 Use this guide to source local test assets for `meshforge-loader` and `meshforge-demo`.
 
-Last updated: 2026-02-23
+Last updated December 3, 2026
 
 ## Recommended sources
 
@@ -24,7 +24,10 @@ Store assets in this repository under `fixtures/`:
 
 Current repo state:
 - Populated now: `fixtures/obj/medium`, `fixtures/stl/medium`, `fixtures/gltf/medium`
-- OFF/PLY fixture folders exist and can be expanded for parser/regression coverage
+- `fixtures/ply/small/` contains `ascii-st.ply`, `little-uv.ply` and `big-st.ply` with XYZ positions, normals, texture coordinates and RGB bytes.
+- `fixtures/off/small/` contains OFF, COFF and NOFF examples with comments and blank lines.
+- Each valid PLY or OFF example contains five vertices, one quad and one concave pentagon, yielding five triangles. The files are original MeshForge test data.
+- The broken examples cover a truncated binary PLY body, an out-of-range OFF face index and an incomplete OFF vertex section.
 
 Naming convention:
 - Valid: `cube-valid.obj`, `bunny-medium.ply`

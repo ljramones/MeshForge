@@ -9,6 +9,7 @@ MeshForge module depends on LWJGL, so the dependency guardrails still pass.
 tools/benchmarks/meshopt-compare/run.sh                 # cache, fetch, overdraw and meshlets on fixtures/baseline
 tools/benchmarks/meshopt-compare/run.sh cache a.obj b.glb
 tools/benchmarks/meshopt-compare/run.sh stages          # normals and both realtime pipelines, fresh mesh per run
+tools/benchmarks/meshopt-compare/run.sh creases         # 60° and 180° normals, alternating order, median of 31 after 15 warmups
 tools/benchmarks/meshopt-compare/run.sh cone            # seeded camera/meshlet culling comparison
 tools/benchmarks/meshopt-compare/run.sh weld            # weld then cache, on RevitHouse.obj (a triangle soup)
 ```

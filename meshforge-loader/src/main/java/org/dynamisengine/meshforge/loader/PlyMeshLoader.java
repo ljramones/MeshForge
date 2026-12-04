@@ -95,8 +95,15 @@ public final class PlyMeshLoader {
     }
 
     private enum Type {
-        I8, U8, I16, U16, I32, U32, F32, F64;
-        boolean integer() { return this != F32 && this != F64; }
+        I8(Byte.MAX_VALUE), U8(255), I16(Short.MAX_VALUE), U16(65535),
+        I32(Integer.MAX_VALUE), U32(0xffff_ffffL), F32(0), F64(0);
+
+        private final long integerMax;
+        Type(long integerMax) { this.integerMax = integerMax; }
+        boolean integer() { return integerMax != 0; }
+        float color(double value) {
+            return integer() ? (float)(Math.clamp(value, 0.0, integerMax) / integerMax) : (float)value;
+        }
         static Type parse(String type) throws IOException {
             return switch (type) {
                 case "char", "int8" -> I8;
@@ -163,40 +170,89 @@ public final class PlyMeshLoader {
         }
     }
 
+    /** Staged row order matches schema order regardless of how the file orders its properties. */
+    private record VertexLayout(VertexSchema schema, int[] slots, int width, int colorOffset) {
+        private static final List<List<String>> UV_PAIRS = List.of(List.of("s", "t"), List.of("u", "v"),
+            List.of("texture_u", "texture_v"), List.of("texture_s", "texture_t"));
+
+        static VertexLayout from(Element vertex) throws IOException {
+            var properties = vertex.properties;
+            var names = properties.stream().filter(p -> p.count == null).map(Property::name).toList();
+            var channels = new ArrayList<>(List.of("x", "y", "z"));
+            if (vertex.count > 0 && !names.containsAll(channels)) throw new IOException("Missing PLY position");
+            var schema = VertexSchema.builder().add(POSITION, VertexFormat.F32x3);
+            var normals = List.of("nx", "ny", "nz");
+            if (names.containsAll(normals)) {
+                schema.add(NORMAL, VertexFormat.F32x3);
+                channels.addAll(normals);
+            }
+            for (var pair : UV_PAIRS) {
+                if (names.containsAll(pair)) {
+                    schema.add(UV, VertexFormat.F32x2);
+                    channels.addAll(pair);
+                    break;
+                }
+            }
+            int colorOffset = channels.size();
+            var rgb = List.of("red", "green", "blue");
+            if (names.containsAll(rgb)) {
+                schema.add(COLOR, VertexFormat.F32x4);
+                channels.addAll(rgb);
+                channels.add("alpha");
+            }
+            int[] slots = new int[properties.size()];
+            for (int i = 0; i < slots.length; i++) slots[i] = channels.indexOf(properties.get(i).name);
+            return new VertexLayout(schema.build(), slots, channels.size(), colorOffset);
+        }
+
+        MeshData mesh(int count, FloatAccumulator rows) {
+            var mesh = new MeshData(schema, count);
+            int offset = 0;
+            for (var entry : schema.entries()) {
+                int components = entry.getValue().components();
+                float[] out = mesh.attribute(entry.getKey()).rawFloatArrayOrNull();
+                for (int i = 0; i < count; i++)
+                    System.arraycopy(rows.data, i * width + offset, out, i * components, components);
+                offset += components;
+            }
+            return mesh;
+        }
+    }
+
     private static MeshData read(Header header, Values in, MeshLoadOptions options) throws IOException {
-        int vertices = 0;
-        boolean normals = false;
+        Element vertexElement = null;
         for (var element : header.elements) {
             if (element.name.equals("vertex")) {
-                vertices = element.count;
-                var names = element.properties.stream().filter(p -> p.count == null).map(Property::name).toList();
-                if (vertices != 0 && !names.containsAll(List.of("x","y","z"))) throw new IOException("Missing PLY position");
-                normals = names.containsAll(List.of("nx","ny","nz"));
+                if (vertexElement != null) throw new IOException("Duplicate PLY vertex element");
+                vertexElement = element;
             }
             if (element.name.equals("face")) options.geometry(0, 3L*element.count, 0);
             if (element.count > 0 && element.properties.isEmpty()) throw new IOException("Missing PLY element properties");
         }
-        int stride = normals ? 24 : 12;
+        if (vertexElement == null) vertexElement = new Element("vertex", 0, List.of());
+        int vertices = vertexElement.count;
+        var layout = VertexLayout.from(vertexElement);
+        int stride = layout.width * Float.BYTES;
         options.geometry(vertices, 0, stride);
         var rows = new FloatAccumulator();
-        float[] vertex = new float[stride / Float.BYTES];
+        float[] vertex = new float[layout.width];
+        if (layout.colorOffset < layout.width) vertex[layout.colorOffset + 3] = 1f;
         // PLY may declare faces before vertices. Store each length followed by its indices.
         var faces = new PolygonFaces.Indices();
         long indices = 0;
         for (var element : header.elements) {
             for (int i = 0; i < element.count; i++) {
                 in.begin();
-                float[] row = element.name.equals("vertex") ? vertex : null;
+                boolean vertexRow = element == vertexElement;
                 boolean faceRead = false;
-                for (var p : element.properties) {
+                for (int j = 0; j < element.properties.size(); j++) {
+                    var p = element.properties.get(j);
                     if (p.count == null) {
                         double value = in.take(p.type);
-                        int component = switch (p.name) {
-                            case "x" -> 0; case "y" -> 1; case "z" -> 2;
-                            case "nx" -> 3; case "ny" -> 4; case "nz" -> 5;
-                            default -> -1;
-                        };
-                        if (row != null && component >= 0 && component < row.length) row[component] = (float)value;
+                        if (vertexRow) {
+                            int slot = layout.slots[j];
+                            if (slot >= 0) vertex[slot] = slot >= layout.colorOffset ? p.type.color(value) : (float)value;
+                        }
                     } else {
                         double count = in.take(p.count);
                         if (count < 0 || count > Integer.MAX_VALUE) throw new IOException("Invalid PLY list count");
@@ -208,7 +264,7 @@ public final class PlyMeshLoader {
                             faces.add((int)count);
                             faceRead = true;
                         }
-                        for (int j = 0; j < (int)count; j++) {
+                        for (int item = 0; item < (int)count; item++) {
                             double value = in.take(p.type);
                             if (geometry) {
                                 if (value < 0 || value >= vertices) throw new IOException("PLY face index out of bounds");
@@ -218,19 +274,12 @@ public final class PlyMeshLoader {
                     }
                 }
                 in.end();
-                if (row != null) rows.add(row);
+                if (vertexRow) rows.add(vertex);
                 if (element.name.equals("face") && !faceRead) throw new IOException("Missing PLY face indices");
             }
         }
-        var schema = VertexSchema.builder().add(POSITION, VertexFormat.F32x3);
-        if (normals) schema.add(NORMAL, VertexFormat.F32x3);
-        var mesh = new MeshData(schema.build(), vertices);
-        float[] pos = mesh.attribute(POSITION,0).rawFloatArrayOrNull();
-        float[] nrm = normals ? mesh.attribute(NORMAL,0).rawFloatArrayOrNull() : null;
-        for (int i = 0; i < vertices; i++) {
-            System.arraycopy(rows.data, i * vertex.length, pos, 3*i, 3);
-            if (normals) System.arraycopy(rows.data, i * vertex.length + 3, nrm, 3*i, 3);
-        }
+        var mesh = layout.mesh(vertices, rows);
+        float[] pos = mesh.attribute(POSITION, 0).rawFloatArrayOrNull();
         var triangles = new PolygonFaces.Indices();
         int[] face = new int[3];
         for (int cursor = 0; cursor < faces.size;) {

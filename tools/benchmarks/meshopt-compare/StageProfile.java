@@ -6,6 +6,7 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
+import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 
 /** Report per-stage median time and output size, with a fresh mesh outside each timed region. */
 public class StageProfile {
@@ -52,7 +53,36 @@ public class StageProfile {
         }
     }
 
+    static void compareCreases(Path path) throws Exception {
+        var source = MeshLoaders.defaults().load(path);
+        if (path.getFileName().toString().equals("RevitHouse.obj")) {
+            source = MeshPipeline.run(source, Ops.weld(1e-6f));
+        }
+        var ops = new MeshOp[]{Ops.normals(60), Ops.normals(180)};
+        double[][] times = new double[2][31];
+        int[] counts = new int[2];
+        for (int run = -15; run < times[0].length; run++) {
+            for (int order = 0; order < 2; order++) {
+                int i = (run + order) & 1;
+                var mesh = copy(source);
+                long start = System.nanoTime();
+                var result = MeshPipeline.run(mesh, ops[i]);
+                long elapsed = System.nanoTime() - start;
+                counts[i] = result.vertexCount();
+                if (run >= 0) times[i][run] = elapsed / 1e6;
+            }
+        }
+        for (var row : times) Arrays.sort(row);
+        int mid = times[0].length / 2;
+        System.out.printf("%s normals60 %.3f ms (%d vertices), normals180 %.3f ms (%d vertices), ratio %.3f%n",
+            path.getFileName(), times[0][mid], counts[0], times[1][mid], counts[1], times[0][mid]/times[1][mid]);
+    }
+
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].equals("--creases")) {
+            for (int i = 1; i < args.length; i++) compareCreases(Path.of(args[i]));
+            return;
+        }
         for (String file : args) {
             var source = MeshLoaders.defaultsFast().load(Path.of(file));
             System.out.println(file);

@@ -7,9 +7,15 @@
 |---|---|
 | OBJ | Positions, normals, UVs, material ranges, relative indices and continued lines. Vertices split at distinct position/UV/normal tuples. |
 | STL | ASCII or binary triangle lists. Path loading identifies binary files by their exact record length, including files with a `solid` binary header. |
-| PLY | ASCII, binary little-endian and binary big-endian. Element and property declarations determine the layout. Positions, normals and polygon indices are read by name. |
+| PLY | ASCII, binary little-endian and binary big-endian. Element and property declarations determine the layout. Positions, normals, UVs, colors and polygon indices are read by name. |
 | OFF | Polygons with inline or separate counts. The `ST`, `C`, `N`, `4` and `n` prefixes describe texture coordinates, colors, normals, homogeneous coordinates and dimension. |
 | glTF / GLB | Indexed and unindexed triangles, strips and fans, sparse and normalized accessors, quantized geometry, attribute sets, skinning attributes, morphs and material ranges. |
+
+PLY checks `s/t`, `u/v`, `texture_u/texture_v` and `texture_s/texture_t` in order.
+The first complete scalar pair becomes UV0. Both values are stored as authored, following OBJ. A complete
+`red/green/blue` triplet yields COLOR0 in F32x4 with optional `alpha` (default 1). Each integer
+channel is divided by the positive maximum of its declared type and clamped to [0, 1].
+Floating-point colors pass through. Unknown properties are skipped.
 
 Polygon import preserves corner bindings and winding when triangulating concave faces.
 GLB BIN chunks, base64 buffers and relative external buffers inside the asset directory are supported.

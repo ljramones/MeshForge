@@ -85,6 +85,27 @@ The cache, pipeline and weld references use the measured Phase 5 scores rounded 
 | Full realtime pipeline | 19.249 | 18.760 | 19.249 | 22.136 |
 | Weld | 2.584 | 2.627 | 2.584 | 2.972 |
 
+### Phase 6 crease normals and tangent headroom
+
+Tangent generation reuses one corner handedness test when all authored normals are equal.
+The 256×256 rich-grid benchmark measured 1.127 ms/op on the M4 Max with Temurin 25.0.4.
+The existing tangent gate allows 1.29145 ms/op.
+
+Crease normals process independent position ranges concurrently. Each range visits its
+faces in input order, and the final remap numbers split vertices in corner order. The
+CRC32C regressions cover indices and all attributes for tangents on the rich grid, Sponza
+and Holodeck. Separate CRCs cover vertex counts, indices and normal bits for both meshes below.
+
+| Fixture | 60° normals (ms) | 180° normals (ms) | Ratio | Vertices at 60° |
+|---|---:|---:|---:|---:|
+| Dragon | 3.914 | 2.247 | 1.742 | 130,697 |
+| RevitHouse after weld | 6.083 | 4.018 | 1.514 | 326,052 |
+
+The paired benchmark alternates the angles, copies each input outside the timer, and reports
+the median of 31 runs per angle after 15 warmups. Run it with
+`tools/benchmarks/meshopt-compare/run.sh creases`. The forked JMH suite separately tracks
+`RealMeshBenchmark.normals60` on all three baseline fixtures.
+
 ## Priority
 
 1. Correctness and deterministic output

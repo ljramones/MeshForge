@@ -1,0 +1,14 @@
+# MeshForge fixture
+NOFF
+
+5 2 0 # vertices, faces, edges
+
+0 0 0 0 0 1
+2 0 0 0 0 1
+2 2 0 0 0 1
+1 1 0 0 0 1
+0 2 0 0 0 1
+
+# Faces
+4 0 1 2 4
+5 0 1 2 3 4

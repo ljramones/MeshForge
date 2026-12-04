@@ -35,6 +35,8 @@ Last updated: 2026-03-09
 
 ## Planning / History
 
+- [MeshForge 1.3 release and API work order](meshforge-1.3-release-and-api-work-order.md) covers release checks, consumer upgrades and the owner review before API changes.
+
 - `docs/meshforge-mgi-v1-design.md` - canonical MeshForge Geometry Ingest (MGI) v1 format design
 - `docs/meshforge-mgi-performance-results.md` - measured OBJ vs MGI vs runtime-only activation results and conclusions
 - `docs/meshforge-meshlets-v1-plan.md` - meshlets v1 prototype goals, non-goals, and benchmark plan
