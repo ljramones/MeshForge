@@ -1,5 +1,14 @@
 # Unreleased changes
 
+## Upgrading to 1.3.0 from 1.1.0 or 1.2.0
+
+Texture coordinates now use glTF’s top-left image origin across MeshForge. OBJ, PLY and
+textured OFF convert source UVs to `(u, 1 - v)` during import. Remove any per-format V flip
+you previously applied to these meshes. glTF and GLB keep their authored coordinates.
+Tangents generated from converted UVs use the new handedness. Bake 9 rebuilds runtime
+sidecars on first use. Re-export any standalone MGI you baked from these formats with
+bottom-left UVs if you want it to match newly imported geometry.
+
 ## Mesh import
 
 OBJ imports corner normals, UVs and material ranges. ASCII STL, both binary PLY byte orders,
@@ -11,9 +20,9 @@ PLY imports complete UV pairs as F32x2 with the same V convention as OBJ. RGB an
 load as F32x4. Integer channels are normalized to [0, 1], floating-point channels retain their
 values, and missing alpha defaults to 1.
 
-The built-in registry identity is `meshforge.defaults/4`. The unnamed builder uses
-`meshforge.registry/4` for deterministic identities. Bake version 8 has golden OBJ CRC32C
-3607498041. The runtime rebuilds older sidecars on first use. Pass a versioned name to
+The built-in registry identity is `meshforge.defaults/5`. The unnamed builder uses
+`meshforge.registry/5` for deterministic identities. Bake version 9 has golden OBJ CRC32C
+1598579988. Pass a versioned name to
 `MeshLoaders.Builder.build(String)` for persistent custom loader configurations.
 [Loader formats and options](../loader-roadmap.md)
 

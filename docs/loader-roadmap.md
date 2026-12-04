@@ -12,7 +12,8 @@
 | glTF / GLB | Indexed and unindexed triangles, strips and fans, sparse and normalized accessors, quantized geometry, attribute sets, skinning attributes, morphs and material ranges. |
 
 PLY checks `s/t`, `u/v`, `texture_u/texture_v` and `texture_s/texture_t` in order.
-The first complete scalar pair becomes UV0. Both values are stored as authored, following OBJ. A complete
+The first complete scalar pair becomes UV0. PLY, OBJ and OFF with the `ST` prefix store
+`(u, 1 - v)` so their coordinates share glTF's top-left origin. A complete
 `red/green/blue` triplet yields COLOR0 in F32x4 with optional `alpha` (default 1). Each integer
 channel is divided by the positive maximum of its declared type and clamped to [0, 1].
 Floating-point colors pass through. Unknown properties are skipped.

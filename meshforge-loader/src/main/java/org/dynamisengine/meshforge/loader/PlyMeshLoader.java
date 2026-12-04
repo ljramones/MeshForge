@@ -213,6 +213,9 @@ public final class PlyMeshLoader {
                 float[] out = mesh.attribute(entry.getKey()).rawFloatArrayOrNull();
                 for (int i = 0; i < count; i++)
                     System.arraycopy(rows.data, i * width + offset, out, i * components, components);
+                if (entry.getKey().semantic() == UV) {
+                    for (int v = 1; v < out.length; v += 2) out[v] = 1f - out[v];
+                }
                 offset += components;
             }
             return mesh;

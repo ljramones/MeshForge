@@ -127,6 +127,17 @@ repository state, and keep the review artifacts. In addition:
 - 6.1 and 6.2 meet their targets with the golden tests unchanged, or are reported under rule 4.
 - `scripts/perf-gate.sh` passes on all rows, run twice.
 
+## Phase 6b. Top-left texture coordinates
+
+- Convert OBJ `vt`, the selected PLY UV pair and texture coordinates in OFF variants with an
+  `ST` prefix to `(u, 1 - v)` at import. Preserve glTF coordinates and tiling outside [0, 1].
+- Load the same textured quad as OBJ and glTF and check UV0 at every corner. Cover PLY and STOFF.
+- Record the Sponza and Holodeck tangent goldens after the V conversion. Keep the rich grid
+  tangent golden and both crease-normal goldens from Phase 6.
+- Bump the bake to 9 and both registry identities to version 5. Append the measured golden OBJ
+  CRC32C. Inspect committed MGI fixtures and regenerate any carrying affected UVs.
+- Document the convention in `API.md` and the 1.3.0 upgrade notes.
+
 ## Phase 7. Release 1.3.0
 
 **7.1 Version.**
@@ -141,10 +152,12 @@ repository state, and keep the review artifacts. In addition:
   - the removed `pack.simd` package;
   - 4-byte vertex alignment: read the stride from the layout;
   - UV and joint formats chosen from the data: read formats from the layout;
+  - the top-left UV convention, removal of per-format V flips and regeneration of older
+    standalone assets, as described in the Phase 6b upgrade note;
   - vertex counts can grow at creases and mirrored UVs;
-  - runtime sidecars now use the full `realtime()` pipeline, cache v5 and bake version 8, and
+  - runtime sidecars now use the full `realtime()` pipeline, cache v5 and bake version 9, and
     rebuild once;
-  - the registry identities `meshforge.defaults/4` and `meshforge.registry/4` for deterministic custom registries;
+  - the registry identities `meshforge.defaults/5` and `meshforge.registry/5` for deterministic custom registries;
   - the deprecated loader aliases;
   - MGI 1.2 is written, and 1.0 and 1.1 are still read;
   - authored tangents are repaired;
@@ -329,7 +342,8 @@ the meshoptimizer part of M9. Schedule M4, M2, M8 and M10 when a consumer needs 
 
 | Phase | Items | PR | Merged | Notes |
 |---|---|---|---|---|
-| 6 | 6.1–6.4 | [Phase 6](https://github.com/ljramones/MeshForge/pull/12) | | Five geometry CRCs match `223db1e`. PLY imports UVs and colors. Bake 8 golden OBJ CRC32C is 3607498041. The PR records timing, fixture and cache-upgrade checks. |
+| 6 | 6.1–6.4 | [Phase 6](https://github.com/ljramones/MeshForge/pull/12) | [b266031](https://github.com/ljramones/MeshForge/commit/b266031) | Five geometry CRCs match `223db1e`. PLY imports UVs and colors. Bake 8 golden OBJ CRC32C is 3607498041. The PR records timing, fixture and cache-upgrade checks. |
+| 6b | Top-left UV origin | [Phase 6b](https://github.com/ljramones/MeshForge/pull/13) | | Sponza CRC32C 3926715061, Holodeck 1772103936, bake 9 OBJ 1598579988. The other three geometry goldens retain their Phase 6 values. Both tracked MGI compatibility fixtures contain only positions. |
 | 7 | Release 1.3.0 | | | |
 | 8 | Seven consumers | | | |
 | 9 | D8 D7 | | | |

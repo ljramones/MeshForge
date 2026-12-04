@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /** Big-endian 32-bit words, in index and schema order. Scene tangents use top-left OBJ UVs. Crease normals retain the 223db1e goldens. */
 class GeometryGoldenTest {
     @ParameterizedTest
-    @CsvSource({"sponza,1106841015", "holodeck,1772103936"})
+    @CsvSource({"sponza,3926715061", "holodeck,1772103936"})
     void sceneTangentOutput(String name, long expected) throws Exception {
         var input = MeshLoaders.defaults().load(Path.of("../fixtures", name, name + ".obj"));
         var mesh = MeshPipeline.run(input, Ops.tangents());
