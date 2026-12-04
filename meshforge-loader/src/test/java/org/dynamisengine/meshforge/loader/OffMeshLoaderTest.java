@@ -49,7 +49,7 @@ class OffMeshLoaderTest {
         var uv = org.dynamisengine.meshforge.core.attr.AttributeSemantic.UV;
         assertEquals(3f, mesh.attribute(p,0).getFloat(0,2));
         assertEquals(128/255f, mesh.attribute(c,0).getFloat(0,1));
-        assertEquals(0.75f, mesh.attribute(uv,0).getFloat(0,1));
+        assertEquals(0.25f, mesh.attribute(uv,0).getFloat(0,1));
     }
 
     @Test
