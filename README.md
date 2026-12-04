@@ -8,7 +8,7 @@ It provides a clear, layered workflow:
 2. Apply processing pipelines (`MeshOp`)
 3. Pack into immutable `PackedMesh` for downstream consumers
 
-MeshForge is renderer-agnostic and designed to pair naturally with **Vectrix** for math and numeric helpers.
+MeshForge uses Vectrix 4.1.0 for math and numeric packing. Install the Vectrix and MeshForge GitHub Maven bundles before building a consumer. [Installation and upgrade notes](docs/releases/1.3.0.md)
 
 Use `org.dynamisengine:meshforge` on its own to build, process, and pack meshes. For vertex and index uploads, add the optional `org.dynamisengine:dynamis-gpu-meshforge` connector built for MeshForge 1.3.0 and select DynamisGPU’s native Metal or Vulkan backend. [Dependencies and upload example](docs/runtime-geometry-flow.md)
 

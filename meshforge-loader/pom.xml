@@ -18,6 +18,10 @@
     <dependencies>
         <dependency>
             <groupId>org.dynamisengine</groupId>
+            <artifactId>vectrix-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.dynamisengine</groupId>
             <artifactId>meshforge</artifactId>
             <version>${project.version}</version>
         </dependency>

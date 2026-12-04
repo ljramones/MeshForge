@@ -21,10 +21,11 @@ source mesh. Tooling can call `prebuild(assetPath)` ahead of time. For an existi
 
 MeshForge produces the same packed geometry for native Metal and Vulkan. DynamisGPU owns the single MeshForge connector and both upload executors. The application selects its device and backend. On Apple Silicon, select native Metal for the direct Apple path. Select Vulkan explicitly to exercise the Vulkan shaders and driver.
 
-Install the MeshForge 1.3.0 Maven bundle with its `install.sh`. Use a DynamisGPU connector
-built against MeshForge 1.3.0 that maps `UNORM16x2` to `UNORM16X2`. The published
+Install the Vectrix 4.1.0 and MeshForge 1.3.0 Maven bundles. Use a DynamisGPU connector
+built against MeshForge 1.3.0 that maps `UNORM16x2` to `UNORM16X2` and draws the logical
+index count from four-byte-aligned index buffers. The published
 DynamisGPU 1.16.0 connector predates that mapping. Select a matching DynamisGPU backend.
-[MeshForge release](https://github.com/ljramones/MeshForge/releases/tag/v1.3.0)
+[Bundle installation and upgrade notes](releases/1.3.0.md)
 
 | Execution path | Application dependency alongside `dynamis-gpu-meshforge` | Runtime |
 |---|---|---|
