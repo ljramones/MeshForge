@@ -1,5 +1,6 @@
 module org.dynamisengine.meshforge {
     requires org.dynamisengine.vectrix;
+    requires org.dynamisengine.vectrix.render;
     requires jdk.incubator.vector;
     requires java.logging;
 

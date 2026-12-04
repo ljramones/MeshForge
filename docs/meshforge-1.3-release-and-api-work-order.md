@@ -1,7 +1,7 @@
 # Work order: MeshForge 1.3.0 release, consumer upgrades and API decisions
 
-Issued 2026-12-03. The owner approved every Part 2 default and set the four review stops
-on 2026-12-04. Part 2 starts after the owner reviews Part 1.
+Issued 2026-12-03 and revised 2026-12-04. Rebuild the unpublished 1.3.0 on Vectrix 4.1.0.
+Phase 8 starts at owner publication. Phases 9–15 await a revised boundary audit and work order.
 
 | | |
 |---|---|
@@ -22,7 +22,8 @@ on 2026-12-04. Part 2 starts after the owner reviews Part 1.
 ## Scope
 
 **In scope:** MeshForge itself, plus seven consumers: DynamisCollision, Animis, DynamisGPU,
-DynamisAssetPipeline, DynamisTerrain, DynamisAudio and DynamisPhysics.
+DynamisAssetPipeline, DynamisTerrain, DynamisAudio and DynamisPhysics. Phase 8 also migrates
+DynamisSceneGraph, DynamisSky, DynamisVFX and DynamisSpatialInput to Vectrix 4.1.0.
 
 **Out of scope:**
 - **DynamisLightEngine:** it is being rewritten. Do not change it, build it or report on it.
@@ -40,7 +41,7 @@ repository state, and keep the review artifacts. In addition:
 2. **Consumer repositories.**
    - Use one pull request per repository, on branch `chore/meshforge-<version>`.
    - Change only what the phase lists.
-   - The owner merges consumer pull requests.
+   - Merge each consumer PR after its full suite and CI pass. Stop and report any changed test result.
    - Do not release consumer repositories. Each consumer pins MeshForge directly, so Maven's
      nearest-wins rule overrides older MeshForge versions that arrive transitively.
 3. **Guard values.** Part 2 must not make any of the following worse by more than 10% in time.
@@ -68,14 +69,14 @@ repository state, and keep the review artifacts. In addition:
    before starting each phase. Keep one MeshForge PR per phase. Merge each phase PR after
    green CI, put the usual repository proof in that PR, then continue within the chunk.
    Stop immediately for a rule 4 deviation or a new owner decision. Report once per chunk
-   and list every PR merged in it. The owner publishes releases and merges consumer PRs.
+   and list every PR merged in it. The owner publishes releases.
 
 | Chunk | Phases | Stop point |
 |---|---|---|
 | 1 | 6b and 7 | Release PR merged, tag pushed, 1.3.0 draft and verified bundle ready for owner publication. |
-| 2 | 8 | Open all seven consumer PRs together after publication. Stop for owner review of Part 1. |
-| 3 | 9–13 | After Phase 13 merges, rerun the complete rule 3 guard-value table and the full performance gate. Paste both and stop. |
-| 4 | 14 and 15 | Release PR merged, tag pushed, 1.4.0 draft and verified bundle ready for owner publication. |
+| 2 | 8 | After publication, run all seven consumer upgrades and four Vectrix-only upgrades through merge. Report all PR states together. |
+| 3 (on hold) | 9–13 | After Phase 13 merges, rerun the complete rule 3 guard-value table and the full performance gate. Paste both and stop. |
+| 4 (on hold) | 14 and 15 | Release PR merged, tag pushed, 1.4.0 draft and verified bundle ready for owner publication. |
 
 ---
 
@@ -193,13 +194,15 @@ repository state, and keep the review artifacts. In addition:
 - Inspect the 1.2.0 asset first.
 - Leave `meshforge-demo` out of the bundle.
 
-**7.5 Pre-release checks.** Paste into the pull request:
+**7.5 Pre-release checks.** Replace the withdrawn draft and tag at `dc59824`. Build
+against the published Vectrix 4.1.0 core and render modules. Compare two clean bundle
+builds byte for byte, verify their SHA-256 and install both release bundles. Paste into the pull request:
 - `mvn -B clean verify` and `scripts/ci_guardrails.sh` tails;
 - the perf gate, all rows;
 - `meshopt-compare` outputs for `cache` (four baseline meshes), `weld` (RevitHouse) and `cone`;
 - `sh install.sh` from the bundle, then a **consumer dry run**:
-  - for each Phase 8 consumer, make the Phase 8 change on a local branch;
-  - run that consumer's verify command against the installed 1.3.0;
+  - prepare the seven MeshForge consumer changes on local branches, including their Vectrix upgrades;
+  - run each full suite against the installed MeshForge 1.3.0 and Vectrix 4.1.0;
   - all seven must pass.
 
 **7.6 After merge.**
@@ -220,60 +223,47 @@ Report the merged Phase 6b and 7 PRs, draft URL and bundle SHA-256. Stop before 
 
 ## Phase 8. Consumer upgrades
 
-Start after the owner publishes 1.3.0. Prepare DynamisCollision, Animis, DynamisGPU,
-DynamisAssetPipeline, DynamisTerrain, DynamisAudio and DynamisPhysics as one batch.
-Open all seven PRs together.
+Start after the owner publishes the rebuilt 1.3.0. Open one PR in each repository.
+For the seven MeshForge consumers, install both GitHub Maven bundles in CI and pin
+both SHA-256 values. For the four Vectrix-only consumers, pin and install the Vectrix
+bundle. Run each full test suite and check Maven dependency trees for a single
+Vectrix version. Stop and report any changed test result.
 
-**CI bundle step.** 1.3.0 is not on Maven Central, so each consumer's CI installs the bundle
-before building:
-- download `meshforge-1.3.0-maven.zip` from the `v1.3.0` GitHub release;
-- check its SHA-256 against a value pinned in the repository;
-- run `sh install.sh`.
+| Repository | Upgrade beyond the common dependency and CI changes |
+|---|---|
+| DynamisCollision | Use the mesh-local ray origin for the single-sided conservative cone test, enabled cone axes for approximate normals, and the fallback for disabled cones. Verify front, back, disabled and near-side cube hits. |
+| Animis | Remove MeshForge from the runtime POM and module descriptor. Upgrade the loader. |
+| DynamisGPU | Replace the Central/source fallback, map UNORM16x2 exhaustively and test in-range UVs. Upload aligned index storage and use the logical index count for draws. Test a UINT16 triangle in eight bytes. |
+| DynamisAssetPipeline | Upgrade the existing MeshForge dependencies. |
+| DynamisTerrain | Preserve the road assertions and decode F32x2, UNORM16x2 and F16x2 by layout in the tests. Use `MeshLoaders.defaults()` in foliage preparation. Pin both bundles in the dependency script and pass `-Dmeshforge.version=1.3.0` to the Collision build. |
+| DynamisAudio | Remove the unused MeshForge dependency from simulation. |
+| DynamisPhysics | Migrate the ODE4J suspension-force call with the correct argument order. Check the Vectrix migration notes and force formula, the vehicle tests and the F32x3 position layout used by the extractors. |
+| DynamisSceneGraph, DynamisSky, DynamisVFX, DynamisSpatialInput | Vectrix-only upgrades. Record SceneGraph's existing demo-projection compile issue involving the former session packages. |
 
-Model it on `install_bundle` in DynamisTerrain's `scripts/ci-dependencies.sh`. Where a repository
-already has a dependency script, add the step there. Otherwise add one workflow step.
+**Deferred for the boundary audit.** Packed collision raycasts stop at meshlet bounds,
+so hit distances and normals are approximate. Triangle-mesh, convex-hull and heightfield
+raycasts return no hits. Both physics backends cast the packed shape's TRIANGLE_MESH
+type to TriangleMeshCollisionShape, and duplicate the MeshForge extractor.
 
-| Repository | Today | Change |
-|---|---|---|
-| DynamisCollision | `meshforge.version` 1.1.0, resolved from Central | → 1.3.0 and add the bundle step. Use the mesh-local ray origin with the single-sided conservative cone test. Use enabled cone axes for approximate normals and fall back for disabled cones. |
-| Animis | `animis-loader`: `meshforge-loader` 1.1.0 and `meshforge.version` 1.1.0, resolved from Central. `animis-runtime` requires MeshForge but imports nothing. | Loader → 1.3.0, and add the CI bundle step. Remove MeshForge from `animis-runtime`'s pom and `module-info.java`. |
-| DynamisGPU | `dynamis-gpu-meshforge`: `meshforge-runtime` 1.2.0. CI checks Central, then falls back to building MeshForge commit `4ffb01a`. | → 1.3.0. Replace the Central check and the commit fallback with the CI bundle step. Map `UNORM16x2` to `UNORM16X2` exhaustively and test a realtime payload with in-range UVs. |
-| DynamisAssetPipeline | `pipeline-core`: `meshforge` and `meshforge-loader` 1.1.0, resolved from Central | → 1.3.0, and add the CI bundle step |
-| DynamisTerrain | `meshforge.version` 1.2.0. `scripts/ci-dependencies.sh` installs the 1.2.0 bundle and builds Collision with `-Dmeshforge.version=1.2.0`. | → 1.3.0 in the pom and both script lines, with the new bundle SHA-256. Decode road-test UVs from the reported F32x2, UNORM16x2 or F16x2 layout. |
-| DynamisAudio | `dynamis-audio-simulation` declares `meshforge` 1.1.0. No source imports it. | Remove the dependency. No CI step. |
-| DynamisPhysics | `meshforge.version` 1.1.0, resolved from Central. The Jolt and ODE4J extractors read F32x3 positions by layout offset. | → 1.3.0, and add the CI bundle step. Confirm that the pack spec they use keeps POSITION as F32x3. |
+## End of chunk 2
 
-**Acceptance, per repository:**
-- `mvn -B verify` passes locally after `install.sh`.
-- CI is green using the bundle step.
-- `mvn dependency:tree -Dincludes=org.dynamisengine:meshforge*` shows only 1.3.0. Paste it into
-  the pull request. DynamisAudio is the exception: it declares no MeshForge dependency, so
-  anything listed comes transitively from the DynamisCollision release it already pins.
-- Terrain preserves the W4 road, foliage and determinism assertions. Only the road-test
-  component reader changes. Collision covers a front-facing hit, backface rejection,
-  disabled-cone fallback and the near side of a real packed closed mesh.
-- **Open finding.** Collision raycasts stop at meshlet bounding boxes. Hit distances and
-  normals are approximate. Triangle-level intersection is deferred.
-
-## End of chunk 2. Owner review of Part 1
-
-Report the merged MeshForge pull requests, the release URL and the bundle's SHA-256, and the
-seven consumer pull request URLs with their state.
+Report all eleven PR URLs, merge commits and CI states together. Hold Part 2 until
+the owner issues the revised work order.
 
 ---
 
 # Part 2. API decisions
 
-**Release:** 1.4.0, in Phase 15.
+**On hold.** The owner is reviewing D7, D8 and D2d across repository boundaries.
+The phase descriptions below record the previous plan pending that review.
 
-**Versioning rule.** Minor releases may add enum constants and change documented output
-formats. State those changes in the upgrade notes and exercise exhaustive consumer switches
-in the release dry run. Removing or renaming public API requires a major version. Part 2
-deprecates such API ahead of removal in 2.0.0.
+**Versioning.** Version numbers mark releases. When an API moves or changes, update
+every in-scope consumer in the same pass. Remove obsolete APIs directly. The owner
+has ruled out deprecation cycles, compatibility shims and relocation POMs.
 
 ## Part 2 decisions (approved by the owner on 2026-12-03)
 
-The owner accepted the recommended default in every row. Implement the defaults as written.
+The earlier defaults are recorded below. D7, D8 and D2d are under review.
 
 | ID | Decision | Recommended default | Affects | Owner |
 |---|---|---|---|---|
@@ -284,11 +274,11 @@ The owner accepted the recommended default in every row. Implement the defaults 
 | D2d | Meshlet specs in the runtime path. `RuntimeMeshPacker` throws `UnsupportedOperationException` for `realtimeWithMeshlets()`. | Support them. The kernel packs meshlets on both paths. `RuntimeGeometryPayload` gains optional meshlet buffers (descriptors, vertices, triangles, bounds) as an additive change. The sidecar stores them, with a cache version bump and a `BAKE_VERSION` bump. | Meshlet consumers, including the renderer rewrite | OK |
 | D2e | Public `RuntimeGeometryCacheIO.write(path, payload)` writes no source key, so `RuntimeGeometryLoader` always discards those files. | Keep `read` and `write` as the standalone `.mfgc` container API. Document that the loader only reuses sidecars it wrote, and that `RuntimeGeometryLoader.prebuild` is the supported way to make sidecars. Add a test. | Docs only | OK |
 | D5a | Loading without a `Path`, for archive and pack content. | `MeshLoaders.load(String fileName, ByteBuffer data, MeshLoadOptions)` and an `InputStream` overload. External glTF buffers resolve through a `ResourceResolver` callback. Sidecar caching stays `Path`-only. | Future content packaging | OK |
-| D5b | Removing `defaultsLegacy()`, `defaultsFast()`, `planned()` and the unversioned `Builder.build()`. | Mark them `@Deprecated(forRemoval = true, since = "1.4.0")` now and remove them in 2.0.0. | Callers of the aliases | OK |
-| D6a | `realtimeFast(mesh, boolean×4)` and the profiled variant take boolean flags. | Add a `RealtimeOptions` record with a builder, and deprecate the boolean overloads. | Internal and tools | OK |
+| D5b | Removing `defaultsLegacy()`, `defaultsFast()`, `planned()` and the unversioned `Builder.build()`. | Remove the aliases and migrate every in-scope caller in the same pass. | Callers of the aliases | OK |
+| D6a | `realtimeFast(mesh, boolean×4)` and the profiled variant take boolean flags. | Add a `RealtimeOptions` record with a builder, and remove the boolean overloads after migrating their callers. | Internal and tools | OK |
 | D6b | `realtime()` welds with an absolute ε of 1e-6, whatever the model's units. | ε = 1e-6 × max(1, bounds diagonal). Weld already requires all other attributes and morph deltas to match exactly, so seams cannot merge. Report vertex counts before and after for Sponza, RevitHouse, the dragon and BrainStem, and bump `BAKE_VERSION`. | Runtime bakes | OK |
 | D6c | The cache's pipeline identity is a hand-written string in `RuntimeGeometryLoader` that must be edited whenever `Pipelines.realtime` changes. | Derive it from code. Each op exposes `identity()` (name and parameters), and `Pipelines` exposes the realtime plan's identity, including its conditional steps. A test must fail if `realtimeOps` changes without the identity changing. | Cache correctness | OK |
-| D6d | `Pipelines` (390 lines) mixes presets, plan execution and profiling. | Split it into presets, the fast plan and profiling classes. Public signatures stay or are deprecated. | Internal | OK |
+| D6d | `Pipelines` (390 lines) mixes presets, plan execution and profiling. | Split it into presets, the fast plan and profiling classes. Migrate callers of any removed signatures. | Internal | OK |
 | D7 | `ViewFrustum` can only be built from an AABB window, so `MeshletFrustumCuller` cannot use a camera. | Build on Vectrix `geometry.FrustumIntersection`, which MeshForge already depends on: `ViewFrustum.fromViewProjection(Matrix4fc, DepthRange)` with ZERO_TO_ONE for Vulkan and Metal, plus sphere tests. The meshlet backface-cone test stays in MeshForge. Give `MeshletFrustumCuller` a camera-driven entry point. | The renderer rewrite, DynamisGPU culling | OK |
 | D8 | Scaffolding packages `ops.{raytrace,tessellation,streaming,lod}` (and their `.gpu` packages) and `ops.compress.gpu` are exported. No repository outside MeshForge imports them (checked 2026-12-03). | Use qualified exports (`exports … to` the MGI module, whose `MgiMeshDataCodec` uses them). Delete `ops.compress.gpu`, a generic Deflate wrapper with no users. `ops.cull` and `ops.cull.gpu` stay public. | None outside MeshForge | OK |
 | D10a | Placeholder Javadoc: 112 `@param … parameter value`, 165 `@return resulting value` and 141 one-line "Executes x." or "Returns x." stubs. | Real Javadoc on every type and member in exported packages. Delete the stubs elsewhere. | Javadoc jar | OK |
@@ -337,7 +327,7 @@ Do D2a to D2e.
   - same triangles and winding;
   - conservative bounds, with zero false culls.
 
-Bump the cache version and `BAKE_VERSION`. In-scope consumers must compile unchanged.
+Bump the cache version and `BAKE_VERSION`. Migrate affected in-scope consumers in the same pass.
 
 ## Phase 13. D5
 
@@ -345,7 +335,7 @@ Bump the cache version and `BAKE_VERSION`. In-scope consumers must compile uncha
   - Test that every format loads from a `ByteBuffer` with results identical to `Path`
     loading.
   - Test a `.gltf` file with external buffers loaded through a resolver.
-- **D5b:** the `forRemoval` annotations.
+- **D5b:** remove the aliases and update all in-scope callers.
 
 ## End of chunk 3
 
@@ -379,8 +369,9 @@ the meshoptimizer part of M9. Schedule M4, M2, M8 and M10 when a consumer needs 
 |---|---|---|---|---|
 | 6 | 6.1–6.4 | [Phase 6](https://github.com/ljramones/MeshForge/pull/12) | [b266031](https://github.com/ljramones/MeshForge/commit/b266031) | Five geometry CRCs match `223db1e`. PLY imports UVs and colors. Bake 8 golden OBJ CRC32C is 3607498041. The PR records timing, fixture and cache-upgrade checks. |
 | 6b | Top-left UV origin and tangent handedness | [Phase 6b](https://github.com/ljramones/MeshForge/pull/13) | [05af773](https://github.com/ljramones/MeshForge/commit/05af773) | CRC32C after the generated sign correction is 369975342 for the grid, 2617240569 for Sponza, 1044745770 for Holodeck and 2227128858 for the bake 9 OBJ. Both crease-normal goldens retain their Phase 6 values. Both tracked MGI fixtures contain only positions. |
-| 7 | Release 1.3.0 | [Phase 7](https://github.com/ljramones/MeshForge/pull/14) | | GitHub Maven bundle, reproducibility check and seven local consumer dry runs. |
-| 8 | Seven consumers | | | |
+| 7 | Release 1.3.0 | [Phase 7](https://github.com/ljramones/MeshForge/pull/14) | [dc59824](https://github.com/ljramones/MeshForge/commit/dc59824) | Superseded draft. GitHub Maven bundle, reproducibility check and seven local consumer dry runs. |
+| 7 rebuild | Vectrix 4.1.0 | [Rebuild](https://github.com/ljramones/MeshForge/pull/15) | | Replacement 1.3.0 bundle requires owner publication. |
+| 8 | Seven MeshForge consumers and four Vectrix-only upgrades | | | |
 | 9 | D8 D7 | | | |
 | 10 | D1 | | | |
 | 11 | D6 | | | |

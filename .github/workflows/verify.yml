@@ -12,6 +12,14 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Install Vectrix 4.1.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output vectrix.zip \
+            https://github.com/ljramones/vectrix/releases/download/v4.1.0/vectrix-4.1.0-maven.zip
+          echo 'ec7321e0e8c98859a84167aec7307f6880d1246f1b096841cee627be6c47abc8  vectrix.zip' | sha256sum --check
+          unzip -q vectrix.zip
+          sh vectrix-4.1.0/install.sh
       - name: Build and test the reactor
         run: mvn -B -ntp clean install
       - name: Install ripgrep for the source import check
