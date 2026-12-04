@@ -31,7 +31,9 @@ and defines the G0–G3 and N0–N1 phases. It takes precedence wherever the doc
    - Dry runs use a fresh `-Dmaven.repo.local`, seeded only from bundles.
    - Local builds use `-SNAPSHOT`, never a released version.
    - You may publish GitHub releases yourself once the bundle is built twice byte-identical and the
-     public download verifies. **Exception: MeshForge 2.0.0 stops for review before publication.**
+     public download verifies. **The Phase 16 platform release stops for owner review as a whole.**
+     Prepare its bundles as drafts, verify their checksums against the BOM, and request one review
+     before publishing any of them. [Release milestones](dynamis-restructure-amendment-2026-12-04.md#releases)
 5. **Test first.**
    - Each moved or deleted facility gets a test proving its replacement behaves the same.
    - Each fixed gap gets a test that failed before the fix.
@@ -308,8 +310,10 @@ gives OBJ, STL, PLY and OFF `ByteBuffer` and `InputStream` loading.
   dependency on a higher layer fails the build. Every in-scope repository passes it in CI.
 - **Docs:** update the architecture docs for every move above.
 - **Releases:**
-  - Publish every changed library, including NNJava and DynamisGPU, after verification.
-  - Prepare **MeshForge 2.0.0** with its upgrade notes, and **stop before publishing**.
+  - Prepare drafts for all changed libraries and the first `dynamis-bom`, including MeshForge 2.0.0
+    with its upgrade notes, DynamisGPU 2.0.0, and NNJava's first release on it.
+  - Verify the BOM-pinned versions and SHA-256s together and stop before publishing the set.
+    [Dynamis 1.0 platform release](dynamis-restructure-amendment-2026-12-04.md#coordinated-platform-release-phase-16-chunk-4)
 
 **Acceptance:**
 - Zero layering violations in scope.

@@ -34,10 +34,50 @@ Source: the DynamisGPU library review (`DynamisGPU/docs/library-review-2026-12-0
 
 | Chunk | Steps, in order | Review stop |
 |---|---|---|
-| 1 | D0 (done) → L1 → **G0** → **G1** → Phases 9, 10 and 11 | After Phase 11 |
-| 2 | L2 → **B20 move (with N0)** → L3 → **N1** → **G2** → Phases 12 and 13 → **GPU meshlet culling kernel** | After the culling kernel |
+| 1 | D0 (done) → L1 → **G0** → **G1** → Phases 9, 10 and 11 → **DynamisGPU 1.17.0** → consumer upgrades | After the consumer upgrades |
+| 2 | L2 → **B20 move (with N0)** → L3 → **N1** → **G2** → Phases 12 and 13 → **GPU meshlet culling kernel**. Publish verified DynamisGPU 2.0.0-alpha.N pre-releases when NNJava CI needs them during the move. | After the culling kernel |
 | 3 | Phases 14 and 15 → **G3** | After G3 |
-| 4 | Phase 16, which now also releases NNJava and DynamisGPU | Before MeshForge 2.0.0 is published |
+| 4 | Phase 16 → coordinated **Dynamis 1.0** platform release | All release drafts verified together, before publication |
+
+## Releases
+
+### DynamisGPU 1.17.0 and its consumers (end of Chunk 1)
+
+Publish the verified 1.17.0 bundle at the end of Chunk 1, after G1. It includes the MeshForge 1.3.0
+connector work already on `main` (11 commits past 1.16.0), the G1 correctness fixes, validation in CI,
+and removal of the archived evidence. The connector maps `UNORM16X2`, accepts padded index buffers
+and uses Vectrix 4.1. The storage-identity query adds public API, making this a minor release.
+
+The published 1.16.0 connector predates MeshForge 1.3.0's `UNORM16x2` format. Review finding 1 can
+silently corrupt numerical results when distinct buffers share a descriptor.
+
+After publication, upgrade these consumers in the same chunk and pin the verified bundle SHA-256 in CI.
+
+| Consumers | Change |
+|---|---|
+| DynamisSky, DynamisTerrain, DynamisPhysics, DynamisVFX | Upgrade DynamisGPU from 1.16.0 to 1.17.0. |
+| NNJava | Upgrade from 1.14.1 to 1.17.0, including `nnjava-gguf-metal`. Replace its local `1.15.0-step12-SNAPSHOT` pin so every NNJava module builds from release bundles. |
+
+### DynamisGPU 2.0.0-alpha.N (Chunk 2)
+
+Cut a GitHub pre-release only when NNJava CI needs an intermediate bundle containing
+`dynamis-gpu-kernels` after the ML primitives move out. Apply full release verification to each
+pre-release. Consumers outside NNJava stay on 1.17.0 during this move.
+
+### Coordinated platform release (Phase 16, Chunk 4)
+
+Prepare all of the following as GitHub release drafts and verify the complete set against the BOM.
+
+| Component | Release contents |
+|---|---|
+| DynamisGPU 2.0.0 | ML primitives moved to NNJava, `dynamis-gpu-kernels`, one Vulkan stack, a backend-neutral API module, device profiles, the reusable GPU CI workflow and the G2 fixes |
+| NNJava | Its first release built on DynamisGPU 2.0.0 |
+| MeshForge | 2.0.0 |
+| Other restructured libraries | A release of every library changed by the restructure |
+| `dynamis-bom` | Its first release, with the platform number **Dynamis 1.0**, pinning each library's own version and verified bundle SHA-256 |
+
+Stop for a single owner review before publishing any member of the set. After Dynamis 1.0,
+DynamisGPU roadmap milestones R1–R5 ship as 2.x minor releases.
 
 ## G0. Finish everything on `main`
 
@@ -123,8 +163,8 @@ dispatch them, their manifests, conformance suites and benchmarks. They go into 
 | General algorithms (scan, reduce, gather, elementwise, cast) | `dynamis-gpu-kernels` |
 
 **N0, NNJava's integration:**
-- `nnjava-backend-vectrix-gpu` and the rest of NNJava move from DynamisGPU 1.14.1 to the current
-  DynamisGPU bundle, including L3's `dynamis-gpu-kernels`.
+- Starting from Chunk 1's DynamisGPU 1.17.0 upgrade, `nnjava-backend-vectrix-gpu` and the rest of
+  NNJava adopt the verified Chunk 2 pre-release when they need L3's `dynamis-gpu-kernels`.
 - **CI:** NNJava calls DynamisGPU's reusable GPU workflow (lavapipe, Metal and MoltenVK, with validation
   layers) instead of defining its own jobs. Publish that workflow in DynamisGPU as part of this step, ahead
   of the rest of G3.
