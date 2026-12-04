@@ -1,11 +1,5 @@
 package org.dynamisengine.meshforge.loader;
 
-import org.dynamisengine.meshforge.loader.gltf.read.MeshoptCompressionFilter;
-import org.dynamisengine.meshforge.loader.gltf.read.MeshoptCompressionMode;
-import org.dynamisengine.meshforge.loader.gltf.read.MeshoptDecodeRequest;
-import org.dynamisengine.meshforge.loader.gltf.read.MeshoptDecodeResult;
-import org.dynamisengine.meshforge.loader.gltf.read.MeshoptDecoder;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -31,99 +25,87 @@ final class GltfBufferOps {
     record GlbDocument(String json, byte[] binChunk) {
     }
 
-    static List<byte[]> decodeBuffers(Map<String, Object> root, Path path, byte[] embeddedBin) throws IOException {
-        List<Map<String, Object>> buffers = GltfMeshLoader.listOfObjects(root.get("buffers"), "buffers");
+    static void checkExtensions(Map<String, Object> root, List<Map<String, Object>> views) throws IOException {
+        for (String field : List.of("extensionsRequired", "extensionsUsed")) {
+            if (!(root.getOrDefault(field, List.of()) instanceof List<?> names)) throw new IOException("Expected array for " + field);
+            for (Object name : names) {
+                rejectMeshopt(name);
+                if (field.equals("extensionsRequired") && !"KHR_mesh_quantization".equals(name))
+                    throw new IOException("Unsupported required extension " + name);
+            }
+        }
+        for (var view : views) {
+            if (view.containsKey("extensions")) {
+                for (String name : GltfMeshLoader.asObject(view.get("extensions"), "bufferView.extensions").keySet()) rejectMeshopt(name);
+            }
+        }
+    }
+
+    private static void rejectMeshopt(Object name) throws IOException {
+        if ("KHR_meshopt_compression".equals(name) || "EXT_meshopt_compression".equals(name)) {
+            throw new IOException("meshopt compression is not supported yet");
+        }
+    }
+
+    static List<byte[]> decodeBuffers(Map<String, Object> root, Path path, byte[] embeddedBin, MeshLoadOptions options) throws IOException {
+        var buffers = GltfMeshLoader.listOfObjects(root.getOrDefault("buffers", List.of()), "buffers");
         List<byte[]> out = new ArrayList<>(buffers.size());
-        for (int i = 0; i < buffers.size(); i++) {
-            Map<String, Object> buffer = buffers.get(i);
-            Object uriValue = buffer.get("uri");
-            if (uriValue == null) {
-                if (embeddedBin != null && i == 0) {
-                    out.add(embeddedBin);
-                    continue;
+        long total = 0;
+        for (var buffer : buffers) {
+            if (buffer.containsKey("extensions")) {
+                for (String name : GltfMeshLoader.asObject(buffer.get("extensions"), "buffer.extensions").keySet()) rejectMeshopt(name);
+            }
+            int length = options.arrayLength(GltfMeshLoader.requiredInt(buffer, "byteLength"), "buffer");
+            total += length;
+            if (total > options.maxDecodedBytes()) throw new IOException("Buffers exceed decoded byte limit");
+            byte[] bytes;
+            if (!buffer.containsKey("uri")) {
+                if (!out.isEmpty() || embeddedBin == null || embeddedBin.length < length || embeddedBin.length - length > 3)
+                    throw new IOException("Invalid embedded BIN buffer");
+                bytes = embeddedBin.length == length ? embeddedBin : java.util.Arrays.copyOf(embeddedBin, length);
+            } else {
+                String uri = GltfMeshLoader.asString(buffer.get("uri"), "uri");
+                if (uri.startsWith("data:")) {
+                    int comma = uri.indexOf(',');
+                    if (comma < 0 || !uri.substring(0, comma).endsWith(";base64")
+                            || uri.length() - comma - 1L > 4L * ((length + 2L) / 3))
+                        throw new IOException("Invalid data URI or buffer length");
+                    bytes = Base64.getDecoder().decode(uri.substring(comma + 1));
+                } else {
+                    var ref = java.net.URI.create(uri);
+                    if (ref.isAbsolute() || ref.getAuthority() != null || ref.getQuery() != null || ref.getFragment() != null
+                            || Path.of(ref.getPath()).isAbsolute()) throw new IOException("Expected relative buffer URI");
+                    Path directory = path.toAbsolutePath().getParent().toRealPath();
+                    Path file = directory.resolve(ref.getPath()).toRealPath();
+                    if (!file.startsWith(directory)) throw new IOException("External buffer outside asset directory");
+                    if (java.nio.file.Files.size(file) != length) throw new IOException("External buffer length mismatch");
+                    bytes = java.nio.file.Files.readAllBytes(file);
                 }
-                throw new IOException("buffers[" + i + "] is missing uri and no embedded BIN chunk is available");
             }
-            String uri = GltfMeshLoader.asString(uriValue, "buffers[" + i + "].uri");
-            if (!uri.startsWith("data:")) {
-                throw new IOException("Only data URI buffers are supported for now: " + path);
-            }
-            int comma = uri.indexOf(',');
-            if (comma < 0 || !uri.substring(0, comma).contains(";base64")) {
-                throw new IOException("Unsupported data URI format in buffers[" + i + "]");
-            }
-            String payload = uri.substring(comma + 1);
-            byte[] decoded;
-            try {
-                decoded = Base64.getDecoder().decode(payload);
-            } catch (IllegalArgumentException ex) {
-                throw new IOException("Invalid base64 buffer payload in buffers[" + i + "]", ex);
-            }
-            out.add(decoded);
+            if (bytes.length != length) throw new IOException("Buffer byteLength mismatch");
+            out.add(bytes);
         }
         return out;
     }
 
-    static GltfAccessorOps.ViewData resolveViewData(
-        List<Map<String, Object>> bufferViews,
-        List<byte[]> buffers,
-        int viewIndex,
-        MeshLoadOptions options
-    ) throws IOException {
-        if (viewIndex < 0 || viewIndex >= bufferViews.size()) {
-            throw new IOException("bufferView index out of range: " + viewIndex);
-        }
-        Map<String, Object> view = bufferViews.get(viewIndex);
-        int defaultStride = GltfMeshLoader.numberAsInt(view.get("byteStride"), "bufferView.byteStride", 0);
-
-        @SuppressWarnings("unchecked")
-        Map<String, Object> exts = (Map<String, Object>) view.get("extensions");
-        if (exts != null && exts.containsKey("KHR_meshopt_compression")) {
-            if (!options.meshoptDecodeEnabled()) {
-                throw new IOException("gltf/glb uses KHR_meshopt_compression but meshopt decode is disabled");
-            }
-            @SuppressWarnings("unchecked")
-            Map<String, Object> meshopt = GltfMeshLoader.asObject(exts.get("KHR_meshopt_compression"), "KHR_meshopt_compression");
-            int sourceBufferIndex = GltfMeshLoader.numberAsInt(meshopt.get("buffer"), "meshopt.buffer");
-            int sourceOffset = GltfMeshLoader.numberAsInt(meshopt.get("byteOffset"), "meshopt.byteOffset", 0);
-            int sourceLength = GltfMeshLoader.numberAsInt(meshopt.get("byteLength"), "meshopt.byteLength");
-            int count = GltfMeshLoader.numberAsInt(meshopt.get("count"), "meshopt.count");
-            int byteStride = GltfMeshLoader.numberAsInt(meshopt.get("byteStride"), "meshopt.byteStride");
-            String modeRaw = GltfMeshLoader.asString(meshopt.get("mode"), "meshopt.mode");
-            String filterRaw = GltfMeshLoader.asString(meshopt.get("filter"), "meshopt.filter");
-            int decompressedSize = GltfMeshLoader.numberAsInt(view.get("byteLength"), "bufferView.byteLength");
-
-            byte[] sourceBuffer = bufferAt(buffers, sourceBufferIndex);
-            if (sourceOffset < 0 || sourceLength < 0 || sourceOffset + sourceLength > sourceBuffer.length) {
-                throw new IOException("meshopt source range is out of bounds");
-            }
-            byte[] compressed = new byte[sourceLength];
-            System.arraycopy(sourceBuffer, sourceOffset, compressed, 0, sourceLength);
-
-            MeshoptDecodeResult decoded = MeshoptDecoder.decode(new MeshoptDecodeRequest(
-                compressed,
-                decompressedSize,
-                count,
-                byteStride,
-                MeshoptCompressionMode.fromString(modeRaw),
-                MeshoptCompressionFilter.fromString(filterRaw)
-            ));
-            return new GltfAccessorOps.ViewData(decoded.data(), decoded.byteStride());
-        }
-
-        int bufferIndex = GltfMeshLoader.numberAsInt(view.get("buffer"), "bufferView.buffer");
-        int byteOffset = GltfMeshLoader.numberAsInt(view.get("byteOffset"), "bufferView.byteOffset", 0);
-        int byteLength = GltfMeshLoader.numberAsInt(view.get("byteLength"), "bufferView.byteLength");
-        byte[] source = bufferAt(buffers, bufferIndex);
-        if (byteOffset < 0 || byteLength < 0 || byteOffset + byteLength > source.length) {
-            throw new IOException("bufferView range is out of bounds");
-        }
-        byte[] dataOut = new byte[byteLength];
-        System.arraycopy(source, byteOffset, dataOut, 0, byteLength);
-        return new GltfAccessorOps.ViewData(dataOut, defaultStride);
+    static GltfAccessorOps.ViewData resolveViewData(List<Map<String, Object>> views, List<byte[]> buffers,
+                                                    int index) throws IOException {
+        if (index < 0 || index >= views.size()) throw new IOException("Invalid bufferView index " + index);
+        var view = views.get(index);
+        byte[] source = bufferAt(buffers, GltfMeshLoader.requiredInt(view, "buffer"));
+        int offset = GltfMeshLoader.numberAsInt(view.get("byteOffset"), "byteOffset", 0);
+        int length = GltfMeshLoader.requiredInt(view, "byteLength");
+        checkViewRange(source.length, offset, length);
+        int stride = GltfMeshLoader.numberAsInt(view.get("byteStride"), "byteStride", 0);
+        if (stride < 0) throw new IOException("Invalid bufferView stride");
+        return new GltfAccessorOps.ViewData(source, offset, length, stride);
     }
 
-    static GlbDocument parseGlb(Path path, byte[] bytes) throws IOException {
+    static void checkViewRange(int available, int offset, int length) throws IOException {
+        if (offset < 0 || length < 0 || (long) offset + length > available) throw new IOException("bufferView range is out of bounds");
+    }
+
+    static GlbDocument parseGlb(Path path, byte[] bytes, MeshLoadOptions options) throws IOException {
         if (bytes.length < 20) {
             throw new IOException("Invalid GLB (too small): " + path);
         }
@@ -149,6 +131,7 @@ final class GltfBufferOps {
             if (chunkLength < 0 || chunkLength > bb.remaining()) {
                 throw new IOException("Invalid GLB chunk length: " + chunkLength);
             }
+            if (chunkType == GLB_CHUNK_BIN) options.arrayLength(chunkLength, "GLB binary chunk");
             byte[] chunkData = new byte[chunkLength];
             bb.get(chunkData);
             if (chunkType == GLB_CHUNK_JSON && jsonChunk == null) {

@@ -25,13 +25,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class RuntimeGeometryLoaderTest {
 
     @Test
+    void equivalentCustomRegistriesReusePersistedBake(@TempDir Path dir) throws Exception {
+        var file = writeMinimalObj(dir.resolve("asset.obj"));
+        var first = MeshLoaders.builder().register("obj", org.dynamisengine.meshforge.loader.MeshLoaderFactory.obj())
+            .register("gltf", new org.dynamisengine.meshforge.loader.GltfMeshLoader()).build();
+        var reopened = MeshLoaders.builder().register("gltf", new org.dynamisengine.meshforge.loader.GltfMeshLoader())
+            .register("obj", org.dynamisengine.meshforge.loader.MeshLoaderFactory.obj()).build();
+        assertEquals(RuntimeGeometryLoader.Source.REBUILT, new RuntimeGeometryLoader(first, Packers.realtimeFast()).load(file).source());
+        assertEquals(RuntimeGeometryLoader.Source.CACHE, new RuntimeGeometryLoader(reopened, Packers.realtimeFast()).load(file).source());
+    }
+
+    @Test
     void rebuildsForOlderSourceAndDifferentRegistry(@TempDir Path dir) throws Exception {
         Path source = writeMinimalObj(dir.resolve("triangle.obj"));
         var loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
         loader.load(source);
         Files.setLastModifiedTime(source, FileTime.from(Instant.now().minusSeconds(500)));
         assertEquals(RuntimeGeometryLoader.Source.REBUILT, loader.load(source).source());
-        var other = new RuntimeGeometryLoader(MeshLoaders.defaultsLegacy(), Packers.realtime());
+        var other = new RuntimeGeometryLoader(MeshLoaders.builder().register("obj", org.dynamisengine.meshforge.loader.MeshLoaderFactory.obj()).build("different/1"), Packers.realtime());
         assertEquals(RuntimeGeometryLoader.Source.REBUILT, other.load(source).source());
     }
 

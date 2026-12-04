@@ -38,42 +38,6 @@ class MeshLoadersTest {
     }
 
     @Test
-    void gltfMeshoptDetectionHonorsDecodeOption(@TempDir Path tempDir) throws Exception {
-        Path file = tempDir.resolve("mesh.gltf");
-        Files.writeString(file, """
-            {
-              "asset": {"version":"2.0"},
-              "buffers": [],
-              "bufferViews": [{
-                "byteLength": 12,
-                "extensions": {
-                  "KHR_meshopt_compression": {
-                    "buffer": 0,
-                    "byteOffset": 0,
-                    "byteLength": 12,
-                    "byteStride": 12,
-                    "count": 1,
-                    "mode": "ATTRIBUTES",
-                    "filter": "NONE"
-                  }
-                }
-              }],
-              "accessors": [{"bufferView": 0, "componentType": 5126, "count": 1, "type": "VEC3"}],
-              "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}]
-            }
-            """, StandardCharsets.UTF_8);
-
-        MeshLoaders loaders = MeshLoaders.planned();
-        MeshLoadOptions disabled = MeshLoadOptions.builder().meshoptDecodeEnabled(false).build();
-        IOException disabledEx = assertThrows(IOException.class, () -> loaders.load(file, disabled));
-        assertTrue(disabledEx.getMessage().contains("meshopt decode is disabled"));
-
-        MeshLoadOptions enabled = MeshLoadOptions.builder().meshoptDecodeEnabled(true).build();
-        IOException enabledEx = assertThrows(IOException.class, () -> loaders.load(file, enabled));
-        assertTrue(enabledEx.getMessage().contains("buffer index out of range"));
-    }
-
-    @Test
     void gltfWithoutMeshoptReturnsNotImplementedPlaceholder(@TempDir Path tempDir) throws Exception {
         Path file = tempDir.resolve("plain.gltf");
         Files.writeString(file, """
@@ -84,7 +48,7 @@ class MeshLoadersTest {
 
         MeshLoaders loaders = MeshLoaders.planned();
         IOException ex = assertThrows(IOException.class, () -> loaders.load(file, MeshLoadOptions.defaults()));
-        assertTrue(ex.getMessage().contains("buffers"));
+        assertTrue(ex.getMessage().contains("accessors"));
     }
 
     @Test

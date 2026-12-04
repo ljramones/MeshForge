@@ -5,9 +5,9 @@ public class ObjRepro {
     static void run(String label, Path dir, String obj) throws Exception {
         Path f = Files.writeString(dir.resolve(label + ".obj"), obj);
         for (int which = 0; which < 2; which++) {
-            String name = which == 0 ? "fast" : "legacy";
+            String name = which == 0 ? "fast" : "registry";
             try {
-                var m = which == 0 ? FastObjMeshLoader.load(f) : ObjMeshLoader.load(f);
+                var m = which == 0 ? FastObjMeshLoader.load(f) : MeshLoaders.defaults().load(f);
                 StringBuilder sb = new StringBuilder();
                 sb.append("verts=").append(m.vertexCount()).append(" idx=").append(java.util.Arrays.toString(m.indicesOrNull()));
                 sb.append(" hasUV=").append(m.has(AttributeSemantic.UV, 0)).append(" hasN=").append(m.has(AttributeSemantic.NORMAL, 0));
@@ -31,6 +31,6 @@ public class ObjRepro {
         run("concave", dir, "v 0 0 0\nv 2 1 0\nv 0 2 0\nv 1 1 0\nf 1 2 3 4\n");
         long t0 = System.nanoTime();
         run("hugeexp", dir, "v 1e2000000000 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
-        System.out.println("hugeexp fast+legacy ms=" + (System.nanoTime() - t0) / 1_000_000);
+        System.out.println("hugeexp fast+registry ms=" + (System.nanoTime() - t0) / 1_000_000);
     }
 }

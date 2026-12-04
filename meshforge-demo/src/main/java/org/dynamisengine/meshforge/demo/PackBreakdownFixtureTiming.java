@@ -30,14 +30,11 @@ public final class PackBreakdownFixtureTiming {
     }
 
     public static void main(String[] args) throws Exception {
-        boolean fastLoader = true;
         boolean packMinimal = false;
         String fixtureFilter = null;
         for (String arg : args) {
-            if ("--legacy".equals(arg)) {
-                fastLoader = false;
-            } else if ("--fast".equals(arg)) {
-                fastLoader = true;
+            if ("--legacy".equals(arg) || "--fast".equals(arg)) {
+                continue; // Compatibility flags now select the same OBJ parser.
             } else if ("--pack-minimal".equals(arg)) {
                 packMinimal = true;
             } else if (arg.startsWith("--fixture=")) {
@@ -64,11 +61,11 @@ public final class PackBreakdownFixtureTiming {
             return;
         }
 
-        MeshLoaders loaders = fastLoader ? MeshLoaders.defaultsFast() : MeshLoaders.defaultsLegacy();
+        MeshLoaders loaders = MeshLoaders.defaults();
         List<Row> rows = new ArrayList<>();
 
         System.out.println(
-            "Pack breakdown (" + (fastLoader ? "fast" : "legacy") +
+            "Pack breakdown (default" +
                 " loader, " + (packMinimal ? "minimal" : "realtime") + " pack spec, " +
                 "median + p95 over " + TIMED_RUNS +
                 " timed runs after " + WARMUP_RUNS + " warmup runs)"
@@ -97,7 +94,7 @@ public final class PackBreakdownFixtureTiming {
 
         Path outDir = Path.of("perf", "results");
         Files.createDirectories(outDir);
-        Path outFile = outDir.resolve("pack-breakdown-" + (fastLoader ? "fast" : "legacy") + "-" + LocalDateTime.now().format(TS) + ".csv");
+        Path outFile = outDir.resolve("pack-breakdown-default-" + LocalDateTime.now().format(TS) + ".csv");
         writeCsv(outFile, rows);
         System.out.println();
         System.out.println("Results written to: " + outFile.toAbsolutePath());

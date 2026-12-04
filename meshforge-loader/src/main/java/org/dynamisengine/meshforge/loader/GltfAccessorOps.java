@@ -21,7 +21,7 @@ final class GltfAccessorOps {
     private GltfAccessorOps() {
     }
 
-    record ViewData(byte[] data, int byteStride) {
+    record ViewData(byte[] data, int offset, int length, int byteStride) {
     }
 
     record AccessorData(
@@ -53,7 +53,7 @@ final class GltfAccessorOps {
         String type = GltfMeshLoader.asString(accessor.get("type"), "accessor.type");
         Integer viewIndex = GltfMeshLoader.numberAsInt(accessor.get("bufferView"), "accessor.bufferView");
         int accessorByteOffset = GltfMeshLoader.numberAsInt(accessor.get("byteOffset"), "accessor.byteOffset", 0);
-        if (count == null || componentType == null || viewIndex == null) {
+        if (count == null || componentType == null) {
             throw new IOException("Accessor is missing required fields");
         }
         if (count < 0) {
@@ -63,19 +63,58 @@ final class GltfAccessorOps {
             throw new IOException("Accessor byteOffset must be >= 0");
         }
 
-        ViewData viewData = GltfBufferOps.resolveViewData(bufferViews, buffers, viewIndex, options);
         int compCount = componentCount(type);
         int compSize = componentSize(componentType);
         int packedStride = compCount * compSize;
-        int stride = viewData.byteStride() > 0 ? viewData.byteStride() : packedStride;
-        if (stride < packedStride) {
-            throw new IOException("Accessor stride is smaller than packed element size");
+        int length = options.arrayLength((long) count * packedStride, "accessor bytes");
+        ViewData viewData = viewIndex == null ? null : GltfBufferOps.resolveViewData(bufferViews, buffers, viewIndex);
+        if (viewData == null && accessorByteOffset != 0) {
+            throw new IOException("Accessor without bufferView has a byteOffset");
         }
-        ensureAccessorRangeFits(viewData.data().length, accessorByteOffset, count, stride, packedStride);
+        int stride = viewData != null && viewData.byteStride() != 0 ? viewData.byteStride() : packedStride;
+        if (stride < packedStride) throw new IOException("Accessor stride is smaller than its element");
+        if (viewData != null) {
+            ensureAccessorRangeFits(viewData.length(), accessorByteOffset, count, stride, packedStride);
+            accessorByteOffset += viewData.offset();
+        }
+        byte[] data;
+        if (accessor.containsKey("sparse")) {
+            var sparse = GltfMeshLoader.asObject(accessor.get("sparse"), "sparse");
+            int patches = GltfMeshLoader.requiredInt(sparse, "count");
+            if (patches < 1 || patches > count) throw new IOException("Invalid sparse count");
+            var indices = GltfMeshLoader.asObject(sparse.get("indices"), "sparse.indices");
+            var values = GltfMeshLoader.asObject(sparse.get("values"), "sparse.values");
+            int typeId = GltfMeshLoader.requiredInt(indices, "componentType");
+            if (typeId != 5121 && typeId != 5123 && typeId != 5125) throw new IOException("Invalid sparse index type");
+            int width = componentSize(typeId);
+            var idx = sparseView(indices, bufferViews, buffers, patches, width);
+            var val = sparseView(values, bufferViews, buffers, patches, packedStride);
+            int indexStart = idx.position();
+            int previous = -1;
+            for (int i = 0; i < patches; i++) {
+                int vertex = sparseIndex(idx, width);
+                if (vertex <= previous || vertex >= count) throw new IOException("Invalid sparse vertex index");
+                previous = vertex;
+            }
+            data = new byte[length];
+            if (viewData != null) {
+                for (int i = 0; i < count; i++) {
+                    System.arraycopy(viewData.data(), accessorByteOffset + i * stride, data, i * packedStride, packedStride);
+                }
+            }
+            idx.position(indexStart);
+            for (int i = 0; i < patches; i++) val.get(data, sparseIndex(idx, width) * packedStride, packedStride);
+            stride = packedStride;
+            accessorByteOffset = 0;
+        } else {
+            // An accessor with no view and no patches repeats a single zero element.
+            data = viewData == null ? new byte[packedStride] : viewData.data();
+            if (viewData == null) stride = 0;
+        }
         boolean normalized = Boolean.TRUE.equals(accessor.get("normalized"));
         return new AccessorData(
-            viewData.data(),
-            ByteBuffer.wrap(viewData.data()).order(ByteOrder.LITTLE_ENDIAN),
+            data,
+            ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN),
             accessorByteOffset,
             count,
             componentType,
@@ -86,6 +125,23 @@ final class GltfAccessorOps {
         );
     }
 
+    private static int sparseIndex(ByteBuffer indices, int width) {
+        return switch (width) {
+            case 1 -> Byte.toUnsignedInt(indices.get());
+            case 2 -> Short.toUnsignedInt(indices.getShort());
+            default -> indices.getInt();
+        };
+    }
+
+    private static ByteBuffer sparseView(Map<String, Object> spec, List<Map<String, Object>> views,
+                                         List<byte[]> buffers, int count, int width) throws IOException {
+        var view = GltfBufferOps.resolveViewData(views, buffers, GltfMeshLoader.requiredInt(spec, "bufferView"));
+        int offset = GltfMeshLoader.numberAsInt(spec.get("byteOffset"), "sparse.byteOffset", 0);
+        if (view.byteStride() != 0 || offset < 0) throw new IOException("Invalid sparse buffer view");
+        ensureAccessorRangeFits(view.length(), offset, count, width, width);
+        return ByteBuffer.wrap(view.data()).order(ByteOrder.LITTLE_ENDIAN).position(view.offset() + offset);
+    }
+
     static float readFloatComponent(AccessorData accessor, int index, int component) throws IOException {
         int off = accessor.byteOffset() + index * accessor.byteStride() + component * accessor.componentSize();
         if (off < 0 || off + accessor.componentSize() > accessor.data().length) {
@@ -93,6 +149,9 @@ final class GltfAccessorOps {
         }
         return switch (accessor.componentType()) {
             case COMPONENT_FLOAT -> accessor.buffer().getFloat(off);
+            case 5120 -> accessor.normalized() ? Math.max(-1f, accessor.buffer().get(off) / 127f) : accessor.buffer().get(off);
+            case 5122 -> accessor.normalized() ? Math.max(-1f, accessor.buffer().getShort(off) / 32767f) : accessor.buffer().getShort(off);
+            case COMPONENT_UNSIGNED_BYTE, COMPONENT_UNSIGNED_SHORT -> readWeightComponent(accessor, index, component);
             default -> throw new IOException("Unsupported float accessor componentType: " + accessor.componentType());
         };
     }
@@ -151,12 +210,12 @@ final class GltfAccessorOps {
     static void copyJointAttribute(
         MeshData mesh,
         AccessorData accessor,
-        Integer skinJointCount
+        Integer skinJointCount, int set
     ) throws IOException {
         if (accessor.components() != 4) {
             throw new IOException("JOINTS_0 accessor components mismatch: expected 4 got " + accessor.components());
         }
-        var view = mesh.attribute(AttributeSemantic.JOINTS, 0);
+        var view = mesh.attribute(AttributeSemantic.JOINTS, set);
         for (int i = 0; i < accessor.count(); i++) {
             for (int c = 0; c < 4; c++) {
                 int joint = readUnsignedIntComponent(accessor, i, c);
@@ -171,11 +230,11 @@ final class GltfAccessorOps {
         }
     }
 
-    static void copyWeightsAttribute(MeshData mesh, AccessorData accessor) throws IOException {
+    static void copyWeightsAttribute(MeshData mesh, AccessorData accessor, int set) throws IOException {
         if (accessor.components() != 4) {
             throw new IOException("WEIGHTS_0 accessor components mismatch: expected 4 got " + accessor.components());
         }
-        var view = mesh.attribute(AttributeSemantic.WEIGHTS, 0);
+        var view = mesh.attribute(AttributeSemantic.WEIGHTS, set);
         for (int i = 0; i < accessor.count(); i++) {
             float w0 = readWeightComponent(accessor, i, 0);
             float w1 = readWeightComponent(accessor, i, 1);
@@ -198,18 +257,6 @@ final class GltfAccessorOps {
             view.setFloat(i, 1, w1);
             view.setFloat(i, 2, w2);
             view.setFloat(i, 3, w3);
-        }
-    }
-
-    static void putIfPresent(
-        Map<String, Object> attrs,
-        String key,
-        AttributeSemantic semantic,
-        Map<AttributeSemantic, Integer> out
-    ) throws IOException {
-        Integer idx = GltfMeshLoader.numberAsInt(attrs.get(key), key + " accessor index");
-        if (idx != null) {
-            out.put(semantic, idx);
         }
     }
 
@@ -245,8 +292,8 @@ final class GltfAccessorOps {
 
     static int componentSize(int componentType) throws IOException {
         return switch (componentType) {
-            case COMPONENT_UNSIGNED_BYTE -> 1;
-            case COMPONENT_UNSIGNED_SHORT -> 2;
+            case 5120, COMPONENT_UNSIGNED_BYTE -> 1;
+            case 5122, COMPONENT_UNSIGNED_SHORT -> 2;
             case COMPONENT_UNSIGNED_INT, COMPONENT_FLOAT -> 4;
             default -> throw new IOException("Unsupported accessor componentType: " + componentType);
         };

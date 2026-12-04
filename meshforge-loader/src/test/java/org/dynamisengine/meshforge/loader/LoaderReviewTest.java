@@ -139,9 +139,32 @@ class LoaderReviewTest {
 
     @Test void loaderLimitsHaveDocumentedDefaults() throws Exception {
         var limits = MeshLoadOptions.defaults();
-        assertEquals(50_000_000, MeshLoadOptions.class.getMethod("maxVertices").invoke(limits));
-        assertEquals(150_000_000, MeshLoadOptions.class.getMethod("maxIndices").invoke(limits));
-        assertEquals(2L << 30, MeshLoadOptions.class.getMethod("maxDecodedBytes").invoke(limits));
+        assertEquals(50_000_000, limits.maxVertices());
+        assertEquals(150_000_000, limits.maxIndices());
+        assertEquals(2L << 30, limits.maxDecodedBytes());
+    }
+
+    @Test void binaryPlyHonorsEndianAndFaceFirst() throws Exception {
+        for (var order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            String format = order == ByteOrder.LITTLE_ENDIAN ? "binary_little_endian" : "binary_big_endian";
+            String header = "ply\nformat " + format + " 1.0\nelement face 1\nproperty uchar flags\n"
+                + "property list uchar int vertex_indices\nelement vertex 3\nproperty float y\nproperty float x\nproperty float z\nend_header\n";
+            var body = ByteBuffer.allocate(header.length()+50).order(order);
+            body.put(header.getBytes(java.nio.charset.StandardCharsets.US_ASCII)).put((byte)7).put((byte)3).putInt(0).putInt(1).putInt(2);
+            for (float v : new float[]{0,0,0,0,1,0,1,0,0}) body.putFloat(v);
+            var mesh = MeshLoaders.defaults().load(Files.write(dir.resolve("triangle.ply"), body.array()));
+            assertEquals(1f, mesh.attribute(POSITION,0).getFloat(1,0));
+            assertArrayEquals(new int[]{0,1,2}, mesh.indicesOrNull());
+        }
+    }
+
+    @Test void registryIdentityUsesVersionedSortedBindings() {
+        var a = MeshLoaders.builder().register("obj", MeshLoaderFactory.obj()).register("gltf", new GltfMeshLoader()).build();
+        var b = MeshLoaders.builder().register("gltf", new GltfMeshLoader()).register("obj", MeshLoaderFactory.objFast()).build();
+        assertEquals(a.cacheIdentity(), b.cacheIdentity());
+        var different = MeshLoaders.builder().register("obj", MeshLoaderFactory.stl()).register("gltf", new GltfMeshLoader()).build();
+        assertNotEquals(a.cacheIdentity(), different.cacheIdentity());
+        assertNotEquals(a.cacheIdentity(), MeshLoaders.defaults().cacheIdentity());
     }
 
     @Test void dispatcherNamesFileOnLoaderFailure() {

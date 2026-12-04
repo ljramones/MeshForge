@@ -1,51 +1,40 @@
-# Mesh Loader Status and Roadmap
+# Mesh loader formats
 
-Last updated: 2026-02-23
+`MeshLoaders.defaults()` dispatches OBJ, STL, PLY, OFF, glTF and GLB. The compatibility methods
+`defaultsFast()`, `defaultsLegacy()` and `planned()` select the same registry.
 
-## Current Loader Registry
+| Format | Geometry imported |
+|---|---|
+| OBJ | Positions, normals, UVs, material ranges, relative indices and continued lines. Vertices split at distinct position/UV/normal tuples. |
+| STL | ASCII or binary triangle lists. Path loading identifies binary files by their exact record length, including files with a `solid` binary header. |
+| PLY | ASCII, binary little-endian and binary big-endian. Element and property declarations determine the layout. Positions, normals and polygon indices are read by name. |
+| OFF | Polygons with inline or separate counts. The `ST`, `C`, `N`, `4` and `n` prefixes describe texture coordinates, colors, normals, homogeneous coordinates and dimension. |
+| glTF / GLB | Indexed and unindexed triangles, strips and fans, sparse and normalized accessors, quantized geometry, attribute sets, skinning attributes, morphs and material ranges. |
 
-`MeshLoaders.defaults()` (production default):
-- `obj` -> fast OBJ loader
-- `stl`
-- `ply`
-- `off`
+Polygon import preserves corner bindings and winding when triangulating concave faces.
+GLB BIN chunks, base64 buffers and relative external buffers inside the asset directory are supported.
+The glTF registry path bakes the default scene and reverses reflected triangle winding.
+`GltfMeshLoader.loadMeshes(path, options)` returns mesh definitions in local coordinates.
+Points and lines contribute to a per-load skipped-primitive count logged at DEBUG.
 
-`MeshLoaders.defaultsLegacy()`:
-- `obj` -> legacy line-based OBJ loader
-- `stl`
-- `ply`
-- `off`
+Files that declare `EXT_meshopt_compression` or `KHR_meshopt_compression` require preprocessing
+with a conforming decoder. The loader checks required extensions and reports the file path on failure.
 
-`MeshLoaders.planned()`:
-- includes `gltf`/`glb` and a larger extension registry
-- unsupported formats fail with explicit "not implemented yet" errors
+## Import limits and caches
 
-## Implemented Formats
+`MeshLoadOptions.builder()` accepts `maxVertices`, `maxIndices` and `maxDecodedBytes`.
+Defaults are 50 million vertices, 150 million indices and 2 GiB. Individual Java arrays and mappings
+also obey the JVM's size limits. JSON nesting is limited to 64 containers.
 
-- OBJ (legacy + fast parser)
-- STL (ASCII + binary)
-- PLY (ASCII polygon triangulation)
-- OFF (polygon triangulation)
-- glTF / glb (loader implemented; available via planned registry or direct loader use)
+Give custom registries a versioned identity with `build("my-importers/1")`. Change the identity
+whenever the configuration can change imported geometry. The deprecated unnamed builder derives a
+stable identity for named stateless loaders. Lambdas and configured instances get an isolated
+identity when the caller omits one.
 
-## glTF Notes
+The runtime sidecar tracks the main asset file. After editing only an external glTF buffer,
+call `RuntimeGeometryLoader.load(path, true)` to rebuild it.
 
-- Geometry attributes supported
-- Skinning attributes (`JOINTS_0` / `WEIGHTS_0`) supported
-- Morph target ingestion supported
-- Validation guardrails for accessor bounds/count/stride are in place
+## Planned formats
 
-## Unsupported Planned Formats (explicit placeholders)
-
-- DAE, X3D, 3MF, WRL
-- USD/USDA/USDC/USDZ
-- DXF, 3DS
-- Maya ASCII (`.ma`)
-- STEP/STP, IGES/IGS
-- FXML
-
-## Near-term Loader Work
-
-- Expand glTF conformance coverage and fixtures
-- Add format-specific parity tests between default and legacy OBJ where relevant
-- Continue fail-fast validation for malformed/truncated files
+DAE, X3D, 3MF, WRL, USD variants, DXF, 3DS, Maya ASCII, STEP, IGES and FXML have placeholder
+registrations that identify the format in the import error.

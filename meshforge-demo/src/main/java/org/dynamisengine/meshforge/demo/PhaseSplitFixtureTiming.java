@@ -32,7 +32,6 @@ public final class PhaseSplitFixtureTiming {
     }
 
     public static void main(String[] args) throws Exception {
-        boolean fastLoader = true;
         boolean profilePack = false;
         boolean profileParse = false;
         boolean packMinimal = false;
@@ -41,10 +40,8 @@ public final class PhaseSplitFixtureTiming {
         int warmupRuns = DEFAULT_WARMUP_RUNS;
         int timedRuns = DEFAULT_TIMED_RUNS;
         for (String arg : args) {
-            if ("--legacy".equals(arg)) {
-                fastLoader = false;
-            } else if ("--fast".equals(arg)) {
-                fastLoader = true;
+            if ("--legacy".equals(arg) || "--fast".equals(arg)) {
+                continue; // Compatibility flags now select the same OBJ parser.
             } else if ("--profile-pack".equals(arg)) {
                 profilePack = true;
             } else if ("--profile-parse".equals(arg)) {
@@ -86,12 +83,12 @@ public final class PhaseSplitFixtureTiming {
             return;
         }
 
-        MeshLoaders loaders = fastLoader ? MeshLoaders.defaultsFast() : MeshLoaders.defaultsLegacy();
+        MeshLoaders loaders = MeshLoaders.defaults();
         List<TimingStats> all = new ArrayList<>();
-        FastObjMeshLoader.setParseProfilingEnabled(fastLoader && profileParse);
+        FastObjMeshLoader.setParseProfilingEnabled(profileParse);
         try {
             System.out.println(
-                "Phase-split timing (" + (fastLoader ? "fast" : "legacy") +
+                "Phase-split timing (default" +
                     ", " + (packMinimal ? "minimal" : "realtime") + " pack spec" +
                     ", " + (parseOnly ? "parse-only" : "full phases") +
                     ", " + (profileParse ? "parse-profiled" : "parse-unprofiled") +
@@ -100,7 +97,7 @@ public final class PhaseSplitFixtureTiming {
             );
             System.out.println();
             for (Path fixture : fixtures) {
-                TimingStats stats = runFixture(loaders, fixture, packMinimal, parseOnly, fastLoader && profileParse, warmupRuns, timedRuns);
+                TimingStats stats = runFixture(loaders, fixture, packMinimal, parseOnly, profileParse, warmupRuns, timedRuns);
                 all.add(stats);
                 System.out.printf(
                     Locale.ROOT,
@@ -134,7 +131,7 @@ public final class PhaseSplitFixtureTiming {
             Path outDir = Path.of("perf", "results");
             Files.createDirectories(outDir);
             String suffix = parseOnly ? "-parse-only" : "";
-            Path outFile = outDir.resolve("phase-split-" + (fastLoader ? "fast" : "legacy") + suffix + "-" + LocalDateTime.now().format(TS) + ".csv");
+            Path outFile = outDir.resolve("phase-split-default" + suffix + "-" + LocalDateTime.now().format(TS) + ".csv");
             writeCsv(outFile, all);
             System.out.println();
             System.out.println("Results written to: " + outFile.toAbsolutePath());

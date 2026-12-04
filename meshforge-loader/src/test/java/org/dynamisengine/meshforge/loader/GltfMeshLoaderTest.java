@@ -60,12 +60,133 @@ class GltfMeshLoaderTest {
             {"primitives":[{"attributes":{"POSITION":0}, "material":0}]}
             """;
         Path file = writePrimitiveFixture(dir, definitions);
-        assertThrows(IOException.class, () -> MeshLoaders.planned().load(file));
+        assertEquals(6, MeshLoaders.defaults().load(file).vertexCount());
         var meshes = new GltfMeshLoader().loadMeshes(file, MeshLoadOptions.defaults());
         assertEquals(2, meshes.size());
         assertEquals(List.of(new Submesh(0,3,1)), meshes.getFirst().submeshes());
         assertEquals(List.of(new Submesh(0,3,0)), meshes.getLast().submeshes());
         assertArrayEquals(new int[] {0,1,2}, meshes.getLast().indicesOrNull());
+    }
+
+    @Test
+    void rejectsBufferViewOutsideBuffer() {
+        LoaderLimits.rejectsPromptly(36, "bufferView range", () -> GltfBufferOps.checkViewRange(36, 1, 36));
+        LoaderLimits.rejectsPromptly(36, "bufferView range", () -> GltfBufferOps.checkViewRange(36, 100, 2147483600));
+    }
+
+    @Test
+    void rejectsUnsupportedMeshoptViewBeforeAllocation() {
+        var view = java.util.Map.<String, Object>of("byteLength", 2_000_000_000, "extensions",
+            java.util.Map.of("KHR_meshopt_compression", java.util.Map.of()));
+        LoaderLimits.rejectsPromptly(0, "meshopt compression is not supported yet",
+            () -> GltfBufferOps.checkExtensions(java.util.Map.of(), List.of(view)));
+    }
+
+    @Test
+    void rejectsUnsupportedMeshoptExtensionBeforeDecode() {
+        var view = java.util.Map.<String, Object>of("byteLength", 2_000_000_000);
+        var root = java.util.Map.<String, Object>of("extensionsRequired", List.of("EXT_meshopt_compression"));
+        LoaderLimits.rejectsPromptly(0, "meshopt compression is not supported yet",
+            () -> GltfBufferOps.checkExtensions(root, List.of(view)));
+    }
+
+    @Test
+    void rejectsNestingBeyondLimit(@TempDir Path dir) throws IOException {
+        String mesh = """
+            {"accessors":[{"componentType":5126,"count":3,"type":"VEC3"}],
+            "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"extras":%s}
+            """;
+        var file = dir.resolve("nested.gltf");
+        Files.writeString(file, mesh.formatted("[".repeat(63) + "0" + "]".repeat(63)));
+        assertEquals(3, MeshLoaders.defaults().load(file).vertexCount());
+        Files.writeString(file, mesh.formatted("[".repeat(64) + "0" + "]".repeat(64)));
+        LoaderLimits.rejectsPromptly((int)Files.size(file), "JSON nesting exceeds 64", () -> MeshLoaders.defaults().load(file));
+    }
+
+    @Test
+    void repeatedAttributesShareVerticesAcrossMaterialRanges(@TempDir Path dir) throws IOException {
+        String primitive = """
+            {"attributes":{"POSITION":0,"COLOR_1":2},"indices":1,"material":%d}
+            """;
+        var file = writePrimitiveFixture(dir, "{\"primitives\":[" + primitive.formatted(0) + "," + primitive.formatted(1) + "]}");
+        // 3 vertices × 28 bytes plus two three-index draws. Shared accessors are decoded once.
+        var mesh = MeshLoaders.defaults().load(file, MeshLoadOptions.builder().maxDecodedBytes(108).build());
+        assertEquals(3, mesh.vertexCount());
+        assertEquals(1f, mesh.attribute(AttributeSemantic.COLOR, 1).getFloat(0, 3));
+        assertArrayEquals(new int[]{2,0,1,2,0,1}, mesh.indicesOrNull());
+        assertEquals(List.of(new Submesh(0,3,0), new Submesh(3,3,1)), mesh.submeshes());
+    }
+
+    @Test
+    void uncompressedGlbKeepsTriangleFanAndSkipsLines(@TempDir Path dir) throws IOException {
+        String json = """
+            {"buffers":[{"byteLength":48}],"bufferViews":[{"buffer":0,"byteLength":48}],
+            "accessors":[{"bufferView":0,"count":4,"componentType":5126,"type":"VEC3"}],
+            "meshes":[{"primitives":[{"mode":1,"attributes":{"POSITION":0}},{"mode":6,"attributes":{"POSITION":0}}]}]}
+            """;
+        var file = Files.write(dir.resolve("fan.glb"), buildGlb(json, floatVec3Bytes(0,0,0,1,0,0,1,1,0,0,1,0)));
+        assertArrayEquals(new int[]{0,1,2,0,2,3}, MeshLoaders.defaults().load(file).indicesOrNull());
+    }
+
+    @Test
+    void sceneMatrixTransformsNormalsTangentsAndMorphs(@TempDir Path dir) throws IOException {
+        byte[] data = new byte[3 * 40];
+        var buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+        for (int i = 0; i < 3; i++) {
+            buffer.putFloat(i == 1 ? 1 : 0).putFloat(i == 2 ? 1 : 0).putFloat(0);
+            buffer.putFloat(1).putFloat(1).putFloat(0);
+            buffer.putFloat(1).putFloat(-1).putFloat(0).putFloat(1);
+        }
+        String json = """
+            {"buffers":[{"uri":"data:application/octet-stream;base64,%s","byteLength":120}],
+             "bufferViews":[{"buffer":0,"byteLength":120,"byteStride":40}],
+             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+                          {"bufferView":0,"byteOffset":12,"componentType":5126,"count":3,"type":"VEC3"},
+                          {"bufferView":0,"byteOffset":24,"componentType":5126,"count":3,"type":"VEC4"}],
+             "meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TANGENT":2},"targets":[{"POSITION":0}]}]}],
+             "nodes":[{"mesh":0},{"mesh":0,"matrix":[-2,0,0,0, 0,1,0,0, 0,0,1,0, 8,0,0,1]}],
+             "scenes":[{"nodes":[0]},{"nodes":[1]}],"scene":1}
+            """.formatted(Base64.getEncoder().encodeToString(data));
+        var mesh = MeshLoaders.defaults().load(Files.writeString(dir.resolve("reflected.gltf"), json));
+        var normal = mesh.attribute(AttributeSemantic.NORMAL,0);
+        var tangent = mesh.attribute(AttributeSemantic.TANGENT,0);
+        assertEquals(-1 / Math.sqrt(5), normal.getFloat(0,0), 1e-6);
+        assertEquals(2 / Math.sqrt(5), normal.getFloat(0,1), 1e-6);
+        assertEquals(-2 / Math.sqrt(5), tangent.getFloat(0,0), 1e-6);
+        assertEquals(-1f, tangent.getFloat(0,3));
+        assertArrayEquals(new int[]{0,2,1}, mesh.indicesOrNull());
+        assertEquals(6f, mesh.attribute(AttributeSemantic.POSITION,0).getFloat(1,0));
+        assertEquals(-2f, mesh.morphTargets().getFirst().positionDeltas()[3]);
+    }
+
+    @Test
+    void sceneKeepsIndependentMorphsWhenDefinitionsDiffer(@TempDir Path dir) throws IOException {
+        var file = writePrimitiveFixture(dir, """
+            {"primitives":[{"attributes":{"POSITION":0},"targets":[{"POSITION":0}]}]},
+            {"primitives":[{"attributes":{"POSITION":0}}]}
+            """);
+        var mesh = MeshLoaders.defaults().load(file);
+        assertEquals(6, mesh.vertexCount());
+        assertEquals(1, mesh.morphTargets().size());
+        var delta = mesh.morphTargets().getFirst().positionDeltas();
+        assertEquals(1f, delta[3]);
+        for (int i = 9; i < 18; i++) assertEquals(0f, delta[i]);
+    }
+
+    @Test
+    void externalBufferMustResolveInsideAssetDirectory(@TempDir Path dir) throws IOException {
+        var folder = Files.createDirectory(dir.resolve("asset"));
+        var sibling = Files.write(dir.resolve("shared.bin"), new byte[36]);
+        Files.createSymbolicLink(folder.resolve("buffer.bin"), sibling);
+        var file = Files.writeString(folder.resolve("model.gltf"), """
+            {"buffers":[{"uri":"buffer.bin","byteLength":36}],
+            "bufferViews":[{"buffer":0,"byteLength":36}],
+            "accessors":[{"bufferView":0,"componentType":5126,"type":"VEC3","count":3}],
+            "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]}
+            """);
+        var ex = assertThrows(IOException.class, () -> MeshLoaders.defaults().load(file));
+        assertTrue(ex.getMessage().contains(file.toString()));
+        assertTrue(ex.getMessage().contains("outside asset directory"));
     }
 
     private static Path writePrimitiveFixture(Path dir, String definitions) throws IOException {
@@ -84,200 +205,6 @@ class GltfMeshLoaderTest {
              "meshes":[%s]}
             """.formatted(bytes.length, uri, definitions);
         return Files.writeString(dir.resolve("primitives.gltf"), json);
-    }
-
-    @Test
-    void loadsMeshoptCompressedGltfWhenDecodeEnabled(@TempDir Path tempDir) throws Exception {
-        byte[] rawPositions = floatVec3Bytes(
-            0f, 0f, 0f,
-            1f, 0f, 0f,
-            0f, 1f, 0f
-        );
-        byte[] rawIndices = u32Bytes(0, 1, 2);
-        byte[] compressedPositions = lz4Literal(rawPositions);
-        byte[] compressedIndices = lz4Literal(rawIndices);
-
-        byte[] payload = concat(compressedPositions, compressedIndices);
-        String uri = "data:application/octet-stream;base64," + Base64.getEncoder().encodeToString(payload);
-
-        int posCompressedOffset = 0;
-        int idxCompressedOffset = compressedPositions.length;
-
-        String gltf = """
-            {
-              "asset": {"version":"2.0"},
-              "buffers": [
-                {"byteLength": %d, "uri": "%s"}
-              ],
-              "bufferViews": [
-                {
-                  "byteLength": %d,
-                  "extensions": {
-                    "KHR_meshopt_compression": {
-                      "buffer": 0,
-                      "byteOffset": %d,
-                      "byteLength": %d,
-                      "byteStride": 12,
-                      "count": 3,
-                      "mode": "ATTRIBUTES",
-                      "filter": "NONE"
-                    }
-                  }
-                },
-                {
-                  "byteLength": %d,
-                  "extensions": {
-                    "KHR_meshopt_compression": {
-                      "buffer": 0,
-                      "byteOffset": %d,
-                      "byteLength": %d,
-                      "byteStride": 4,
-                      "count": 3,
-                      "mode": "TRIANGLES",
-                      "filter": "NONE"
-                    }
-                  }
-                }
-              ],
-              "accessors": [
-                {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
-                {"bufferView": 1, "componentType": 5125, "count": 3, "type": "SCALAR"}
-              ],
-              "meshes": [
-                {
-                  "primitives": [
-                    {"attributes": {"POSITION": 0}, "indices": 1}
-                  ]
-                }
-              ]
-            }
-            """.formatted(
-            payload.length,
-            uri,
-            rawPositions.length,
-            posCompressedOffset,
-            compressedPositions.length,
-            rawIndices.length,
-            idxCompressedOffset,
-            compressedIndices.length
-        );
-
-        Path file = tempDir.resolve("meshopt.gltf");
-        Files.writeString(file, gltf, StandardCharsets.UTF_8);
-
-        MeshData mesh = MeshLoaders.planned().load(file, MeshLoadOptions.defaults());
-        assertEquals(3, mesh.vertexCount());
-        assertEquals(3, mesh.indicesOrNull().length);
-        assertEquals(1f, mesh.attribute(org.dynamisengine.meshforge.core.attr.AttributeSemantic.POSITION, 0).getFloat(1, 0));
-        assertEquals(1f, mesh.attribute(org.dynamisengine.meshforge.core.attr.AttributeSemantic.POSITION, 0).getFloat(2, 1));
-        assertEquals(2, mesh.indicesOrNull()[2]);
-    }
-
-    @Test
-    void rejectsMeshoptCompressedGltfWhenDecodeDisabled(@TempDir Path tempDir) throws Exception {
-        byte[] compressed = lz4Literal(new byte[12]);
-        String uri = "data:application/octet-stream;base64," + Base64.getEncoder().encodeToString(compressed);
-        String gltf = """
-            {
-              "asset": {"version":"2.0"},
-              "buffers": [{"byteLength": %d, "uri": "%s"}],
-              "bufferViews": [{
-                "byteLength": 12,
-                "extensions": {
-                  "KHR_meshopt_compression": {
-                    "buffer": 0,
-                    "byteOffset": 0,
-                    "byteLength": %d,
-                    "byteStride": 12,
-                    "count": 1,
-                    "mode": "ATTRIBUTES",
-                    "filter": "NONE"
-                  }
-                }
-              }],
-              "accessors": [{"bufferView": 0, "componentType": 5126, "count": 1, "type": "VEC3"}],
-              "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}]
-            }
-            """.formatted(compressed.length, uri, compressed.length);
-        Path file = tempDir.resolve("meshopt-disabled.gltf");
-        Files.writeString(file, gltf, StandardCharsets.UTF_8);
-
-        MeshLoadOptions disabled = MeshLoadOptions.builder().meshoptDecodeEnabled(false).build();
-        IOException ex = assertThrows(IOException.class, () -> MeshLoaders.planned().load(file, disabled));
-        assertTrue(ex.getMessage().contains("meshopt decode is disabled"));
-    }
-
-    @Test
-    void loadsMeshoptCompressedGlbWhenDecodeEnabled(@TempDir Path tempDir) throws Exception {
-        byte[] rawPositions = floatVec3Bytes(
-            0f, 0f, 0f,
-            1f, 0f, 0f,
-            0f, 1f, 0f
-        );
-        byte[] rawIndices = u32Bytes(0, 1, 2);
-        byte[] compressedPositions = lz4Literal(rawPositions);
-        byte[] compressedIndices = lz4Literal(rawIndices);
-        byte[] binPayload = concat(compressedPositions, compressedIndices);
-
-        String json = """
-            {
-              "asset": {"version":"2.0"},
-              "buffers": [{"byteLength": %d}],
-              "bufferViews": [
-                {
-                  "byteLength": %d,
-                  "extensions": {
-                    "KHR_meshopt_compression": {
-                      "buffer": 0,
-                      "byteOffset": 0,
-                      "byteLength": %d,
-                      "byteStride": 12,
-                      "count": 3,
-                      "mode": "ATTRIBUTES",
-                      "filter": "NONE"
-                    }
-                  }
-                },
-                {
-                  "byteLength": %d,
-                  "extensions": {
-                    "KHR_meshopt_compression": {
-                      "buffer": 0,
-                      "byteOffset": %d,
-                      "byteLength": %d,
-                      "byteStride": 4,
-                      "count": 3,
-                      "mode": "TRIANGLES",
-                      "filter": "NONE"
-                    }
-                  }
-                }
-              ],
-              "accessors": [
-                {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
-                {"bufferView": 1, "componentType": 5125, "count": 3, "type": "SCALAR"}
-              ],
-              "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}]
-            }
-            """.formatted(
-            binPayload.length,
-            rawPositions.length,
-            compressedPositions.length,
-            rawIndices.length,
-            compressedPositions.length,
-            compressedIndices.length
-        );
-
-        byte[] glb = buildGlb(json, binPayload);
-        Path file = tempDir.resolve("meshopt.glb");
-        Files.write(file, glb);
-
-        MeshData mesh = MeshLoaders.planned().load(file, MeshLoadOptions.defaults());
-        assertEquals(3, mesh.vertexCount());
-        assertEquals(3, mesh.indicesOrNull().length);
-        assertEquals(1f, mesh.attribute(org.dynamisengine.meshforge.core.attr.AttributeSemantic.POSITION, 0).getFloat(1, 0));
-        assertEquals(1f, mesh.attribute(org.dynamisengine.meshforge.core.attr.AttributeSemantic.POSITION, 0).getFloat(2, 1));
-        assertEquals(2, mesh.indicesOrNull()[2]);
     }
 
     @Test
@@ -308,13 +235,14 @@ class GltfMeshLoaderTest {
               "accessors": [
                 {"bufferView": 0, "componentType": 5126, "count": 2, "type": "VEC3"},
                 {"bufferView": 1, "componentType": 5121, "count": 2, "type": "VEC4"},
-                {"bufferView": 2, "componentType": 5126, "count": 2, "type": "VEC4"}
+                {"bufferView": 2, "componentType": 5126, "count": 2, "type": "VEC4"},
+                {"componentType":5121,"count":3,"type":"SCALAR"}
               ],
               "skins": [{"joints": [0,1,2,3]}],
               "meshes": [{
                 "primitives": [{
                   "attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2},
-                  "skin": 0
+                  "indices": 3, "skin": 0
                 }]
               }]
             }
@@ -366,13 +294,14 @@ class GltfMeshLoaderTest {
               "accessors": [
                 {"bufferView": 0, "componentType": 5126, "count": 1, "type": "VEC3"},
                 {"bufferView": 1, "componentType": 5121, "count": 1, "type": "VEC4"},
-                {"bufferView": 2, "componentType": 5126, "count": 1, "type": "VEC4"}
+                {"bufferView": 2, "componentType": 5126, "count": 1, "type": "VEC4"},
+                {"componentType":5121, "count":3, "type":"SCALAR"}
               ],
               "skins": [{"joints": [0,1,2,3]}],
               "meshes": [{
                 "primitives": [{
                   "attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2},
-                  "skin": 0
+                  "indices":3, "skin": 0
                 }]
               }]
             }
@@ -407,7 +336,8 @@ class GltfMeshLoaderTest {
               "accessors": [
                 {"bufferView": 0, "componentType": 5126, "count": 1, "type": "VEC3"},
                 {"bufferView": 1, "componentType": 5121, "count": 1, "type": "VEC4"},
-                {"bufferView": 2, "componentType": 5126, "count": 1, "type": "VEC4"}
+                {"bufferView": 2, "componentType": 5126, "count": 1, "type": "VEC4"},
+                {"componentType":5121, "count":3, "type":"SCALAR"}
               ],
               "skins": [
                 {"joints": [0,1,2,3]},
@@ -416,7 +346,7 @@ class GltfMeshLoaderTest {
               "meshes": [{
                 "primitives": [{
                   "attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2},
-                  "skin": 1
+                  "indices":3, "skin": 1
                 }]
               }]
             }
@@ -451,12 +381,13 @@ class GltfMeshLoaderTest {
               "accessors": [
                 {"bufferView": 0, "componentType": 5126, "count": 1, "type": "VEC3"},
                 {"bufferView": 1, "componentType": 5121, "count": 1, "type": "VEC4"},
-                {"bufferView": 2, "componentType": 5126, "count": 1, "type": "VEC4"}
+                {"bufferView": 2, "componentType": 5126, "count": 1, "type": "VEC4"},
+                {"componentType":5121, "count":3, "type":"SCALAR"}
               ],
               "skins": [{"joints": [0,1,2,3]}],
               "meshes": [{
                 "primitives": [{
-                  "attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2}
+                  "indices":3, "attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2}
                 }]
               }]
             }
@@ -497,13 +428,14 @@ class GltfMeshLoaderTest {
                 {"bufferView": 0, "componentType": 5126, "count": 2, "type": "VEC3"},
                 {"bufferView": 1, "componentType": 5126, "count": 2, "type": "VEC3"},
                 {"bufferView": 2, "componentType": 5126, "count": 2, "type": "VEC3"},
-                {"bufferView": 3, "componentType": 5126, "count": 2, "type": "VEC3"}
+                {"bufferView": 3, "componentType": 5126, "count": 2, "type": "VEC3"},
+                {"componentType":5121,"count":3,"type":"SCALAR"}
               ],
               "meshes": [{
                 "extras": {"targetNames": ["Smile", "Blink"]},
                 "primitives": [{
                   "attributes": {"POSITION": 0},
-                  "targets": [
+                  "indices":4, "targets": [
                     {"POSITION": 1, "NORMAL": 2},
                     {"POSITION": 3}
                   ]
@@ -573,12 +505,13 @@ class GltfMeshLoaderTest {
               ],
               "accessors": [
                 {"bufferView": 0, "componentType": 5126, "count": 1, "type": "VEC3"},
-                {"bufferView": 1, "componentType": 5125, "count": 1, "type": "SCALAR"}
+                {"bufferView": 1, "componentType": 5125, "count": 1, "type": "SCALAR"},
+                {"componentType":5121,"count":3,"type":"SCALAR"}
               ],
               "meshes": [{
                 "primitives": [{
                   "attributes": {"POSITION": 0},
-                  "targets": [{"POSITION": 1}]
+                  "indices":2, "targets": [{"POSITION": 1}]
                 }]
               }]
             }
@@ -588,26 +521,6 @@ class GltfMeshLoaderTest {
 
         IOException ex = assertThrows(IOException.class, () -> MeshLoaders.planned().load(file, MeshLoadOptions.defaults()));
         assertTrue(ex.getMessage().contains("must be VEC3/FLOAT"));
-    }
-
-    private static byte[] lz4Literal(byte[] raw) {
-        int len = raw.length;
-        if (len < 15) {
-            byte[] out = new byte[1 + len];
-            out[0] = (byte) (len << 4);
-            System.arraycopy(raw, 0, out, 1, len);
-            return out;
-        }
-        int ext = len - 15;
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        out.write((byte) 0xF0);
-        while (ext >= 255) {
-            out.write((byte) 255);
-            ext -= 255;
-        }
-        out.write((byte) ext);
-        out.write(raw, 0, raw.length);
-        return out.toByteArray();
     }
 
     private static byte[] floatVec3Bytes(float... values) {

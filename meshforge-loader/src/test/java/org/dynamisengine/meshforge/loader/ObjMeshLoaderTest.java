@@ -21,7 +21,7 @@ class ObjMeshLoaderTest {
             f 1 2 3 4
             """;
 
-        var mesh = ObjMeshLoader.load(new StringReader(obj));
+        var mesh = FastObjMeshLoader.load(new StringReader(obj));
         assertEquals(4, mesh.vertexCount());
         assertNotNull(mesh.indicesOrNull());
         assertEquals(6, mesh.indicesOrNull().length);
@@ -46,6 +46,6 @@ class ObjMeshLoaderTest {
             f 1 2 4
             """;
 
-        assertThrows(IOException.class, () -> ObjMeshLoader.load(new StringReader(obj)));
+        assertThrows(IOException.class, () -> FastObjMeshLoader.load(new StringReader(obj)));
     }
 }

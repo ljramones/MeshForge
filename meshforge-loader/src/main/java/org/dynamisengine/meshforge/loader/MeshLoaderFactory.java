@@ -12,12 +12,26 @@ public final class MeshLoaderFactory {
     private MeshLoaderFactory() {
     }
 
+    private enum Builtin implements MeshFileLoader {
+        OBJ, STL, OFF, PLY;
+
+        @Override public MeshData load(Path path) throws IOException { return load(path, MeshLoadOptions.defaults()); }
+        @Override public MeshData load(Path path, MeshLoadOptions options) throws IOException {
+            return switch (this) {
+                case OBJ -> FastObjMeshLoader.load(path, options);
+                case STL -> StlMeshLoader.load(path, options);
+                case OFF -> OffMeshLoader.load(path, options);
+                case PLY -> PlyMeshLoader.load(path, options);
+            };
+        }
+    }
+
     /**
      * Executes obj.
      * @return resulting value
      */
     public static MeshFileLoader obj() {
-        return ObjMeshLoader::load;
+        return objFast();
     }
 
     /**
@@ -25,7 +39,7 @@ public final class MeshLoaderFactory {
      * @return resulting value
      */
     public static MeshFileLoader objFast() {
-        return FastObjMeshLoader::load;
+        return Builtin.OBJ;
     }
 
     /**
@@ -33,7 +47,7 @@ public final class MeshLoaderFactory {
      * @return resulting value
      */
     public static MeshFileLoader stl() {
-        return StlMeshLoader::load;
+        return Builtin.STL;
     }
 
     /**
@@ -41,7 +55,7 @@ public final class MeshLoaderFactory {
      * @return resulting value
      */
     public static MeshFileLoader ply() {
-        return PlyMeshLoader::load;
+        return Builtin.PLY;
     }
 
     /**
@@ -81,7 +95,7 @@ public final class MeshLoaderFactory {
      * @return resulting value
      */
     public static MeshFileLoader off() {
-        return OffMeshLoader::load;
+        return Builtin.OFF;
     }
 
     /**

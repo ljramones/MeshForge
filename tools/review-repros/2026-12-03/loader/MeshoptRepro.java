@@ -1,5 +1,4 @@
 import org.dynamisengine.meshforge.loader.*;
-import org.dynamisengine.meshforge.loader.gltf.read.*;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.*;
 import java.util.Base64;
@@ -61,26 +60,22 @@ public class MeshoptRepro {
            "bufferViews":[{"buffer":0,"byteLength":36,"byteStride":12,"extensions":{"KHR_meshopt_compression":%s}}],
            "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
            "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]}""".formatted(real.length, b64(real), extF));
-        // INDICES mode / QUATERNION / EXPONENTIAL filters
-        for (String[] mf : new String[][]{{"INDICES","NONE"},{"ATTRIBUTES","QUATERNION"},{"ATTRIBUTES","EXPONENTIAL"}}) {
-            try { MeshoptCompressionMode.fromString(mf[0]); MeshoptCompressionFilter.fromString(mf[1]); System.out.println(mf[0]+"/"+mf[1]+": accepted"); }
-            catch (Throwable e) { System.out.println(mf[0]+"/"+mf[1]+": THROWS " + e); }
+        // Exercise the retired decoder cases at the supported glTF import boundary.
+        for (String[] mf : new String[][]{{"INDICES","NONE"},{"ATTRIBUTES","QUATERNION"},
+                {"ATTRIBUTES","EXPONENTIAL"},{"ATTRIBUTES","OCTAHEDRAL"}}) {
+            String label = mf[0] + "-" + mf[1];
+            t(label, compressedView(extF.replace("ATTRIBUTES", mf[0]).replace("NONE", mf[1]), real));
         }
-        // Thread-local scratch reuse bug: a larger OCTAHEDRAL decode followed by a smaller one on the same thread.
-        byte[] big = lz4Literal(new byte[64]);
-        byte[] small = lz4Literal(new byte[32]);
-        var r1 = MeshoptDecoder.decode(new MeshoptDecodeRequest(big, 64, 16, 4, MeshoptCompressionMode.ATTRIBUTES, MeshoptCompressionFilter.OCTAHEDRAL));
-        System.out.println("octa#1 (64 bytes) ok, out=" + r1.data().length);
-        try {
-            var r2 = MeshoptDecoder.decode(new MeshoptDecodeRequest(small, 32, 8, 4, MeshoptCompressionMode.ATTRIBUTES, MeshoptCompressionFilter.OCTAHEDRAL));
-            System.out.println("octa#2 (32 bytes) ok, out=" + r2.data().length);
-        } catch (Throwable e) { System.out.println("octa#2 (32 bytes) THROWS " + e); }
+        t("octa-64", compressedView(extF.replace("NONE","OCTAHEDRAL"), new byte[64]));
+        t("octa-32", compressedView(extF.replace("NONE","OCTAHEDRAL"), new byte[32]));
     }
-    static byte[] lz4Literal(byte[] raw) {
-        ByteArrayOutputStream o = new ByteArrayOutputStream();
-        int len = raw.length;
-        if (len < 15) { o.write(len << 4); } else { o.write(0xF0); int r = len - 15; while (r >= 255) { o.write(255); r -= 255; } o.write(r); }
-        o.writeBytes(raw);
-        return o.toByteArray();
+
+    private static String compressedView(String extension, byte[] input) {
+        return """
+            {"buffers":[{"byteLength":%d,"uri":"%s"}],
+             "bufferViews":[{"byteLength":36,"extensions":{"KHR_meshopt_compression":%s}}],
+             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
+             "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]}
+            """.formatted(input.length, b64(input), extension);
     }
 }

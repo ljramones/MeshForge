@@ -60,7 +60,7 @@ Operations such as weld, cache reorder, and meshlet clustering target import/bui
 
 ## Loader Support
 
-- OBJ and FastOBJ
+- OBJ with corner normals, UVs and material ranges
 - STL
 - PLY
 - OFF

@@ -8,7 +8,11 @@ import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.core.topology.Topology;
 
 import java.io.IOException;
-import java.nio.MappedByteBuffer;
+import java.io.Reader;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.ArrayList;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -16,7 +20,7 @@ import java.util.List;
 
 /**
  * Faster OBJ loader that parses memory-mapped bytes and avoids regex/string splitting.
- * v1 supports vertex positions and face indices only.
+ * Resolves independent OBJ position, texture and normal indices at each face corner.
  */
 public final class FastObjMeshLoader {
     private static final double[] POW10_POS = new double[20];
@@ -62,432 +66,279 @@ public final class FastObjMeshLoader {
      * @return resulting value
      */
     public static MeshData load(Path path) throws IOException {
+        return load(path, MeshLoadOptions.defaults());
+    }
+
+    static MeshData load(Path path, MeshLoadOptions options) throws IOException {
         try (FileChannel ch = FileChannel.open(path, StandardOpenOption.READ)) {
-            long size = ch.size();
-            if (size > Integer.MAX_VALUE) {
-                throw new IOException("OBJ file too large for v1 loader: " + path);
-            }
-            MappedByteBuffer buf = ch.map(FileChannel.MapMode.READ_ONLY, 0, size);
-            MutableParseProfile profile = parseProfilingEnabled ? new MutableParseProfile() : null;
-            long parseStartNs = profile == null ? 0L : System.nanoTime();
-            MeshData out = parse(buf, (int) size, profile);
-            if (profile != null) {
-                profile.totalNs = System.nanoTime() - parseStartNs;
-                LAST_PROFILE.set(profile);
-            } else {
-                LAST_PROFILE.remove();
-            }
-            return out;
+            int size = MeshLoadOptions.inputLength(ch.size(), "OBJ file");
+            return parse(ch.map(FileChannel.MapMode.READ_ONLY, 0, size), options);
+        } catch (IOException | RuntimeException ex) {
+            throw new IOException(path + ": " + ex.getMessage(), ex);
         }
     }
 
-    private static MeshData parse(MappedByteBuffer buf, int n, MutableParseProfile profile) throws IOException {
-        FloatArray positions = new FloatArray(8192);
-        IntArray indices = new IntArray(8192);
-        long scanStartNs = profile == null ? 0L : System.nanoTime();
+    public static MeshData load(Reader reader) throws IOException {
+        var text = new StringBuilder();
+        char[] chunk = new char[8192];
+        int read;
+        while ((read = reader.read(chunk)) != -1) text.append(chunk, 0, read);
+        return parse(StandardCharsets.UTF_8.encode(text.toString()), MeshLoadOptions.defaults());
+    }
 
-        int i = 0;
-        while (i < n) {
-            i = skipHorizontalWhitespace(buf, i, n);
-            if (i >= n) {
-                break;
-            }
-
-            int b = byteAt(buf, i);
-            if (b == '#') {
-                i = skipLine(buf, i, n);
-                continue;
-            }
-            if (isLineEnd(b)) {
-                i++;
-                continue;
-            }
-
-            if (b == 'v') {
-                int next = i + 1 < n ? byteAt(buf, i + 1) : -1;
-                if (isHorizontalWhitespace(next)) {
-                    i = parseVertexLine(buf, i + 1, n, positions, profile);
-                    continue;
+    private static MeshData parse(ByteBuffer data, MeshLoadOptions options) throws IOException {
+        var tokens = new Tokens(data);
+        var positions = new Floats();
+        var uvs = new Floats();
+        var normals = new Floats();
+        var tuples = new Tuples();
+        var face = new PolygonFaces.Indices();
+        var corners = new PolygonFaces.Indices();
+        var indices = new PolygonFaces.Indices();
+        var ranges = new ArrayList<Submesh>();
+        String material = "default";
+        int first = 0;
+        var profile = parseProfilingEnabled ? new MutableParseProfile() : null;
+        long start = profile == null ? 0 : System.nanoTime();
+        while (tokens.nextLine()) {
+            if (!tokens.next()) continue;
+            if (tokens.is("v") || tokens.is("vt") || tokens.is("vn")) {
+                boolean tex = tokens.is("vt"), pos = tokens.is("v");
+                Floats values = pos ? positions : tex ? uvs : normals;
+                int width = tex ? 2 : 3;
+                if (values.size / width >= options.maxVertices()) throw new IOException("OBJ vertex limit exceeded");
+                options.arrayLength((long)(positions.size + (long)uvs.size + normals.size + width) * 4, "OBJ attributes");
+                long t = profile == null ? 0 : System.nanoTime();
+                for (int i = 0; i < width; i++) {
+                    if (tokens.next()) values.add(tokens.number());
+                    else if (tex && i == 1) values.add(0);
+                    else throw new IOException("Incomplete OBJ vertex");
                 }
-                i = skipLine(buf, i, n);
-                continue;
-            }
-
-            if (b == 'f') {
-                int next = i + 1 < n ? byteAt(buf, i + 1) : -1;
-                if (isHorizontalWhitespace(next)) {
-                    if (profile != null) {
-                        long t = System.nanoTime();
-                        i = parseFaceLine(buf, i + 1, n, indices, profile);
-                        profile.faceAssembleNs += System.nanoTime() - t;
-                    } else {
-                        i = parseFaceLine(buf, i + 1, n, indices, null);
+                if (profile != null) {
+                    profile.floatParseNs += System.nanoTime() - t;
+                    if (pos) profile.vertexLineCount++;
+                }
+            } else if (tokens.is("f")) {
+                long t = profile == null ? 0 : System.nanoTime();
+                face.size = corners.size = 0;
+                while (tokens.next()) {
+                    int position = tokens.index(positions.size / 3);
+                    int uv = -1, normal = -1;
+                    if (tokens.slash()) {
+                        if (!tokens.atEndOrSlash()) uv = tokens.index(uvs.size / 2);
+                        if (tokens.slash()) normal = tokens.index(normals.size / 3);
                     }
-                    continue;
+                    if (tokens.at != tokens.end) throw new IOException("Invalid OBJ face tuple");
+                    face.add(position);
+                    corners.add(uv == -1 && normal == -1 ? ~position : tuples.get(position, uv, normal));
+                    if (tuples.size > options.maxVertices()) throw new IOException("OBJ corner vertex limit exceeded");
+                    if (face.size > 3) options.geometry(0, indices.size + (face.size - 2L)*3, 0);
                 }
-                i = skipLine(buf, i, n);
-                continue;
+                PolygonFaces.append(positions.data, face.data, corners.data, face.size, indices, options);
+                if (profile != null) {
+                    profile.faceLineCount++;
+                    profile.faceTriangleCount += face.size - 2;
+                    profile.faceAssembleNs += System.nanoTime() - t;
+                }
+            } else if (tokens.is("usemtl") || tokens.is("g") || tokens.is("o")) {
+                boolean changeMaterial = tokens.is("usemtl");
+                if (indices.size > first) ranges.add(new Submesh(first, indices.size-first, material));
+                first = indices.size;
+                var name = new StringBuilder();
+                while (tokens.next()) {
+                    if (!name.isEmpty()) name.append(' ');
+                    name.append(tokens.text());
+                }
+                if (changeMaterial) material = name.toString();
             }
-
-            i = skipLine(buf, i, n);
         }
-        if (profile != null) {
-            long scanNs = System.nanoTime() - scanStartNs - profile.floatParseNs - profile.faceAssembleNs;
-            profile.tokenScanNs = Math.max(0L, scanNs);
+        if (indices.size > first) ranges.add(new Submesh(first, indices.size-first, material));
+        int original = positions.size / 3;
+        int[] ix = indices.array();
+        boolean[] used = new boolean[tuples.size == 0 ? 0 : original];
+        if (tuples.size > 0) {
+            for (int corner : ix) if (corner < 0) used[~corner] = true;
         }
-
-        VertexSchema schema = VertexSchema.builder()
-            .add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
-            .build();
-
-        int vertexCount = positions.size / 3;
-        int[] indexData = indices.toArray();
-        validateIndices(indexData, vertexCount);
-        MeshData mesh = new MeshData(
-            Topology.TRIANGLES,
-            schema,
-            vertexCount,
-            indexData,
-            indexData.length == 0 ? List.of() : List.of(new Submesh(0, indexData.length, "default"))
-        );
-
+        int[] remap = new int[tuples.size];
+        int vertices = original;
+        boolean hasUv = false, hasNormal = false;
+        for (int i = 0; i < tuples.size; i++) {
+            int pos = tuples.pos[i];
+            remap[i] = used[pos] ? vertices++ : pos;
+            used[pos] = true;
+            hasUv |= tuples.uv[i] >= 0;
+            hasNormal |= tuples.normal[i] >= 0;
+        }
+        options.geometry(vertices, indices.size, 12 + (hasUv ? 8 : 0) + (hasNormal ? 12 : 0));
+        var schema = VertexSchema.builder().add(AttributeSemantic.POSITION, VertexFormat.F32x3);
+        if (hasUv) schema.add(AttributeSemantic.UV, VertexFormat.F32x2);
+        if (hasNormal) schema.add(AttributeSemantic.NORMAL, VertexFormat.F32x3);
+        for (int i = 0; i < ix.length; i++) ix[i] = ix[i] < 0 ? ~ix[i] : remap[ix[i]];
+        var mesh = new MeshData(Topology.TRIANGLES, schema.build(), vertices, ix, ranges);
         float[] dst = mesh.attribute(AttributeSemantic.POSITION, 0).rawFloatArrayOrNull();
-        if (dst == null) {
-            throw new IOException("POSITION storage is unavailable");
-        }
         System.arraycopy(positions.data, 0, dst, 0, positions.size);
-        if (profile != null) {
-            profile.vertexCount = vertexCount;
-            profile.triangleCount = indexData.length / 3;
+        var tex = hasUv ? mesh.attribute(AttributeSemantic.UV, 0).rawFloatArrayOrNull() : null;
+        var nrm = hasNormal ? mesh.attribute(AttributeSemantic.NORMAL, 0).rawFloatArrayOrNull() : null;
+        for (int i = 0; i < tuples.size; i++) {
+            if (remap[i] >= original) System.arraycopy(positions.data, 3*tuples.pos[i], dst, 3*remap[i], 3);
+            if (tuples.uv[i] >= 0) System.arraycopy(uvs.data, 2*tuples.uv[i], tex, 2*remap[i], 2);
+            if (tuples.normal[i] >= 0) System.arraycopy(normals.data, 3*tuples.normal[i], nrm, 3*remap[i], 3);
         }
+        if (profile != null) {
+            profile.totalNs = System.nanoTime()-start;
+            profile.tokenScanNs = profile.totalNs-profile.floatParseNs-profile.faceAssembleNs;
+            profile.vertexCount = vertices;
+            profile.triangleCount = ix.length/3;
+            LAST_PROFILE.set(profile);
+        } else LAST_PROFILE.remove();
         return mesh;
     }
 
-    private static void validateIndices(int[] indices, int vertexCount) throws IOException {
-        for (int i = 0; i < indices.length; i++) {
-            int index = indices[i];
-            if (index < 0 || index >= vertexCount) {
-                throw new IOException(
-                    "OBJ face index out of bounds at " + i + ": " + index + " (vertexCount=" + vertexCount + ")");
-            }
-        }
-    }
-
-    private static int parseVertexLine(MappedByteBuffer buf, int i, int n, FloatArray positions, MutableParseProfile profile) throws IOException {
-        i = skipHorizontalWhitespace(buf, i, n);
-        float x = profile == null ? parseFloat(buf, i, n) : parseFloatTimed(buf, i, n, profile);
-        i = skipNumber(buf, i, n);
-        i = skipHorizontalWhitespace(buf, i, n);
-        float y = profile == null ? parseFloat(buf, i, n) : parseFloatTimed(buf, i, n, profile);
-        i = skipNumber(buf, i, n);
-        i = skipHorizontalWhitespace(buf, i, n);
-        float z = profile == null ? parseFloat(buf, i, n) : parseFloatTimed(buf, i, n, profile);
-        i = skipNumber(buf, i, n);
-
-        positions.add(x);
-        positions.add(y);
-        positions.add(z);
-        if (profile != null) {
-            profile.vertexLineCount++;
-        }
-        return skipLine(buf, i, n);
-    }
-
-    private static int parseFaceLine(MappedByteBuffer buf, int i, int n, IntArray indices, MutableParseProfile profile) throws IOException {
-        i = skipHorizontalWhitespace(buf, i, n);
-        int first = parseFaceVertexIndex(buf, i, n);
-        i = skipFaceToken(buf, i, n);
-        i = skipHorizontalWhitespace(buf, i, n);
-        if (i >= n || isLineEnd(byteAt(buf, i))) {
-            return skipLine(buf, i, n);
-        }
-
-        int prev = parseFaceVertexIndex(buf, i, n);
-        i = skipFaceToken(buf, i, n);
-
-        while (i < n) {
-            i = skipHorizontalWhitespace(buf, i, n);
-            if (i >= n || isLineEnd(byteAt(buf, i))) {
-                break;
-            }
-            int curr = parseFaceVertexIndex(buf, i, n);
-            i = skipFaceToken(buf, i, n);
-
-            indices.add(first);
-            indices.add(prev);
-            indices.add(curr);
-            if (profile != null) {
-                profile.faceTriangleCount++;
-            }
-            prev = curr;
-        }
-        if (profile != null) {
-            profile.faceLineCount++;
-        }
-        return skipLine(buf, i, n);
-    }
-
-    private static int parseFaceVertexIndex(MappedByteBuffer buf, int i, int n) throws IOException {
-        int sign = 1;
-        int b = byteAt(buf, i);
-        if (b == '-') {
-            sign = -1;
-            i++;
-        } else if (b == '+') {
-            i++;
-        }
-
-        if (i >= n || !isDigit(byteAt(buf, i))) {
-            throw new IOException("Invalid OBJ face token");
-        }
-
-        int value = 0;
-        while (i < n) {
-            b = byteAt(buf, i);
-            if (!isDigit(b)) {
-                break;
-            }
-            value = value * 10 + (b - '0');
-            i++;
-        }
-
-        int idx = sign * value;
-        if (idx <= 0) {
-            throw new IOException("Only positive OBJ indices are supported in v1");
-        }
-        return idx - 1;
-    }
-
-    private static int skipFaceToken(MappedByteBuffer buf, int i, int n) {
-        while (i < n) {
-            int b = byteAt(buf, i);
-            if (isHorizontalWhitespace(b) || isLineEnd(b)) {
-                break;
-            }
-            i++;
-        }
-        return i;
-    }
-
-    private static int skipNumber(MappedByteBuffer buf, int i, int n) {
-        while (i < n) {
-            int b = byteAt(buf, i);
-            if (isHorizontalWhitespace(b) || isLineEnd(b)) {
-                break;
-            }
-            i++;
-        }
-        return i;
-    }
-
-    private static float parseFloat(MappedByteBuffer buf, int i, int n) throws IOException {
-        if (i >= n) {
-            throw new IOException("Unexpected end of line while parsing float");
-        }
-
-        int sign = 1;
-        int b = byteAt(buf, i);
-        if (b == '-') {
-            sign = -1;
-            i++;
-        } else if (b == '+') {
-            i++;
-        }
-
-        long intPart = 0;
-        boolean sawDigits = false;
-        while (i < n) {
-            b = byteAt(buf, i);
-            if (!isDigit(b)) {
-                break;
-            }
-            intPart = intPart * 10L + (b - '0');
-            i++;
-            sawDigits = true;
-        }
-
-        long fracPart = 0;
-        int fracDigits = 0;
-        if (i < n && byteAt(buf, i) == '.') {
-            i++;
-            while (i < n) {
-                b = byteAt(buf, i);
-                if (!isDigit(b)) {
-                    break;
-                }
-                fracPart = fracPart * 10L + (b - '0');
-                fracDigits++;
-                i++;
-                sawDigits = true;
-            }
-        }
-
-        if (!sawDigits) {
-            throw new IOException("Invalid float token in OBJ");
-        }
-
-        int exp = 0;
-        if (i < n) {
-            b = byteAt(buf, i);
-            if (b == 'e' || b == 'E') {
-                i++;
-                int expSign = 1;
-                if (i < n) {
-                    int eb = byteAt(buf, i);
-                    if (eb == '-') {
-                        expSign = -1;
-                        i++;
-                    } else if (eb == '+') {
-                        i++;
-                    }
-                }
-
-                if (i >= n || !isDigit(byteAt(buf, i))) {
-                    throw new IOException("Invalid exponent in OBJ float");
-                }
-                int e = 0;
-                while (i < n) {
-                    int eb = byteAt(buf, i);
-                    if (!isDigit(eb)) {
-                        break;
-                    }
-                    e = e * 10 + (eb - '0');
-                    i++;
-                }
-                exp = expSign * e;
-            }
-        }
-
-        double value = intPart;
-        if (fracDigits > 0) {
-            value += fracPart * pow10Neg(fracDigits);
-        }
-        if (exp != 0) {
-            value *= pow10(exp);
-        }
-        return (float) (sign * value);
-    }
-
-    private static float parseFloatTimed(MappedByteBuffer buf, int i, int n, MutableParseProfile profile) throws IOException {
-        long t = System.nanoTime();
-        float out = parseFloat(buf, i, n);
-        profile.floatParseNs += System.nanoTime() - t;
-        return out;
-    }
-
-    private static int skipHorizontalWhitespace(MappedByteBuffer buf, int i, int n) {
-        while (i < n && isHorizontalWhitespace(byteAt(buf, i))) {
-            i++;
-        }
-        return i;
-    }
-
-    private static int skipLine(MappedByteBuffer buf, int i, int n) {
-        while (i < n) {
-            int b = byteAt(buf, i++);
-            if (b == '\n') {
-                break;
-            }
-        }
-        return i;
-    }
-
-    private static boolean isHorizontalWhitespace(int b) {
-        return b == ' ' || b == '\t' || b == '\r';
-    }
-
-    private static boolean isLineEnd(int b) {
-        return b == '\n' || b == '\r';
-    }
-
-    private static boolean isDigit(int b) {
-        return b >= '0' && b <= '9';
-    }
-
-    private static int byteAt(MappedByteBuffer buf, int i) {
-        return buf.get(i) & 0xFF;
-    }
-
-    private static double pow10(int exp) {
-        if (exp >= 0) {
-            return pow10Pos(exp);
-        }
-        return pow10Neg(-exp);
-    }
-
-    private static double pow10Pos(int exp) {
-        if (exp < POW10_POS.length) {
-            return POW10_POS[exp];
-        }
-        double out = POW10_POS[POW10_POS.length - 1];
-        for (int i = POW10_POS.length - 1; i < exp; i++) {
-            out *= 10.0;
-        }
-        return out;
-    }
-
-    private static double pow10Neg(int exp) {
-        if (exp < POW10_NEG.length) {
-            return POW10_NEG[exp];
-        }
-        double out = POW10_NEG[POW10_NEG.length - 1];
-        for (int i = POW10_NEG.length - 1; i < exp; i++) {
-            out *= 0.1;
-        }
-        return out;
-    }
-
-    private static final class FloatArray {
-        float[] data;
+    private static final class Floats {
+        float[] data = new float[32];
         int size;
-
-        FloatArray(int initial) {
-            this.data = new float[Math.max(16, initial)];
-        }
-
         void add(float v) {
-            ensure(size + 1);
+            if (size == data.length) data = Arrays.copyOf(data, Math.multiplyExact(size, 2));
             data[size++] = v;
-        }
-
-        private void ensure(int needed) {
-            if (needed <= data.length) {
-                return;
-            }
-            int next = Math.max(needed, data.length * 2);
-            float[] resized = new float[next];
-            System.arraycopy(data, 0, resized, 0, size);
-            data = resized;
         }
     }
 
-    private static final class IntArray {
-        int[] data;
+    /** Slots store tuple IDs plus one. Dense component arrays also drive vertex assembly. */
+    private static final class Tuples {
+        int[] pos = new int[16], uv = new int[16], normal = new int[16], slots = new int[32];
         int size;
-
-        IntArray(int initial) {
-            this.data = new int[Math.max(16, initial)];
-        }
-
-        void add(int v) {
-            ensure(size + 1);
-            data[size++] = v;
-        }
-
-        int[] toArray() {
-            int[] out = new int[size];
-            System.arraycopy(data, 0, out, 0, size);
-            return out;
-        }
-
-        private void ensure(int needed) {
-            if (needed <= data.length) {
-                return;
+        int get(int p, int u, int n) {
+            if (size == pos.length) {
+                pos = Arrays.copyOf(pos, size*2);
+                uv = Arrays.copyOf(uv, size*2);
+                normal = Arrays.copyOf(normal, size*2);
+                slots = new int[size*4];
+                for (int i = 0; i < size; i++) slots[slot(pos[i], uv[i], normal[i])] = i+1;
             }
-            int next = Math.max(needed, data.length * 2);
-            int[] resized = new int[next];
-            System.arraycopy(data, 0, resized, 0, size);
-            data = resized;
+            int k = slot(p,u,n);
+            if (slots[k] != 0) return slots[k]-1;
+            pos[size] = p;
+            uv[size] = u;
+            normal[size] = n;
+            slots[k] = size+1;
+            return size++;
+        }
+        private int slot(int p, int u, int n) {
+            int hash = p*0x9e3779b1 ^ u*0x85ebca6b ^ n*0xc2b2ae35;
+            int mask = slots.length-1, k = (hash ^ hash >>> 16) & mask;
+            while (slots[k] != 0) {
+                int i = slots[k]-1;
+                if (pos[i] == p && uv[i] == u && normal[i] == n) break;
+                k = (k+1)&mask;
+            }
+            return k;
+        }
+    }
+
+    private static final class Tokens {
+        final ByteBuffer data;
+        int cursor, limit, at, end;
+        Tokens(ByteBuffer data) { this.data = data; }
+
+        boolean nextLine() {
+            cursor = limit;
+            while (cursor < data.limit() && newline(cursor)) cursor++;
+            if (cursor == data.limit()) return false;
+            limit = cursor;
+            while (limit < data.limit()) {
+                if (newline(limit)) {
+                    if (limit == cursor || data.get(limit-1) != 92) break;
+                    limit++;
+                    if (limit < data.limit() && data.get(limit-1) == 13 && data.get(limit) == 10) limit++;
+                } else limit++;
+            }
+            return true;
+        }
+
+        boolean newline(int i) { return data.get(i) == 10 || data.get(i) == 13; }
+        boolean separator(int i) {
+            return (data.get(i) & 255) <= 32 || (data.get(i) == 92 && i+1 < limit && newline(i+1));
+        }
+        boolean next() {
+            while (cursor < limit && separator(cursor)) cursor++;
+            if (cursor == limit || data.get(cursor) == '#') return false;
+            at = cursor;
+            while (cursor < limit && !separator(cursor) && data.get(cursor) != '#') cursor++;
+            end = cursor;
+            return true;
+        }
+        boolean is(String value) {
+            if (end-at != value.length()) return false;
+            for (int i = 0; i < value.length(); i++) if (data.get(at+i) != value.charAt(i)) return false;
+            return true;
+        }
+        String text() {
+            byte[] bytes = new byte[end-at];
+            data.get(at, bytes);
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+        boolean atEndOrSlash() { return at == end || data.get(at) == '/'; }
+        boolean slash() {
+            if (at == end || data.get(at) != '/') return false;
+            at++;
+            return true;
+        }
+        int index(int count) throws IOException {
+            int start = at;
+            boolean negative = at < end && data.get(at) == '-';
+            if (negative || (at < end && data.get(at) == '+')) at++;
+            if (at == end || !digit(at)) throw new IOException("Invalid OBJ index at " + start);
+            long v = 0;
+            while (at < end && digit(at)) {
+                v = 10*v + data.get(at++)-'0';
+                if (v > count) throw new IOException("OBJ face index out of bounds");
+            }
+            if (v == 0) throw new IOException("Zero OBJ index");
+            return (int)(negative ? count-v : v-1);
+        }
+        boolean digit(int i) { return data.get(i) >= '0' && data.get(i) <= '9'; }
+        float number() throws IOException {
+            int i = at;
+            boolean negative = data.get(i) == '-';
+            if (negative || data.get(i) == '+') i++;
+            long mantissa = 0;
+            int digits = 0, fractional = 0;
+            boolean dot = false;
+            while (i < end) {
+                if (digit(i)) {
+                    if (++digits > 18) return decimal();
+                    mantissa = mantissa*10 + data.get(i++)-'0';
+                    if (dot) fractional++;
+                } else if (!dot && data.get(i) == '.') {
+                    dot = true;
+                    i++;
+                } else break;
+            }
+            if (digits == 0) throw new IOException("Invalid OBJ number");
+            int exponent = 0;
+            if (i < end && (data.get(i) == 'e' || data.get(i) == 'E')) {
+                i++;
+                boolean minus = i < end && data.get(i) == '-';
+                if (minus || (i < end && data.get(i) == '+')) i++;
+                if (i == end || !digit(i)) throw new IOException("Invalid OBJ exponent");
+                while (i < end && digit(i)) {
+                    exponent = 10*exponent + data.get(i++)-'0';
+                    if (exponent > 350) return decimal();
+                }
+                if (minus) exponent = -exponent;
+            }
+            if (i != end) throw new IOException("Invalid OBJ number");
+            int power = exponent - fractional;
+            if (Math.abs(power) >= POW10_POS.length) return decimal();
+            double value = mantissa * (power >= 0 ? POW10_POS[power] : POW10_NEG[-power]);
+            return (float)(negative ? -value : value);
+        }
+        float decimal() throws IOException {
+            try {
+                float value = (float)Double.parseDouble(text());
+                if (!Float.isFinite(value)) throw new IOException("Non-finite OBJ coordinate");
+                return value;
+            } catch (NumberFormatException ex) { throw new IOException("Invalid OBJ decimal", ex); }
         }
     }
 

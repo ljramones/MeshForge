@@ -53,7 +53,7 @@ class BoundedLoaderValidationTest {
     private void rejectsThirdVertex(String name, String contents) throws Exception {
         var file = Files.writeString(dir.resolve(name), contents);
         assertEquals(3, MeshLoaders.defaults().load(file).vertexCount());
-        var builder = MeshLoadOptions.builder(); builder.getClass().getMethod("maxVertices", int.class).invoke(builder, 2); var limit = builder.build();
+        var limit = MeshLoadOptions.builder().maxVertices(2).build();
         assertTimeoutPreemptively(Duration.ofSeconds(3),
             () -> assertThrows(IOException.class, () -> MeshLoaders.defaults().load(file, limit)));
     }
