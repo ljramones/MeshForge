@@ -85,7 +85,7 @@ repository state, and keep the review artifacts. In addition:
 
 | Topic | Default |
 |---|---|
-| Version | **1.3.0**. The changes since 1.2.0 only remove or alter APIs that no in-scope consumer uses, and every in-scope consumer compiles against `main` (checked 2026-12-03). |
+| Version | **1.3.0**. The Phase 7 dry run found one consumer compile fix: DynamisGPU’s exhaustive vertex-format switch needs the new `UNORM16x2` case. The owner retained 1.3.0 and approved that migration, the Terrain road-test decoder and the Collision cone correction. |
 | Relocation module | Remove `meshforge-runtime-relocation`. The integration plan's W3 shipped it for one release, which was 1.2.0. |
 | Distribution | **GitHub release only, as for 1.2.0:** `meshforge-1.3.0-maven.zip` and `SHA256SUMS`. **No Maven Central deploy**: the owner's Central account allows only 7 uploads a month. Do not run `./deploy.sh`. Consumers install the bundle in CI (Phase 8). Developers run its `install.sh` once. |
 | Unused dependencies | Where a consumer declares MeshForge but no source file imports it, remove the dependency and its `requires` instead of bumping it. This applies to `animis-runtime` and `dynamis-audio-simulation`. |
@@ -235,11 +235,11 @@ already has a dependency script, add the step there. Otherwise add one workflow 
 
 | Repository | Today | Change |
 |---|---|---|
-| DynamisCollision | `meshforge.version` 1.1.0, resolved from Central | → 1.3.0, and add the CI bundle step |
+| DynamisCollision | `meshforge.version` 1.1.0, resolved from Central | → 1.3.0 and add the bundle step. Use the mesh-local ray origin with the single-sided conservative cone test. Use enabled cone axes for approximate normals and fall back for disabled cones. |
 | Animis | `animis-loader`: `meshforge-loader` 1.1.0 and `meshforge.version` 1.1.0, resolved from Central. `animis-runtime` requires MeshForge but imports nothing. | Loader → 1.3.0, and add the CI bundle step. Remove MeshForge from `animis-runtime`'s pom and `module-info.java`. |
-| DynamisGPU | `dynamis-gpu-meshforge`: `meshforge-runtime` 1.2.0. CI checks Central, then falls back to building MeshForge commit `4ffb01a`. | → 1.3.0. Replace the Central check and the commit fallback with the CI bundle step. |
+| DynamisGPU | `dynamis-gpu-meshforge`: `meshforge-runtime` 1.2.0. CI checks Central, then falls back to building MeshForge commit `4ffb01a`. | → 1.3.0. Replace the Central check and the commit fallback with the CI bundle step. Map `UNORM16x2` to `UNORM16X2` exhaustively and test a realtime payload with in-range UVs. |
 | DynamisAssetPipeline | `pipeline-core`: `meshforge` and `meshforge-loader` 1.1.0, resolved from Central | → 1.3.0, and add the CI bundle step |
-| DynamisTerrain | `meshforge.version` 1.2.0. `scripts/ci-dependencies.sh` installs the 1.2.0 bundle and builds Collision with `-Dmeshforge.version=1.2.0`. | → 1.3.0 in the pom and both script lines, with the new bundle SHA-256. |
+| DynamisTerrain | `meshforge.version` 1.2.0. `scripts/ci-dependencies.sh` installs the 1.2.0 bundle and builds Collision with `-Dmeshforge.version=1.2.0`. | → 1.3.0 in the pom and both script lines, with the new bundle SHA-256. Decode road-test UVs from the reported F32x2, UNORM16x2 or F16x2 layout. |
 | DynamisAudio | `dynamis-audio-simulation` declares `meshforge` 1.1.0. No source imports it. | Remove the dependency. No CI step. |
 | DynamisPhysics | `meshforge.version` 1.1.0, resolved from Central. The Jolt and ODE4J extractors read F32x3 positions by layout offset. | → 1.3.0, and add the CI bundle step. Confirm that the pack spec they use keeps POSITION as F32x3. |
 
@@ -249,8 +249,11 @@ already has a dependency script, add the step there. Otherwise add one workflow 
 - `mvn dependency:tree -Dincludes=org.dynamisengine:meshforge*` shows only 1.3.0. Paste it into
   the pull request. DynamisAudio is the exception: it declares no MeshForge dependency, so
   anything listed comes transitively from the DynamisCollision release it already pins.
-- Terrain's existing W4 tests pass unchanged: road payload counts, foliage via
-  `RuntimeGeometryLoader`, and determinism.
+- Terrain preserves the W4 road, foliage and determinism assertions. Only the road-test
+  component reader changes. Collision covers a front-facing hit, backface rejection,
+  disabled-cone fallback and the near side of a real packed closed mesh.
+- **Open finding.** Collision raycasts stop at meshlet bounding boxes. Hit distances and
+  normals are approximate. Triangle-level intersection is deferred.
 
 ## End of chunk 2. Owner review of Part 1
 
@@ -263,9 +266,10 @@ seven consumer pull request URLs with their state.
 
 **Release:** 1.4.0, in Phase 15.
 
-**Versioning rule:** a change that breaks the build of an in-scope consumer needs a major
-version. Part 2 avoids such changes. Where one is needed, it is deprecated now and removed in
-2.0.0.
+**Versioning rule.** Minor releases may add enum constants and change documented output
+formats. State those changes in the upgrade notes and exercise exhaustive consumer switches
+in the release dry run. Removing or renaming public API requires a major version. Part 2
+deprecates such API ahead of removal in 2.0.0.
 
 ## Part 2 decisions (approved by the owner on 2026-12-03)
 
@@ -374,8 +378,8 @@ the meshoptimizer part of M9. Schedule M4, M2, M8 and M10 when a consumer needs 
 | Phase | Items | PR | Merged | Notes |
 |---|---|---|---|---|
 | 6 | 6.1–6.4 | [Phase 6](https://github.com/ljramones/MeshForge/pull/12) | [b266031](https://github.com/ljramones/MeshForge/commit/b266031) | Five geometry CRCs match `223db1e`. PLY imports UVs and colors. Bake 8 golden OBJ CRC32C is 3607498041. The PR records timing, fixture and cache-upgrade checks. |
-| 6b | Top-left UV origin and tangent handedness | [Phase 6b](https://github.com/ljramones/MeshForge/pull/13) | | CRC32C after the generated sign correction is 369975342 for the grid, 2617240569 for Sponza, 1044745770 for Holodeck and 2227128858 for the bake 9 OBJ. Both crease-normal goldens retain their Phase 6 values. Both tracked MGI fixtures contain only positions. |
-| 7 | Release 1.3.0 | | | |
+| 6b | Top-left UV origin and tangent handedness | [Phase 6b](https://github.com/ljramones/MeshForge/pull/13) | [05af773](https://github.com/ljramones/MeshForge/commit/05af773) | CRC32C after the generated sign correction is 369975342 for the grid, 2617240569 for Sponza, 1044745770 for Holodeck and 2227128858 for the bake 9 OBJ. Both crease-normal goldens retain their Phase 6 values. Both tracked MGI fixtures contain only positions. |
+| 7 | Release 1.3.0 | [Phase 7](https://github.com/ljramones/MeshForge/pull/14) | | GitHub Maven bundle, reproducibility check and seven local consumer dry runs. |
 | 8 | Seven consumers | | | |
 | 9 | D8 D7 | | | |
 | 10 | D1 | | | |

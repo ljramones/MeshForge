@@ -2,6 +2,10 @@
 
 Last updated: 2026-03-09
 
+## Releases
+
+- [MeshForge 1.3.0](releases/1.3.0.md) includes the Maven bundle installation and upgrade guide.
+
 ## Core
 
 - `API.md` - top-level public API reference
