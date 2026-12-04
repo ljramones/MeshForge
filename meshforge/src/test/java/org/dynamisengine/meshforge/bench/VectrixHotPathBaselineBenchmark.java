@@ -11,7 +11,6 @@ import org.dynamisengine.meshforge.pack.packer.RuntimeMeshPacker;
 import org.dynamisengine.meshforge.pack.packer.RuntimePackPlan;
 import org.dynamisengine.meshforge.pack.packer.RuntimePackWorkspace;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker.RuntimePackWorkspacePool;
-import org.dynamisengine.meshforge.pack.simd.SimdNormalPacker;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -29,7 +28,6 @@ import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.infra.Blackhole;
 
 import java.util.List;
-import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
 @BenchmarkMode({Mode.AverageTime, Mode.Throughput})
@@ -104,32 +102,6 @@ public class VectrixHotPathBaselineBenchmark {
         }
     }
 
-    @State(Scope.Benchmark)
-    public static class SimdState {
-        @Param({"SMALL", "MEDIUM", "LARGE", "ATTRIBUTE_HEAVY"})
-        String workload;
-
-        float[] normals;
-        int[] packed;
-        int vertexCount;
-
-        @Setup(Level.Trial)
-        public void setup() {
-            vertexCount = switch (workload) {
-                case "SMALL" -> 4_096;
-                case "MEDIUM" -> 65_536;
-                case "LARGE" -> 300_000;
-                case "ATTRIBUTE_HEAVY" -> 180_000;
-                default -> throw new IllegalArgumentException("Unknown workload: " + workload);
-            };
-            normals = new float[vertexCount * 3];
-            packed = new int[vertexCount];
-            Random random = new Random(42);
-            for (int i = 0; i < normals.length; i++) {
-                normals[i] = (random.nextFloat() * 2.0f) - 1.0f;
-            }
-        }
-    }
 
     @Benchmark
     public void meshPackerRealtime(PackState state, Blackhole bh) {
@@ -181,17 +153,7 @@ public class VectrixHotPathBaselineBenchmark {
         bh.consume(out.attributeFormats().size());
     }
 
-    @Benchmark
-    public void simdPackOcta(SimdState state, Blackhole bh) {
-        SimdNormalPacker.packOctaNormals(state.normals, state.vertexCount, state.packed);
-        bh.consume(state.packed[0]);
-    }
 
-    @Benchmark
-    public void simdPackSnorm8(SimdState state, Blackhole bh) {
-        SimdNormalPacker.packSnorm8Normals(state.normals, state.vertexCount, state.packed);
-        bh.consume(state.packed[0]);
-    }
 
     @Benchmark
     @OperationsPerInvocation(BATCH_SIZE)
@@ -263,12 +225,4 @@ public class VectrixHotPathBaselineBenchmark {
         }
     }
 
-    @Benchmark
-    @OperationsPerInvocation(BATCH_SIZE)
-    public void simdPackOctaBatch(SimdState state, Blackhole bh) {
-        for (int i = 0; i < BATCH_SIZE; i++) {
-            SimdNormalPacker.packOctaNormals(state.normals, state.vertexCount, state.packed);
-            bh.consume(state.packed[i % state.vertexCount]);
-        }
-    }
 }

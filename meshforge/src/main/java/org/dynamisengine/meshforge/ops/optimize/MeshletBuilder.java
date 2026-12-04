@@ -21,13 +21,14 @@ final class MeshletBuilder {
         }
     }
     private final int start, stride;
-    private final float[] positions, centers;
+    private final float[] positions, centers, normals;
+    private final double inverseRadius;
     private final boolean[] emitted;
     private final TriangleSeeds seeds;
     private final int[] vertices;
     private final byte[] triangles;
     private int vertexCount, triangleCount, candidates, generation;
-    private double sumX, sumY, sumZ;
+    private double sumX, sumY, sumZ, sumNx, sumNy, sumNz;
 
     MeshletBuilder(int[] indices, int start, int count, float[] positions, int stride,
                    int vertexLimit, int triangleLimit, Workspace workspace) {
@@ -57,16 +58,30 @@ final class MeshletBuilder {
         }
         adjacent = new int[count];
         centers = new float[count];
+        normals = new float[count];
+        double doubledArea = 0;
         for (int i = 0; i < count; i += 3) {
             int a = indices[start+i], b = indices[start+i+1], c = indices[start+i+2];
             adjacent[local[a]++] = i / 3;
             adjacent[local[b]++] = i / 3;
             adjacent[local[c]++] = i / 3;
+            int pa = a*stride, pb = b*stride, pc = c*stride;
+            double ux = (double)positions[pb]-positions[pa], uy = (double)positions[pb+1]-positions[pa+1], uz = (double)positions[pb+2]-positions[pa+2];
+            double vx = (double)positions[pc]-positions[pa], vy = (double)positions[pc+1]-positions[pa+1], vz = (double)positions[pc+2]-positions[pa+2];
+            double nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
+            double area = Math.sqrt(nx*nx+ny*ny+nz*nz);
+            if (area > 0) {
+                normals[i] = (float)(nx/area);
+                normals[i+1] = (float)(ny/area);
+                normals[i+2] = (float)(nz/area);
+                doubledArea += area;
+            }
             for (int axis = 0; axis < 3; axis++) {
                 centers[i+axis] = (float)(((double)positions[a*stride+axis] + positions[b*stride+axis]
                     + positions[c*stride+axis]) / 3);
             }
         }
+        inverseRadius = doubledArea == 0 ? 0 : 2 / Math.sqrt(1.5 * doubledArea / count * triangleLimit);
         emitted = new boolean[count / 3];
         frontier = new int[emitted.length];
         seen = new int[emitted.length];
@@ -100,7 +115,7 @@ final class MeshletBuilder {
             write += triangleCount * 3;
             for (int v = 0; v < vertexCount; v++) local[vertices[v]] = -1;
             vertexCount = triangleCount = candidates = 0;
-            sumX = sumY = sumZ = 0;
+            sumX = sumY = sumZ = sumNx = sumNy = sumNz = 0;
         }
     }
 
@@ -108,6 +123,7 @@ final class MeshletBuilder {
         emitted[t] = true;
         seeds.remove(t);
         int c = t * 3;
+        sumNx += normals[c]; sumNy += normals[c+1]; sumNz += normals[c+2];
         sumX += centers[c]; sumY += centers[c+1]; sumZ += centers[c+2];
         for (int k = 0; k < 3; k++) {
             int v = indices[start+c+k];
@@ -134,6 +150,9 @@ final class MeshletBuilder {
     private int bestNeighbor(double x, double y, double z) {
         int best = -1, bestPriority = Integer.MAX_VALUE;
         double bestDistance = Double.POSITIVE_INFINITY;
+        double length = Math.sqrt(sumNx*sumNx + sumNy*sumNy + sumNz*sumNz);
+        double scale = length == 0 ? 0 : 1/length;
+        double nx = sumNx*scale, ny = sumNy*scale, nz = sumNz*scale;
         for (int i = 0; i < candidates; i++) {
             int t = frontier[i];
             if (emitted[t]) {
@@ -145,10 +164,14 @@ final class MeshletBuilder {
             int added = (local[a] < 0 ? 1 : 0) + (local[b] < 0 && b != a ? 1 : 0)
                 + (local[c] < 0 && c != a && c != b ? 1 : 0);
             if (vertexCount + added > vertices.length) continue;
-            int priority = added == 0 ? 0 : remaining[a] == 1 || remaining[b] == 1 || remaining[c] == 1 ? 1 : added + 1;
+            int twoRemaining = (remaining[a] == 2 ? 1 : 0) + (remaining[b] == 2 ? 1 : 0) + (remaining[c] == 2 ? 1 : 0);
+            int priority = added == 0 ? 0 : remaining[a] == 1 || remaining[b] == 1 || remaining[c] == 1 ? 1 : added
+                + (twoRemaining >= 2 ? 1 : 2);
             if (priority > bestPriority) continue;
             double dx = centers[p]-x, dy = centers[p+1]-y, dz = centers[p+2]-z;
-            double distance = dx*dx + dy*dy + dz*dz;
+            // meshoptimizer's normal-coherence score at cone_weight 0.25.
+            double spread = normals[p]*nx + normals[p+1]*ny + normals[p+2]*nz;
+            double distance = (1 + .75*inverseRadius*Math.sqrt(dx*dx + dy*dy + dz*dz)) * (1 - .25*spread);
             if (priority < bestPriority || distance < bestDistance) {
                 best = t;
                 bestPriority = priority;

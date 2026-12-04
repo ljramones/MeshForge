@@ -134,28 +134,18 @@ final class MgiStaticMeshWriter {
         int size = Math.multiplyExact(floats, Float.BYTES);
         for (var stream : mesh.extraStreams()) size = Math.addExact(size, stream.data().remaining());
         ByteBuffer b = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
-        for (float v : mesh.positions()) {
-            b.putFloat(v);
-        }
-        if (mesh.normalsOrNull() != null) {
-            for (float v : mesh.normalsOrNull()) {
-                b.putFloat(v);
-            }
-        }
-        if (mesh.uv0OrNull() != null) {
-            for (float v : mesh.uv0OrNull()) {
-                b.putFloat(v);
-            }
-        }
+        var data = b.asFloatBuffer();
+        data.put(mesh.positions());
+        if (mesh.normalsOrNull() != null) data.put(mesh.normalsOrNull());
+        if (mesh.uv0OrNull() != null) data.put(mesh.uv0OrNull());
+        b.position(data.position() * Float.BYTES);
         for (var stream : mesh.extraStreams()) b.put(stream.data());
         return b.array();
     }
 
     static byte[] encodeIndices(int[] indices) {
         ByteBuffer b = ByteBuffer.allocate(indices.length * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN);
-        for (int idx : indices) {
-            b.putInt(idx);
-        }
+        b.asIntBuffer().put(indices);
         return b.array();
     }
 
@@ -173,9 +163,7 @@ final class MgiStaticMeshWriter {
 
     static byte[] encodeIntArray(int[] values) {
         ByteBuffer b = ByteBuffer.allocate(values.length * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN);
-        for (int value : values) {
-            b.putInt(value);
-        }
+        b.asIntBuffer().put(values);
         return b.array();
     }
 

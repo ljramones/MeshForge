@@ -112,7 +112,7 @@
             <id>bench</id>
             <properties>
                 <jmh.filter>.*</jmh.filter>
-                <jmh.forks>0</jmh.forks>
+                <jmh.forks>1</jmh.forks>
             </properties>
             <build>
                 <plugins>

@@ -49,7 +49,7 @@ class MeshPackerTest {
         );
 
         PackedMesh packed = MeshPacker.pack(mesh, PackSpec.realtime());
-        assertEquals(48, packed.layout().strideBytes());
+        assertEquals(36, packed.layout().strideBytes());
 
         assertEquals(0, packed.layout().entry(new AttributeKey(AttributeSemantic.POSITION, 0)).offsetBytes());
         assertEquals(12, packed.layout().entry(new AttributeKey(AttributeSemantic.NORMAL, 0)).offsetBytes());
@@ -136,7 +136,7 @@ class MeshPackerTest {
             assertThrows(ReadOnlyBufferException.class, () -> bytes.put(0, (byte) 42));
             bytes.position(bytes.limit());
         }
-        assertEquals(128, packed.vertexBuffer().remaining());
+        assertEquals(96, packed.vertexBuffer().remaining());
         assertEquals(72, packed.indexBuffer().buffer().remaining());
         assertEquals(0, packed.meshletDescriptorBufferOrNull().position());
 
@@ -144,6 +144,7 @@ class MeshPackerTest {
         source.putInt(4, 123).position(4);
         var index = new PackedMesh.IndexBufferView(PackedMesh.IndexType.UINT32, source, 1);
         var copy = new PackedMesh(packed.layout(), source, index, List.of(), null, source, 4);
+        org.junit.jupiter.api.Assertions.assertSame(index, copy.indexBuffer()); // share the immutable snapshot
         source.putInt(4, 456);
         assertEquals(123, copy.vertexBuffer().getInt());
         assertEquals(123, copy.indexBuffer().buffer().getInt());

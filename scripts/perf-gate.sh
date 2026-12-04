@@ -14,7 +14,7 @@ fi
 
 mkdir -p "$RESULT_DIR"
 
-JMH_FILTER_DEFAULT='.*(OptimizeVertexCacheBenchmark|MeshPipelineBenchmark|MeshPackerBenchmark|MeshOpsBenchmark).*'
+JMH_FILTER_DEFAULT='.*(OptimizeVertexCacheBenchmark|MeshPipelineBenchmark|MeshPackerBenchmark|MeshOpsBenchmark|RealMeshBenchmark).*'
 export JMH_FILTER="${JMH_FILTER:-$JMH_FILTER_DEFAULT}"
 export JMH_FORKS="${JMH_FORKS:-2}"
 export JMH_WARMUP_ITER="${JMH_WARMUP_ITER:-5}"
@@ -35,7 +35,7 @@ echo
 
 failures=0
 
-while IFS=, read -r benchmark baseline tolerance; do
+while IFS=, read -r benchmark baseline tolerance fixture; do
   if [[ "$benchmark" == "benchmark" ]]; then
     continue
   fi
@@ -44,13 +44,17 @@ while IFS=, read -r benchmark baseline tolerance; do
   fi
 
   current="$(
-    awk -F, -v bench="$benchmark" '
-      NR == 1 { next }
+    awk -F, -v bench="$benchmark" -v fixture="$fixture" '
+      NR == 1 {
+        for (i=1; i<=NF; i++) if ($i ~ /Param: fixture/) fixtureColumn=i
+        next
+      }
       {
         gsub(/"/, "", $1);
         gsub(/"/, "", $2);
         gsub(/"/, "", $5);
-        if ($1 == bench && $2 == "avgt") {
+        if (fixture != "" && fixtureColumn) gsub(/["\r]/, "", $fixtureColumn);
+        if ($1 == bench && $2 == "avgt" && (fixture == "" || (fixtureColumn && $fixtureColumn == fixture))) {
           print $5;
           exit;
         }
@@ -68,9 +72,9 @@ while IFS=, read -r benchmark baseline tolerance; do
   regression_pct="$(awk "BEGIN { printf \"%.2f\", (($current - $baseline) / $baseline) * 100.0 }")"
 
   if awk "BEGIN { exit !($current <= $allowed) }"; then
-    echo "PASS  $benchmark  current=$current ms/op baseline=$baseline allowed<=$allowed (${tolerance}% max)"
+    echo "PASS  $benchmark  ${fixture:+[$fixture] }current=$current ms/op baseline=$baseline allowed<=$allowed (${tolerance}% max)"
   else
-    echo "FAIL  $benchmark  current=$current ms/op baseline=$baseline allowed<=$allowed regression=${regression_pct}%"
+    echo "FAIL  $benchmark  ${fixture:+[$fixture] }current=$current ms/op baseline=$baseline allowed<=$allowed regression=${regression_pct}%"
     failures=$((failures + 1))
   fi
 done < "$BASELINE_FILE"

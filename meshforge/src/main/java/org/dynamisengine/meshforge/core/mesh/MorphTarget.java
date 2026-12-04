@@ -61,4 +61,19 @@ public final class MorphTarget {
     public float[] tangentDeltas() {
         return tangentDeltas == null ? null : tangentDeltas.clone();
     }
+
+    /** Independent read-only window on the immutable position deltas. */
+    public java.nio.FloatBuffer positionView() {
+        return java.nio.FloatBuffer.wrap(positionDeltas).asReadOnlyBuffer();
+    }
+
+    /** Independent read-only window on the immutable normal deltas. */
+    public java.nio.FloatBuffer normalView() {
+        return normalDeltas == null ? null : java.nio.FloatBuffer.wrap(normalDeltas).asReadOnlyBuffer();
+    }
+
+    /** Independent read-only window on the immutable tangent deltas. */
+    public java.nio.FloatBuffer tangentView() {
+        return tangentDeltas == null ? null : java.nio.FloatBuffer.wrap(tangentDeltas).asReadOnlyBuffer();
+    }
 }

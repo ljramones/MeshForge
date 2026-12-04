@@ -19,7 +19,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import org.dynamisengine.meshforge.core.builder.MeshBuilder;
 import java.util.Arrays;
 import java.util.List;
 
@@ -90,8 +90,8 @@ public final class StlMeshLoader {
     private static MeshData load(Reader reader, MeshLoadOptions options) throws IOException {
         BufferedReader br = reader instanceof BufferedReader buffered ? buffered : new BufferedReader(reader);
 
-        List<Float> positions = new ArrayList<>();
-        List<Integer> indices = new ArrayList<>();
+        var builder = new MeshBuilder(Topology.TRIANGLES);
+        int vertexCount = 0;
 
         int facetStart = -1;
         String line;
@@ -99,25 +99,23 @@ public final class StlMeshLoader {
             line = line.trim();
             if (line.startsWith("facet ")) {
                 if (facetStart >= 0) throw new IOException("Unclosed STL facet");
-                facetStart = indices.size();
+                facetStart = vertexCount;
             } else if (line.equals("endfacet")) {
-                if (facetStart < 0 || indices.size() - facetStart != 3) throw new IOException("Incomplete STL facet");
+                if (facetStart < 0 || vertexCount - facetStart != 3) throw new IOException("Incomplete STL facet");
                 facetStart = -1;
             } else if (line.length() > 6 && line.startsWith("vertex") && Character.isWhitespace(line.charAt(6))) {
                 String[] t = line.split("\\s+");
                 if (t.length < 4) {
                     throw new IOException("Invalid STL vertex line: " + line);
                 }
-                options.geometry(indices.size()+1L, indices.size()+1L, 12);
-                positions.add(Float.parseFloat(t[1]));
-                positions.add(Float.parseFloat(t[2]));
-                positions.add(Float.parseFloat(t[3]));
-                indices.add(positions.size() / 3 - 1);
+                options.geometry(vertexCount+1L, vertexCount+1L, 12);
+                builder.vertex(Float.parseFloat(t[1]), Float.parseFloat(t[2]), Float.parseFloat(t[3]));
+                if (++vertexCount % 3 == 0) builder.triangle(vertexCount - 3, vertexCount - 2, vertexCount - 1);
             }
         }
 
-        if (facetStart >= 0 || indices.size() % 3 != 0) throw new IOException("Incomplete STL triangle");
-        return createMesh(toFloatArray(positions), toIntArray(indices));
+        if (facetStart >= 0 || vertexCount % 3 != 0) throw new IOException("Incomplete STL triangle");
+        return vertexCount == 0 ? createMesh(new float[0], new int[0]) : builder.build();
     }
 
     private static MeshData loadBinary(InputStream input, MeshLoadOptions options) throws IOException {
@@ -213,21 +211,5 @@ public final class StlMeshLoader {
             pos.set3f(i, positions[p], positions[p + 1], positions[p + 2]);
         }
         return mesh;
-    }
-
-    private static float[] toFloatArray(List<Float> values) {
-        float[] out = new float[values.size()];
-        for (int i = 0; i < values.size(); i++) {
-            out[i] = values.get(i);
-        }
-        return out;
-    }
-
-    private static int[] toIntArray(List<Integer> values) {
-        int[] out = new int[values.size()];
-        for (int i = 0; i < values.size(); i++) {
-            out[i] = values.get(i);
-        }
-        return out;
     }
 }

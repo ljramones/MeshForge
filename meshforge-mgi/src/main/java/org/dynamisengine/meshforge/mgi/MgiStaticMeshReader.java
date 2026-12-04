@@ -224,9 +224,7 @@ final class MgiStaticMeshReader {
         ByteBuffer b = ByteBuffer.wrap(bytes, Math.toIntExact(entry.offsetBytes()), Math.toIntExact(entry.lengthBytes()))
             .order(ByteOrder.LITTLE_ENDIAN);
         int[] out = new int[expectedCount];
-        for (int i = 0; i < out.length; i++) {
-            out[i] = b.getInt();
-        }
+        b.asIntBuffer().get(out);
         return out;
     }
 

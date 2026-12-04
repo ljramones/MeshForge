@@ -26,6 +26,8 @@ Not yet cached in prototype:
 - bounds
 - compression
 
+Bake version 6 uses the full realtime pipeline and four-byte vertex alignment. The pipeline key includes welding, conditional crease normals and tangents, vertex-cache optimization and bounds. Rebuilding a previous bake preserves the v5 sidecar layout.
+
 ## Binary Layout (v5)
 
 Header fields, counts and material slots use Java data-stream big-endian order. The packed vertex and index payloads use little-endian order.

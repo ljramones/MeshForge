@@ -302,7 +302,8 @@ public final class MgiMeshDataCodec {
     private static float[] extractF32(VertexAttributeView view, int components) {
         float[] raw = view.rawFloatArrayOrNull();
         if (raw != null) {
-            return raw.clone();
+            // MgiStaticMesh snapshots the streams when constructing the file payload.
+            return raw;
         }
 
         int vertexCount = view.vertexCount();

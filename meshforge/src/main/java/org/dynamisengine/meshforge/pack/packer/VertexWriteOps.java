@@ -15,7 +15,6 @@ import java.nio.ByteBuffer;
  */
 final class VertexWriteOps {
 
-    private static final ThreadLocal<int[]> NORMAL_PACK_SCRATCH = ThreadLocal.withInitial(() -> new int[0]);
 
     private VertexWriteOps() {
     }
@@ -200,15 +199,5 @@ final class VertexWriteOps {
         }
         double scale = (double) totalVertices / (double) samples;
         return (long) (sampledNs * scale);
-    }
-
-    static int[] ensureNormalPackScratch(int minLength) {
-        int[] scratch = NORMAL_PACK_SCRATCH.get();
-        if (scratch.length >= minLength) {
-            return scratch;
-        }
-        int[] grown = new int[minLength];
-        NORMAL_PACK_SCRATCH.set(grown);
-        return grown;
     }
 }

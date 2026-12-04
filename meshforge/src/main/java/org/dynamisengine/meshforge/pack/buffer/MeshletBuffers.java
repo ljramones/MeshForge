@@ -76,7 +76,9 @@ public final class MeshletBuffers {
         int count = 0;
         for (var m : meshlets.asList()) count = Math.addExact(count, m.uniqueVertexCount());
         var out = ByteBuffer.allocateDirect(Math.multiplyExact(count, 4)).order(ByteOrder.LITTLE_ENDIAN);
-        for (var m : meshlets.asList()) for (int vertex : m.vertices()) out.putInt(vertex);
+        var ints = out.asIntBuffer();
+        for (var m : meshlets.asList()) ints.put(m.vertexView());
+        out.position(ints.position() * Integer.BYTES);
         return out.flip();
     }
 
@@ -85,7 +87,7 @@ public final class MeshletBuffers {
         int count = 0;
         for (var m : meshlets.asList()) count = Math.addExact(count, m.indexCount());
         var out = ByteBuffer.allocateDirect(count).order(ByteOrder.LITTLE_ENDIAN);
-        for (var m : meshlets.asList()) out.put(m.triangles());
+        for (var m : meshlets.asList()) out.put(m.triangleView());
         return out.flip();
     }
 

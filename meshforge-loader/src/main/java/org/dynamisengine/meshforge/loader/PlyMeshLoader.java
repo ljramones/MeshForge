@@ -178,14 +178,16 @@ public final class PlyMeshLoader {
         }
         int stride = normals ? 24 : 12;
         options.geometry(vertices, 0, stride);
-        var rows = new ArrayList<float[]>();
-        var faces = new ArrayList<int[]>();
+        var rows = new FloatAccumulator();
+        float[] vertex = new float[stride / Float.BYTES];
+        // PLY may declare faces before vertices. Store each length followed by its indices.
+        var faces = new PolygonFaces.Indices();
         long indices = 0;
         for (var element : header.elements) {
             for (int i = 0; i < element.count; i++) {
                 in.begin();
-                float[] row = element.name.equals("vertex") ? new float[stride/4] : null;
-                int[] face = null;
+                float[] row = element.name.equals("vertex") ? vertex : null;
+                boolean faceRead = false;
                 for (var p : element.properties) {
                     if (p.count == null) {
                         double value = in.take(p.type);
@@ -199,28 +201,25 @@ public final class PlyMeshLoader {
                         double count = in.take(p.count);
                         if (count < 0 || count > Integer.MAX_VALUE) throw new IOException("Invalid PLY list count");
                         boolean geometry = element.name.equals("face") && (p.name.equals("vertex_indices") || p.name.equals("vertex_index"));
-                        var polygon = geometry ? new PolygonFaces.Indices() : null;
                         if (geometry) {
-                            if (count < 3 || !p.type.integer() || face != null) throw new IOException("Invalid PLY face");
+                            if (count < 3 || !p.type.integer() || faceRead) throw new IOException("Invalid PLY face");
                             indices += 3L*((long)count-2);
                             options.geometry(vertices, indices, stride);
+                            faces.add((int)count);
+                            faceRead = true;
                         }
                         for (int j = 0; j < (int)count; j++) {
                             double value = in.take(p.type);
                             if (geometry) {
                                 if (value < 0 || value >= vertices) throw new IOException("PLY face index out of bounds");
-                                polygon.add((int)value);
+                                faces.add((int)value);
                             }
                         }
-                        if (geometry) face = polygon.array();
                     }
                 }
                 in.end();
                 if (row != null) rows.add(row);
-                if (element.name.equals("face")) {
-                    if (face == null) throw new IOException("Missing PLY face indices");
-                    faces.add(face);
-                }
+                if (element.name.equals("face") && !faceRead) throw new IOException("Missing PLY face indices");
             }
         }
         var schema = VertexSchema.builder().add(POSITION, VertexFormat.F32x3);
@@ -229,11 +228,18 @@ public final class PlyMeshLoader {
         float[] pos = mesh.attribute(POSITION,0).rawFloatArrayOrNull();
         float[] nrm = normals ? mesh.attribute(NORMAL,0).rawFloatArrayOrNull() : null;
         for (int i = 0; i < vertices; i++) {
-            System.arraycopy(rows.get(i), 0, pos, 3*i, 3);
-            if (normals) System.arraycopy(rows.get(i), 3, nrm, 3*i, 3);
+            System.arraycopy(rows.data, i * vertex.length, pos, 3*i, 3);
+            if (normals) System.arraycopy(rows.data, i * vertex.length + 3, nrm, 3*i, 3);
         }
         var triangles = new PolygonFaces.Indices();
-        for (var face : faces) PolygonFaces.append(pos, face, face, face.length, triangles, options);
+        int[] face = new int[3];
+        for (int cursor = 0; cursor < faces.size;) {
+            int count = faces.data[cursor++];
+            if (count > face.length) face = new int[count];
+            System.arraycopy(faces.data, cursor, face, 0, count);
+            PolygonFaces.append(pos, face, face, count, triangles, options);
+            cursor += count;
+        }
         mesh.setIndices(triangles.array());
         if (triangles.size > 0) mesh.setSubmeshes(List.of(new Submesh(0, triangles.size, "default")));
         triangles.report(options);

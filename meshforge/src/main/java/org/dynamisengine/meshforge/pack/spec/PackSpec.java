@@ -18,7 +18,7 @@ import java.util.Objects;
 public final class PackSpec {
     private static final PackSpec DEBUG_PRESET = builder()
         .layout(LayoutMode.INTERLEAVED)
-        .alignment(16)
+        .alignment(4)
         .indexPolicy(IndexPolicy.AUTO_16_IF_POSSIBLE)
         .target(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
         .target(AttributeSemantic.NORMAL, 0, VertexFormat.F32x3)
@@ -34,7 +34,7 @@ public final class PackSpec {
         .build();
     private static final PackSpec REALTIME_PRESET = builder()
         .layout(LayoutMode.INTERLEAVED)
-        .alignment(16)
+        .alignment(4)
         .indexPolicy(IndexPolicy.AUTO_16_IF_POSSIBLE)
         .target(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
         .normalPacking(NormalPacking.SNORM8x4)
@@ -51,7 +51,7 @@ public final class PackSpec {
         .build();
     private static final PackSpec REALTIME_WITH_MESHLETS_PRESET = builder()
         .layout(LayoutMode.INTERLEAVED)
-        .alignment(16)
+        .alignment(4)
         .indexPolicy(IndexPolicy.AUTO_16_IF_POSSIBLE)
         .target(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
         .normalPacking(NormalPacking.SNORM8x4)
@@ -71,7 +71,7 @@ public final class PackSpec {
         .build();
     private static final PackSpec REALTIME_WITH_OCTA_NORMALS_PRESET = builder()
         .layout(LayoutMode.INTERLEAVED)
-        .alignment(16)
+        .alignment(4)
         .indexPolicy(IndexPolicy.AUTO_16_IF_POSSIBLE)
         .target(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
         .normalPacking(NormalPacking.OCTA_SNORM16x2)
@@ -88,7 +88,7 @@ public final class PackSpec {
         .build();
     private static final PackSpec REALTIME_MINIMAL_PRESET = builder()
         .layout(LayoutMode.INTERLEAVED)
-        .alignment(16)
+        .alignment(4)
         .indexPolicy(IndexPolicy.AUTO_16_IF_POSSIBLE)
         .target(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
         .dropUnknownAttributes(true)
@@ -321,7 +321,7 @@ public final class PackSpec {
      */
     public static final class Builder {
         private LayoutMode layoutMode = LayoutMode.INTERLEAVED;
-        private int alignmentBytes = 16;
+        private int alignmentBytes = 4;
         private IndexPolicy indexPolicy = IndexPolicy.AUTO_16_IF_POSSIBLE;
         private boolean dropUnknownAttributes = true;
         private boolean computeBoundsIfMissing = true;

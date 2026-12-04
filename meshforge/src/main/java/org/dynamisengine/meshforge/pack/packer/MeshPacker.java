@@ -11,7 +11,6 @@ import org.dynamisengine.meshforge.pack.buffer.MeshletBufferView;
 import org.dynamisengine.meshforge.pack.buffer.MeshletBuffers;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.layout.VertexLayout;
-import org.dynamisengine.meshforge.pack.simd.SimdNormalPacker;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
 
 import java.nio.ByteBuffer;
@@ -271,25 +270,12 @@ public final class MeshPacker {
             && jointsEntry == null && weightsEntry == null;
         // Hot path for common unskinned meshes: position + normal only.
         if (!profileEnabled && hasNormal && onlyPositionAndNormal) {
-            int[] simdPackedNormals = null;
-            boolean useSimdPackedNormals = SimdNormalPacker.isEnabled()
-                && (normalFormat == VertexFormat.OCTA_SNORM16x2 || normalFormat == VertexFormat.SNORM8x4);
-            if (useSimdPackedNormals) {
-                simdPackedNormals = VertexWriteOps.ensureNormalPackScratch(vertexCount);
-                if (normalFormat == VertexFormat.OCTA_SNORM16x2) {
-                    SimdNormalPacker.packOctaNormals(normalData, vertexCount, simdPackedNormals);
-                } else {
-                    SimdNormalPacker.packSnorm8Normals(normalData, vertexCount, simdPackedNormals);
-                }
-            }
             if (hotPosNormalLayout) {
                 for (int i = 0, p = 0; i < vertexCount; i++, p += 3) {
                     vertexBuffer.putFloat(positionData[p]);
                     vertexBuffer.putFloat(positionData[p + 1]);
                     vertexBuffer.putFloat(positionData[p + 2]);
-                    int packedNormal = useSimdPackedNormals
-                        ? simdPackedNormals[i]
-                        : VertexWriteOps.packNormalToInt(normalFormat, normalData[p], normalData[p + 1], normalData[p + 2]);
+                    int packedNormal = VertexWriteOps.packNormalToInt(normalFormat, normalData[p], normalData[p + 1], normalData[p + 2]);
                     vertexBuffer.putInt(packedNormal);
                 }
             } else {
@@ -299,11 +285,7 @@ public final class MeshPacker {
                     vertexBuffer.putFloat(base + posOff, positionData[p]);
                     vertexBuffer.putFloat(base + posOff + 4, positionData[p + 1]);
                     vertexBuffer.putFloat(base + posOff + 8, positionData[p + 2]);
-                    if (useSimdPackedNormals) {
-                        vertexBuffer.putInt(base + normalOff, simdPackedNormals[i]);
-                    } else {
-                        VertexWriteOps.writeNormal(vertexBuffer, base + normalOff, normalFormat, normalData[p], normalData[p + 1], normalData[p + 2]);
-                    }
+                    VertexWriteOps.writeNormal(vertexBuffer, base + normalOff, normalFormat, normalData[p], normalData[p + 1], normalData[p + 2]);
                 }
             }
         } else if (!profileEnabled && !hasNormal && onlyPositionAndNormal) {

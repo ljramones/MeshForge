@@ -38,8 +38,11 @@ public record MgiMeshletData(
                 m.uniqueVertexCount(), i / 3, m.triangleCount(), bounds.size(), 0));
             var b = m.bounds();
             bounds.add(new MgiMeshletBounds(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ(), m.cullBounds()));
-            for (int global : m.vertices()) remap[v++] = global;
-            for (byte index : m.triangles()) local[i++] = Byte.toUnsignedInt(index);
+            var vertices = m.vertexView();
+            vertices.get(remap, v, vertices.remaining());
+            v += m.uniqueVertexCount();
+            var triangles = m.triangleView();
+            while (triangles.hasRemaining()) local[i++] = Byte.toUnsignedInt(triangles.get());
         }
         return new MgiMeshletData(descriptors, remap, local, bounds);
     }

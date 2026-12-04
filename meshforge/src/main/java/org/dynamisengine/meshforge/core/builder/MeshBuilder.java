@@ -7,7 +7,7 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.core.topology.Topology;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -19,8 +19,10 @@ public final class MeshBuilder {
         .add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
         .build();
 
-    private final List<Float> positions = new ArrayList<>();
-    private final List<Integer> indices = new ArrayList<>();
+    private float[] positions = new float[48];
+    private int positionSize;
+    private int[] indices = new int[48];
+    private int indexSize;
 
     /**
      * Creates a new {@code MeshBuilder} instance.
@@ -48,9 +50,10 @@ public final class MeshBuilder {
      * @return resulting value
      */
     public MeshBuilder vertex(float x, float y, float z) {
-        positions.add(x);
-        positions.add(y);
-        positions.add(z);
+        if (positionSize == positions.length) positions = Arrays.copyOf(positions, Math.multiplyExact(positionSize, 2));
+        positions[positionSize++] = x;
+        positions[positionSize++] = y;
+        positions[positionSize++] = z;
         return this;
     }
 
@@ -62,9 +65,10 @@ public final class MeshBuilder {
      * @return resulting value
      */
     public MeshBuilder triangle(int a, int b, int c) {
-        indices.add(a);
-        indices.add(b);
-        indices.add(c);
+        if (indexSize == indices.length) indices = Arrays.copyOf(indices, Math.multiplyExact(indexSize, 2));
+        indices[indexSize++] = a;
+        indices[indexSize++] = b;
+        indices[indexSize++] = c;
         return this;
     }
 
@@ -73,8 +77,8 @@ public final class MeshBuilder {
      * @return resulting value
      */
     public MeshData build() {
-        int vertexCount = positions.size() / 3;
-        int[] indexData = indices.isEmpty() ? null : toIntArray(indices);
+        int vertexCount = positionSize / 3;
+        int[] indexData = indexSize == 0 ? null : Arrays.copyOf(indices, indexSize);
 
         List<Submesh> submeshes = indexData == null
             ? List.of()
@@ -85,17 +89,9 @@ public final class MeshBuilder {
             var pos = mesh.attribute(AttributeSemantic.POSITION, 0);
             for (int i = 0; i < vertexCount; i++) {
                 int p = i * 3;
-                pos.set3f(i, positions.get(p), positions.get(p + 1), positions.get(p + 2));
+                pos.set3f(i, positions[p], positions[p + 1], positions[p + 2]);
             }
         }
         return mesh;
-    }
-
-    private static int[] toIntArray(List<Integer> src) {
-        int[] out = new int[src.size()];
-        for (int i = 0; i < src.size(); i++) {
-            out[i] = src.get(i);
-        }
-        return out;
     }
 }

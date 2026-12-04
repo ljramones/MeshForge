@@ -27,7 +27,7 @@ final class MeshletGeometry {
         float radius = (float)Math.sqrt(radius2);
         if ((double)radius * radius < radius2) radius = Math.nextUp(radius);
         double[] normals = new double[triangles.length];
-        double sx = 0, sy = 0, sz = 0;
+        int firstNormal = -1;
         for (int i = 0; i < triangles.length; i += 3) {
             int a = vertices[Byte.toUnsignedInt(triangles[i])] * stride;
             int b = vertices[Byte.toUnsignedInt(triangles[i+1])] * stride;
@@ -37,15 +37,17 @@ final class MeshletGeometry {
             double nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
             double length = Math.sqrt(nx*nx + ny*ny + nz*nz);
             if (length == 0) continue;
-            sx += normals[i] = nx / length;
-            sy += normals[i+1] = ny / length;
-            sz += normals[i+2] = nz / length;
+            firstNormal = i;
+            normals[i] = nx / length;
+            normals[i+1] = ny / length;
+            normals[i+2] = nz / length;
         }
-        double len = Math.sqrt(sx*sx + sy*sy + sz*sz);
+
         float ax = 0, ay = 0, az = 0, cutoff = 1;
         double distance = 0;
-        if (len > 0) {
-            ax = (float)(sx/len); ay = (float)(sy/len); az = (float)(sz/len);
+        if (firstNormal >= 0) {
+            double[] axis = coneAxis(normals, firstNormal);
+            ax = (float)axis[0]; ay = (float)axis[1]; az = (float)axis[2];
             double minDot = 1;
             for (int i = 0; i < triangles.length; i += 3) {
                 double nx = normals[i], ny = normals[i+1], nz = normals[i+2];
@@ -57,12 +59,38 @@ final class MeshletGeometry {
                 // Place the apex behind every triangle plane.
                 distance = Math.max(distance, ((x-(double)p[k])*nx + (y-(double)p[k+1])*ny + (z-(double)p[k+2])*nz) / dot);
             }
-            if (minDot > 0.1) cutoff = (float)Math.sqrt(Math.max(0, 1 - minDot*minDot));
+            if (minDot > 0.1) {
+                double axisLength2 = (double)ax*ax + (double)ay*ay + (double)az*az;
+                cutoff = Math.min(1, Math.nextUp((float)Math.sqrt(Math.max(0, axisLength2 - minDot*minDot))));
+            }
             else distance = 0;
         }
         var cull = new MeshletCullBounds(x,y,z,radius, (float)(x-ax*distance),(float)(y-ay*distance),
             (float)(z-az*distance), ax,ay,az,cutoff);
         return new Meshlet(first/3, triangles.length/3, first, triangles.length, vertices.length,
             box, owner, cull, vertices, triangles);
+    }
+
+    // The point of the normals' convex hull nearest the origin gives the tightest cone.
+    // Project toward the worst-supported face. The final cutoff always checks every face.
+    private static double[] coneAxis(double[] normals, int first) {
+        double x = normals[first], y = normals[first+1], z = normals[first+2];
+        for (int step = 0; step < 24; step++) {
+            double min = Double.POSITIVE_INFINITY;
+            int worst = first;
+            for (int i = 0; i < normals.length; i += 3) {
+                double a = normals[i], b = normals[i+1], c = normals[i+2];
+                if (a == 0 && b == 0 && c == 0) continue;
+                double dot = x*a + y*b + z*c;
+                if (dot < min) { min = dot; worst = i; }
+            }
+            double gap = x*x + y*y + z*z - min;
+            if (gap <= 1e-6) break;
+            double dx = normals[worst]-x, dy = normals[worst+1]-y, dz = normals[worst+2]-z;
+            double fraction = gap / (dx*dx + dy*dy + dz*dz);
+            x += fraction*dx; y += fraction*dy; z += fraction*dz;
+        }
+        double length = Math.sqrt(x*x + y*y + z*z);
+        return length == 0 ? new double[3] : new double[]{x/length, y/length, z/length};
     }
 }

@@ -20,8 +20,7 @@ import java.util.List;
  */
 public final class WeldVerticesOp implements MeshOp {
     private final float epsilon;
-    private static final ThreadLocal<WeldWorkBuffers> WORK_BUFFERS =
-        ThreadLocal.withInitial(WeldWorkBuffers::new);
+    private static final ThreadLocal<java.lang.ref.WeakReference<WeldWorkBuffers>> WORK_BUFFERS = new ThreadLocal<>();
 
     /**
      * Creates a new {@code WeldVerticesOp} instance.
@@ -66,7 +65,12 @@ public final class WeldVerticesOp implements MeshOp {
         double width = Math.max(epsilon, Math.scalb(maxCoordinate, -20));
         int capacity = tableCapacityFor(Math.multiplyExact(vertexCount, 2));
         int mask = capacity - 1;
-        WeldWorkBuffers work = WORK_BUFFERS.get();
+        var cached = WORK_BUFFERS.get();
+        WeldWorkBuffers work = cached == null ? null : cached.get();
+        if (work == null) {
+            work = new WeldWorkBuffers();
+            WORK_BUFFERS.set(new java.lang.ref.WeakReference<>(work));
+        }
         work.ensure(vertexCount, capacity);
         Arrays.fill(work.tableCellIndex, 0, capacity, -1);
         int cellCount = 0;
@@ -261,7 +265,7 @@ public final class WeldVerticesOp implements MeshOp {
     private static final class VertexSeams {
         private final VertexAttributeView[] attributes;
         private final VertexAttributeView position;
-        private final float[][] morphStreams;
+        private final java.nio.FloatBuffer[] morphStreams;
 
         VertexSeams(MeshData mesh, VertexAttributeView position) {
             this.position = position;
@@ -269,11 +273,11 @@ public final class WeldVerticesOp implements MeshOp {
                 .filter(entry -> !entry.getKey().equals(position.key()))
                 .map(entry -> mesh.attribute(entry.getKey()))
                 .toArray(VertexAttributeView[]::new);
-            List<float[]> streams = new ArrayList<>();
+            List<java.nio.FloatBuffer> streams = new ArrayList<>();
             for (MorphTarget target : mesh.morphTargets()) {
-                streams.add(target.positionDeltas());
-                float[] normals = target.normalDeltas();
-                float[] tangents = target.tangentDeltas();
+                streams.add(target.positionView());
+                var normals = target.normalView();
+                var tangents = target.tangentView();
                 if (normals != null) {
                     streams.add(normals);
                 }
@@ -281,7 +285,7 @@ public final class WeldVerticesOp implements MeshOp {
                     streams.add(tangents);
                 }
             }
-            morphStreams = streams.toArray(float[][]::new);
+            morphStreams = streams.toArray(java.nio.FloatBuffer[]::new);
         }
 
         boolean match(int a, int b) {
@@ -306,8 +310,8 @@ public final class WeldVerticesOp implements MeshOp {
                     }
                 }
             }
-            for (float[] values : morphStreams) {
-                if (!Arrays.equals(values, a * 3, a * 3 + 3, values, b * 3, b * 3 + 3)) {
+            for (var values : morphStreams) {
+                for (int k = 0; k < 3; k++) if (Float.compare(values.get(a*3+k), values.get(b*3+k)) != 0) {
                     return false;
                 }
             }
