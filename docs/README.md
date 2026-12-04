@@ -1,6 +1,6 @@
 # Docs Index
 
-Last updated: 2026-03-09
+Last updated 2026-12-04
 
 ## Releases
 
@@ -39,9 +39,11 @@ Last updated: 2026-03-09
 
 ## Planning / History
 
-- [MeshForge AAA geometry roadmap](meshforge-aaa-roadmap.md) sets the approved milestones after 1.4.0.
+- [Dynamis restructure work order](dynamis-restructure-work-order.md) sets the phase order, acceptance checks and release rules through MeshForge 2.0.
+- [Dynamis boundary audit](dynamis-boundary-audit-2026-12-04.md) records the findings and ownership decisions behind the restructure.
+- [MeshForge AAA geometry roadmap](meshforge-aaa-roadmap.md) sets the approved milestones after the restructure.
 
-- [MeshForge 1.3 release and API work order](meshforge-1.3-release-and-api-work-order.md) covers release checks, consumer upgrades and the owner review before API changes.
+- [MeshForge 1.3 release and API work order](meshforge-1.3-release-and-api-work-order.md) records the completed release and consumer upgrades, and the performance guards carried into the restructure.
 
 - `docs/meshforge-mgi-v1-design.md` - canonical MeshForge Geometry Ingest (MGI) v1 format design
 - `docs/meshforge-mgi-performance-results.md` - measured OBJ vs MGI vs runtime-only activation results and conclusions

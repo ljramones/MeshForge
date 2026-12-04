@@ -1,7 +1,8 @@
 # Work order: MeshForge 1.3.0 release, consumer upgrades and API decisions
 
-Issued 2026-12-03 and revised 2026-12-04. Rebuild the unpublished 1.3.0 on Vectrix 4.1.0.
-Phase 8 starts at owner publication. Phases 9–15 await a revised boundary audit and work order.
+Part 1 is complete. MeshForge 1.3.0 shipped on Vectrix 4.1.0 and the owner verified all eleven
+Phase 8 consumer merges. The [restructure work order](dynamis-restructure-work-order.md)
+supersedes Part 2 and carries forward the guard values below.
 
 | | |
 |---|---|
@@ -252,10 +253,10 @@ the owner issues the revised work order.
 
 ---
 
-# Part 2. API decisions
+# Part 2. API decisions (superseded)
 
-**On hold.** The owner is reviewing D7, D8 and D2d across repository boundaries.
-The phase descriptions below record the previous plan pending that review.
+The [restructure work order](dynamis-restructure-work-order.md) replaces Phases 9–15.
+The decisions and phase descriptions below preserve the original plan for reference.
 
 **Versioning.** Version numbers mark releases. When an API moves or changes, update
 every in-scope consumer in the same pass. Remove obsolete APIs directly. The owner
