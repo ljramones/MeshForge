@@ -11,7 +11,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+      - name: Use a fresh Maven repository
+        run: |
+          repository=$(mktemp -d "$RUNNER_TEMP/meshforge-maven.XXXXXX")
+          echo "MAVEN_REPOSITORY=$repository" >> "$GITHUB_ENV"
+          echo "MAVEN_OPTS=-Dmaven.repo.local=$repository" >> "$GITHUB_ENV"
+      - name: Install Dynamis Parent 1.0.1
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output dynamis-parent.zip \
+            https://github.com/ljramones/dynamis-parent/releases/download/v1.0.1/dynamis-parent-1.0.1-maven.zip
+          echo '255cb2855ca4829ac965c10b99d61c046fd1b9b4b0f46ddaaade1c54ed761bff  dynamis-parent.zip' | sha256sum --check
+          unzip -q dynamis-parent.zip
+          sh dynamis-parent-1.0.1/install.sh
       - name: Install Vectrix 4.1.0
         working-directory: ${{ runner.temp }}
         run: |

@@ -1,7 +1,7 @@
 # MeshForge roadmap: AAA-class geometry in Java
 
 Status: Approved 2026-12-04, with every recommended default in RD1–RD9 accepted. Execution starts
-after the 1.4.0 release (Phase 15 of [the 1.3 work order](meshforge-1.3-release-and-api-work-order.md)).
+after Chunk 4 of the [restructure work order](dynamis-restructure-work-order.md).
 
 This roadmap replaces `docs/roadmap.md` (2026-02-23) and the priority order in
 `docs/meshforge-capability-priority.md`.
@@ -19,7 +19,7 @@ Make MeshForge the geometry layer that lets a AAA-class game run on Java. It sho
 - importing content;
 - simplifying it and building LODs;
 - building a cluster hierarchy for virtualized geometry;
-- compressing and streaming it;
+- encoding compressed geometry pages for streaming;
 - handing it to DynamisGPU in layouts ready for GPU-driven rendering.
 
 **Speed:** within 1.5–2× of meshoptimizer on a single thread, and faster on wall-clock time
@@ -31,7 +31,7 @@ deterministic, and by being the one integrated pipeline that no other Java libra
 
 ## Where MeshForge starts
 
-Status after 1.4.0, measured on the M4 Max at `223db1e`.
+Reference measurements on the M4 Max at `223db1e`.
 
 | Area | Status |
 |---|---|
@@ -75,9 +75,12 @@ Status after 1.4.0, measured on the M4 Max at `223db1e`.
 
 ## Milestones
 
+The release numbers below are the original planning estimates. The restructure schedules
+MeshForge 2.0.0 before Milestone A. Each milestone's work order will set its release number.
+
 | Milestone | Items | Release | Size | Depends on |
 |---|---|---|---|---|
-| **A. Measure and simplify** | TOOL-1–3, SIMP-1–3, OPT-1, OPT-2 | 1.5.0 | L | 1.4.0 |
+| **A. Measure and simplify** | TOOL-1–3, SIMP-1–3, OPT-1, OPT-2 | 1.5.0 | L | Restructure Chunk 4 |
 | **B. Scale architecture** | ARCH-1–4, OPT-3 | 2.0.0 | L | A, RD2, RD7 |
 | **C. Virtualized geometry** | CLOD-1–4 | 2.1.0 | L | A (SIMP-1), B |
 | **D. Streaming** | STRM-1–5, ING-1 | 2.2.0 | L | B, C, RD3 |
@@ -264,6 +267,10 @@ dependency on B–D, so its items can fill gaps between milestones.
 
 ## D. Streaming
 
+MeshForge encodes geometry pages. DynamisAssetPipeline cooks them into assets. DynamisContent
+owns asset residency, memory-maps the cooked pages and streams them. DynamisGPU uploads the
+pages and decodes them on the GPU.
+
 **STRM-1: Quantization (review M6).**
 - Quantize positions on a grid shared across the whole mesh, then store them as offsets within
   each cluster. Vertices shared between clusters must dequantize identically, or the clusters
@@ -296,7 +303,7 @@ dependency on B–D, so its items can fill gaps between milestones.
   - the format is fuzzed under TOOL-3.
 
 **STRM-4: Memory-mapped, zero-copy loading.**
-- Map cache and MGI pages as memory segments, and hand slices to DynamisGPU staging without
+- DynamisContent maps cooked MGI pages as memory segments and hands slices to DynamisGPU staging without
   copying.
 - **Acceptance:**
   - activation is limited by I/O;
@@ -309,7 +316,8 @@ dependency on B–D, so its items can fill gaps between milestones.
   interleaved layout.
 
 **ING-1: Compressed glTF.**
-- Decode `EXT_meshopt_compression` and its KHR successor using STRM-2.
+- DynamisGltf owns compressed glTF ingestion. It decodes `EXT_meshopt_compression` and its KHR
+  successor using the STRM-2 codec. MeshForge consumes the decoded accessors.
 - **Acceptance:** `gltfpack -cc` output of the corpus loads identically to the uncompressed
   source.
 
@@ -338,7 +346,7 @@ dependency on B–D, so its items can fill gaps between milestones.
 **ANIM-3: Bounds for deforming meshes (review M10).**
 - Bounds that include morph extents and caller-supplied skinned-pose envelopes. The envelopes
   come from Animis.
-- Tighter spheres.
+- Compute tighter spheres with Vectrix `BoundingVolumes` and its Welzl sphere implementation.
 - **Reference:** `computeSphereBounds`.
 - **Acceptance:** no deformed geometry falls outside its bounds in the test poses, and sphere
   radius is at most 1.01× meshoptimizer's.
