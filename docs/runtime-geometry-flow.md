@@ -2,13 +2,13 @@
 
 ## Standalone MeshForge
 
-Depend on `org.dynamisengine:meshforge:1.2.0` for mesh creation, processing and packing. The
+Depend on `org.dynamisengine:meshforge:1.3.0` for mesh creation, processing and packing. The
 `meshforge-loader` module adds importers. The `meshforge-runtime` module provides
 `RuntimeGeometryLoader`, the geometry cache, and backend-neutral payloads. Each works without
 DynamisGPU or a graphics device.
 
 ```java
-var loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtime());
+var loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
 RuntimeGeometryPayload payload = loader.load(assetPath).payload();
 ```
 
@@ -21,7 +21,10 @@ source mesh. Tooling can call `prebuild(assetPath)` ahead of time. For an existi
 
 MeshForge produces the same packed geometry for native Metal and Vulkan. DynamisGPU owns the single MeshForge connector and both upload executors. The application selects its device and backend. On Apple Silicon, select native Metal for the direct Apple path. Select Vulkan explicitly to exercise the Vulkan shaders and driver.
 
-Install the MeshForge 1.2.0 and DynamisGPU 1.16.0 Maven bundles by extracting each ZIP and running `sh install.sh` in its top-level directory. [MeshForge release](https://github.com/ljramones/MeshForge/releases/tag/v1.2.0) · [DynamisGPU release](https://github.com/ljramones/DynamicGPU/releases/tag/v1.16.0)
+Install the MeshForge 1.3.0 Maven bundle with its `install.sh`. Use a DynamisGPU connector
+built against MeshForge 1.3.0 that maps `UNORM16x2` to `UNORM16X2`. The published
+DynamisGPU 1.16.0 connector predates that mapping. Select a matching DynamisGPU backend.
+[MeshForge release](https://github.com/ljramones/MeshForge/releases/tag/v1.3.0)
 
 | Execution path | Application dependency alongside `dynamis-gpu-meshforge` | Runtime |
 |---|---|---|
@@ -34,12 +37,12 @@ For CPU-only geometry, use the standalone dependencies above. For GPU uploads, t
 <dependency>
     <groupId>org.dynamisengine</groupId>
     <artifactId>dynamis-gpu-meshforge</artifactId>
-    <version>1.16.0</version>
+    <version>${dynamisgpu.version}</version>
 </dependency>
 <dependency>
     <groupId>org.dynamisengine</groupId>
     <artifactId>dynamis-gpu-metal</artifactId>
-    <version>1.16.0</version>
+    <version>${dynamisgpu.version}</version>
 </dependency>
 ```
 

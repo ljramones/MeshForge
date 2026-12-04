@@ -2,6 +2,10 @@
 
 Last updated: 2026-03-09
 
+## Releases
+
+- [MeshForge 1.3.0](releases/1.3.0.md) includes the Maven bundle installation and upgrade guide.
+
 ## Core
 
 - `API.md` - top-level public API reference
@@ -34,6 +38,8 @@ Last updated: 2026-03-09
 - `docs/stress-guarantees.md` - stress/fuzz guardrails and failure contract
 
 ## Planning / History
+
+- [MeshForge AAA geometry roadmap](meshforge-aaa-roadmap.md) sets the approved milestones after 1.4.0.
 
 - [MeshForge 1.3 release and API work order](meshforge-1.3-release-and-api-work-order.md) covers release checks, consumer upgrades and the owner review before API changes.
 

@@ -13,7 +13,7 @@
 
     <groupId>org.dynamisengine</groupId>
     <artifactId>meshforge-parent</artifactId>
-    <version>1.2.0</version>
+    <version>1.3.0</version>
     <packaging>pom</packaging>
     <name>MeshForge Parent</name>
     <description>MeshForge parent build for mesh processing and packing modules.</description>
@@ -46,11 +46,11 @@
         <module>meshforge-loader</module>
         <module>meshforge-mgi</module>
         <module>meshforge-runtime</module>
-        <module>meshforge-runtime-relocation</module>
         <module>meshforge-demo</module>
     </modules>
 
     <properties>
+        <project.build.outputTimestamp>2026-12-04T00:00:00Z</project.build.outputTimestamp>
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

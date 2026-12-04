@@ -135,7 +135,7 @@ Call `Ops.validate()` on the input to diagnose non-orthogonal authored frames be
 - `docs/meshforge-architecture.md`
 - `docs/stress-guarantees.md`
 
-The optional `org.dynamisengine:meshforge-runtime:1.2.0` module provides runtime payloads and cache I/O. [1.2.0 migration](docs/releases/1.2.0.md)
+The optional `org.dynamisengine:meshforge-runtime:1.3.0` module provides runtime payloads and cache I/O. [1.3.0 upgrade notes](docs/releases/1.3.0.md)
 
 On current main, `RuntimeGeometryLoader` writes cache v5 next to the complete source filename
 (for example `mesh.obj.mfgc`). The current bake version is 9. A change in source or external buffer size or timestamp,
