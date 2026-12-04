@@ -93,6 +93,59 @@ class GeometryCorrectnessTest {
     }
 
     @Test
+    void repairsParallelAndZeroTangentsFromUvsAndKeepsAuthoredDirection() {
+        var m = mesh(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0}, 0, 1, 2);
+        var normal = m.addAttribute(NORMAL, 0, VertexFormat.F32x3);
+        for (int i = 0; i < 3; i++) normal.set3f(i, 0, 0, 1);
+        var uv = m.addAttribute(UV, 0, VertexFormat.F32x2);
+        uv.set2f(1, 1, 0);
+        uv.set2f(2, 0, 1);
+        var tangent = m.addAttribute(TANGENT, 0, VertexFormat.F32x4);
+        tangent.set4f(0, 0, 0, 1, -1);
+        tangent.set4f(1, 0, 0, 0, 1);
+        tangent.set4f(2, 0, 1, 0, 1);
+        var result = Pipelines.realtimeFast(m);
+        MeshPipeline.run(result, Ops.validate());
+        assertArrayEquals(new float[]{1,0,0,-1, 1,0,0,1, 0,1,0,1},
+            result.attribute(TANGENT, 0).rawFloatArrayOrNull(), 1e-6f);
+    }
+
+    @Test
+    void integerAuthoredTangentsKeepFractionalDirectionsAfterRepair() {
+        var m = mesh(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0}, 0, 1, 2);
+        var normal = m.addAttribute(NORMAL, 0, VertexFormat.F32x3);
+        var tangent = m.addAttribute(TANGENT, 0, VertexFormat.I8x4);
+        for (int i = 0; i < 3; i++) {
+            normal.set3f(i, 1, 1, 0);
+            tangent.set4f(i, 1, 0, 0, -1);
+        }
+        var result = Pipelines.realtimeFast(m);
+        MeshPipeline.run(result, Ops.validate());
+        var frame = result.attribute(TANGENT, 0);
+        assertEquals(VertexFormat.F32x4, frame.format());
+        assertEquals(Math.sqrt(0.5), frame.getFloat(0, 0), 1e-6);
+        assertEquals(-Math.sqrt(0.5), frame.getFloat(0, 1), 1e-6);
+        assertEquals(-1, frame.getFloat(0, 3));
+    }
+
+    @Test
+    void realtimeRejectsNonfiniteTangentsAndInvalidHandednessBeforeRepair() {
+        var m = mesh(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0}, 0, 1, 2);
+        var tangent = m.addAttribute(TANGENT, 0, VertexFormat.F32x4);
+        for (int i = 0; i < 3; i++) tangent.set4f(i, 0, 0, 0, 1);
+        tangent.setFloat(0, 0, Float.NaN);
+        assertThrows(IllegalStateException.class, () -> Pipelines.realtimeFast(m));
+        tangent.set4f(0, 0, 0, 0, 0);
+        assertThrows(IllegalStateException.class, () -> Pipelines.realtime(m));
+        tangent.setFloat(0, 3, -1);
+        // Missing normals and UVs: generate normals first, then construct unit perpendiculars.
+        var prepared = Pipelines.realtimeFast(m);
+        MeshPipeline.run(prepared, Ops.validate());
+        assertEquals(-1, prepared.attribute(TANGENT, 0).getFloat(0, 3));
+        assertEquals(1, Math.abs(prepared.attribute(TANGENT, 0).getFloat(0, 1)));
+    }
+
+    @Test
     void hardEdgesDuplicateAuthoredAttributesAndMorphDeltas() {
         var cube = Meshes.cube(1);
         var joints = cube.addAttribute(JOINTS, 0, VertexFormat.U16x4);

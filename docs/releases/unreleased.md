@@ -7,7 +7,7 @@ prefixed OFF files and concave polygons load through the default registry. glTF 
 sparse and quantized accessors, external buffers, strips, fans and scene transforms. Meshopt
 compression requires preprocessing with a conforming decoder.
 
-The built-in registry identity is `meshforge.defaults/3`. Bake version 6 has golden OBJ CRC32C
+The built-in registry identity is `meshforge.defaults/3`. Bake version 7 has golden OBJ CRC32C
 3607498041. The runtime rebuilds older sidecars on first use. Pass a versioned name to
 `MeshLoaders.Builder.build(String)` for persistent custom loader configurations.
 [Loader formats and options](../loader-roadmap.md)
@@ -28,6 +28,10 @@ Direct welding leaves vertices with non-finite positions unwelded. Their values 
 of the grid width calculation used for finite vertices.
 
 ## Core geometry and runtime packing
+
+The realtime pipelines repair parallel, zero-length and quantized authored tangent directions.
+AnimatedMorphCube and VertexColorTest can now be baked and reloaded from their sidecars.
+Explicit validation still reports non-orthogonal authored frames.
 
 Normal and tangent generation can increase vertex count at sharp creases and mirrored UVs.
 Use the returned mesh. Welding keeps each vertex within tolerance of its representative and

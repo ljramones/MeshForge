@@ -13,7 +13,7 @@ This project uses a benchmark baseline gate for high-confidence performance trac
 
 ## Geometry review measurements
 
-Phase 5 added twelve forked JMH baselines covering four operations on three committed meshes. The verification run passed all twelve. The historical tangent benchmark remains over its existing limit on both Phase 4b and Phase 5. [Measurements and reproduction](performance-profile.md)
+Phase 5 added twelve forked JMH baselines covering four operations on three committed meshes. The verification run passed all twelve. The Phase 2 handedness change put tangent generation over its limit through Phase 5. Phase 5b repaired the regression and refreshed the synthetic cache, pipeline and weld references. [Measurements and reproduction](performance-profile.md)
 
 ## Earlier measurements
 
@@ -22,11 +22,11 @@ The December 2026 run includes the full CPU benchmark suite and a matched Metal 
 - Date: February 22, 2026 (full outside-suite run captured)
 - Environment: outside sandbox, JDK 25.0.1, forked JMH runs
 - Methodology update: `MeshOpsBenchmark` state setup uses `@Setup(Level.Iteration)` to avoid per-invocation fixture copy inflating op timings.
-- Baseline references currently tracked:
-  - `OptimizeVertexCacheBenchmark.optimizeAndMeasureAcmr`: `305.694 ms/op`
-  - `MeshPipelineBenchmark.realtimePipeline`: `179.638 ms/op`
+- Synthetic baseline references after the December geometry review:
+  - `OptimizeVertexCacheBenchmark.optimizeAndMeasureAcmr`: `22.241 ms/op`
+  - `MeshPipelineBenchmark.realtimePipeline`: `19.249 ms/op`
   - `MeshPackerBenchmark.packRealtime`: `1.242 ms/op`
-  - `MeshOpsBenchmark.weld`: `7.625 ms/op`
+  - `MeshOpsBenchmark.weld`: `2.584 ms/op`
   - `MeshOpsBenchmark.recalculateTangents`: `1.123 ms/op`
 
 Note: baseline values above are policy-gated references in `perf/baseline.csv`; refresh only after explicit review.

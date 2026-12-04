@@ -1,8 +1,8 @@
 benchmark,baseline,tolerance,fixture
-org.dynamisengine.meshforge.bench.OptimizeVertexCacheBenchmark.optimizeAndMeasureAcmr,305.694,15
-org.dynamisengine.meshforge.bench.MeshPipelineBenchmark.realtimePipeline,179.638,15
+org.dynamisengine.meshforge.bench.OptimizeVertexCacheBenchmark.optimizeAndMeasureAcmr,22.241,15
+org.dynamisengine.meshforge.bench.MeshPipelineBenchmark.realtimePipeline,19.249,15
 org.dynamisengine.meshforge.bench.MeshPackerBenchmark.packRealtime,1.242,20
-org.dynamisengine.meshforge.bench.MeshOpsBenchmark.weld,7.625,15
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.weld,2.584,15
 org.dynamisengine.meshforge.bench.MeshOpsBenchmark.recalculateTangents,1.123,15
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.meshlets,44.235,20,stanford-bunny
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.meshlets,162.141,20,xyzrgb_dragon

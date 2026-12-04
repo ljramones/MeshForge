@@ -47,7 +47,10 @@ final class CornerGroups {
             remapped[corner] = mesh.vertexCount() + split;
         }
         if (remapped == null) return mesh;
-        int[] added = Arrays.copyOf(originals, splits);
+        return duplicateVertices(mesh, remapped, Arrays.copyOf(originals, splits));
+    }
+
+    static MeshData duplicateVertices(MeshData mesh, int[] remapped, int[] added) {
         var result = new MeshData(mesh.topology(), mesh.schema(), mesh.vertexCount() + added.length,
             remapped, mesh.submeshes());
         for (var entry : mesh.schema().entries()) {

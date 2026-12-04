@@ -112,6 +112,11 @@ mesh = MeshPipeline.run(mesh,
 PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
 ```
 
+Both realtime presets project authored tangents onto the normal plane and normalize them.
+When a parallel or zero direction has no projection, the presets use the first usable incident
+triangle’s UV derivative, falling back to a perpendicular axis. They preserve authored handedness.
+Call `Ops.validate()` on the input to diagnose non-orthogonal authored frames before preparation.
+
 ## Related Documentation
 
 - `TECHNOLOGY_EXPLAINER.md`
@@ -122,7 +127,7 @@ PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
 The optional `org.dynamisengine:meshforge-runtime:1.2.0` module provides runtime payloads and cache I/O. [1.2.0 migration](docs/releases/1.2.0.md)
 
 On current main, `RuntimeGeometryLoader` writes cache v5 next to the complete source filename
-(for example `mesh.obj.mfgc`). The current bake version is 5. A change in source or external buffer size or timestamp,
+(for example `mesh.obj.mfgc`). The current bake version is 7. A change in source or external buffer size or timestamp,
 registry identity, prep operations or pack spec triggers a rebuild. `load` returns usable
 geometry even if persistence fails. `prebuild` reports the write failure. [Cache lifecycle](docs/runtime-geometry-cache-lifecycle.md)
 
