@@ -93,6 +93,24 @@ class GeometryCorrectnessTest {
     }
 
     @Test
+    void repairsParallelAndZeroTangentsFromUvsAndKeepsAuthoredDirection() {
+        var m = mesh(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0}, 0, 1, 2);
+        var normal = m.addAttribute(NORMAL, 0, VertexFormat.F32x3);
+        for (int i = 0; i < 3; i++) normal.set3f(i, 0, 0, 1);
+        var uv = m.addAttribute(UV, 0, VertexFormat.F32x2);
+        uv.set2f(1, 1, 0);
+        uv.set2f(2, 0, 1);
+        var tangent = m.addAttribute(TANGENT, 0, VertexFormat.F32x4);
+        tangent.set4f(0, 0, 0, 1, -1);
+        tangent.set4f(1, 0, 0, 0, 1);
+        tangent.set4f(2, 0, 1, 0, 1);
+        var result = Pipelines.realtimeFast(m);
+        MeshPipeline.run(result, Ops.validate());
+        assertArrayEquals(new float[]{1,0,0,-1, 1,0,0,1, 0,1,0,1},
+            result.attribute(TANGENT, 0).rawFloatArrayOrNull(), 1e-6f);
+    }
+
+    @Test
     void hardEdgesDuplicateAuthoredAttributesAndMorphDeltas() {
         var cube = Meshes.cube(1);
         var joints = cube.addAttribute(JOINTS, 0, VertexFormat.U16x4);
