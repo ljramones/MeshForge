@@ -411,17 +411,17 @@ public final class MeshData {
             throw new IllegalArgumentException(
                 "vertexCount is too large for morph target deltas: " + vertexCount, ex);
         }
-        if (target.positionDeltas().length != required) {
+        if (target.positionView().remaining() != required) {
             throw new IllegalArgumentException(
                 "Morph target '" + target.name() + "' POSITION delta length must be " + required);
         }
-        float[] normals = target.normalDeltas();
-        if (normals != null && normals.length != required) {
+        var normals = target.normalView();
+        if (normals != null && normals.remaining() != required) {
             throw new IllegalArgumentException(
                 "Morph target '" + target.name() + "' NORMAL delta length must be " + required);
         }
-        float[] tangents = target.tangentDeltas();
-        if (tangents != null && tangents.length != required) {
+        var tangents = target.tangentView();
+        if (tangents != null && tangents.remaining() != required) {
             throw new IllegalArgumentException(
                 "Morph target '" + target.name() + "' TANGENT delta length must be " + required);
         }

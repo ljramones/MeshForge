@@ -24,6 +24,9 @@ public record Meshlet(int firstTriangle, int triangleCount, int firstIndex, int 
 
     @Override public int[] vertices() { return vertices.clone(); }
     @Override public byte[] triangles() { return triangles.clone(); }
+    public java.nio.IntBuffer vertexView() { return java.nio.IntBuffer.wrap(vertices).asReadOnlyBuffer(); }
+    public java.nio.ByteBuffer triangleView() { return java.nio.ByteBuffer.wrap(triangles).asReadOnlyBuffer(); }
+
     public float coneAxisX() { return cullBounds.axisX(); }
     public float coneAxisY() { return cullBounds.axisY(); }
     public float coneAxisZ() { return cullBounds.axisZ(); }

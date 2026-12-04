@@ -46,7 +46,7 @@ Keep these standalone programs alongside the JUnit regressions in the owning mod
 | `pack-cache-mgi/Meshlet.java` | F4, D4 | Material ownership and reuse of the stored partition |
 | `pack-cache-mgi/Joints.java` | F10 | UNORM8 weight sums; joint index above 255 |
 | `pack-cache-mgi/Quant.java` | F10, strengths | F16 UV error; Half and octahedral exhaustive checks |
-| `pack-cache-mgi/Bench.java` | P5 | SIMD vs scalar normal packing |
+| `pack-cache-mgi/Bench.java` | P5 | Scalar normal packing and historical SIMD comparison on revisions that provide it |
 
 ## Cases held back from standalone programs
 

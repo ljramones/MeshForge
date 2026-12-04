@@ -88,9 +88,9 @@ public final class FastObjMeshLoader {
 
     private static MeshData parse(ByteBuffer data, MeshLoadOptions options) throws IOException {
         var tokens = new Tokens(data);
-        var positions = new Floats();
-        var uvs = new Floats();
-        var normals = new Floats();
+        var positions = new FloatAccumulator();
+        var uvs = new FloatAccumulator();
+        var normals = new FloatAccumulator();
         var tuples = new Tuples();
         var face = new PolygonFaces.Indices();
         var corners = new PolygonFaces.Indices();
@@ -104,7 +104,7 @@ public final class FastObjMeshLoader {
             if (!tokens.next()) continue;
             if (tokens.is("v") || tokens.is("vt") || tokens.is("vn")) {
                 boolean tex = tokens.is("vt"), pos = tokens.is("v");
-                Floats values = pos ? positions : tex ? uvs : normals;
+                FloatAccumulator values = pos ? positions : tex ? uvs : normals;
                 int width = tex ? 2 : 3;
                 if (values.size / width >= options.maxVertices()) throw new IOException("OBJ vertex limit exceeded");
                 options.arrayLength((long)(positions.size + (long)uvs.size + normals.size + width) * 4, "OBJ attributes");
@@ -193,15 +193,6 @@ public final class FastObjMeshLoader {
         } else LAST_PROFILE.remove();
         indices.report(options);
         return mesh;
-    }
-
-    private static final class Floats {
-        float[] data = new float[32];
-        int size;
-        void add(float v) {
-            if (size == data.length) data = Arrays.copyOf(data, Math.multiplyExact(size, 2));
-            data[size++] = v;
-        }
     }
 
     /** Slots store tuple IDs plus one. Dense component arrays also drive vertex assembly. */

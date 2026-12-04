@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Side-by-side MeshForge vs meshoptimizer (through LWJGL's bindings) on real meshes.
 #
-#   tools/benchmarks/meshopt-compare/run.sh [cache|weld] [mesh files...]
+#   tools/benchmarks/meshopt-compare/run.sh [cache|weld|cone|stages] [mesh files...]
 #
 # cache (default): vertex cache, vertex fetch, overdraw and meshlet comparison.
 # weld:            weld then vertex cache, for triangle soups such as RevitHouse.obj.
+# cone:            cull rates with identical seeded camera distributions and 64/124 limits.
 # With no files, runs on the fixtures/baseline meshes.
 #
 # This is a quick comparison (median of 7 runs after 3 warmups), not JMH.
@@ -17,7 +18,7 @@ LWJGL_VERSION="${LWJGL_VERSION:-3.4.1}"
 M2="${MAVEN_REPO:-$HOME/.m2/repository}"
 
 mode="cache"
-if [[ $# -gt 0 && ( "$1" == "cache" || "$1" == "weld" ) ]]; then
+if [[ $# -gt 0 && ( "$1" == "cache" || "$1" == "weld" || "$1" == "cone" || "$1" == "stages" ) ]]; then
   mode="$1"
   shift
 fi
@@ -55,12 +56,16 @@ if [[ $# -eq 0 ]]; then
   base="$ROOT/fixtures/baseline"
   if [[ "$mode" == "weld" ]]; then
     set -- "$base/RevitHouse.obj"
+  elif [[ "$mode" == "stages" ]]; then
+    set -- "$base/xyzrgb_dragon.obj" "$base/RevitHouse.obj"
   else
     set -- "$base/stanford-bunny.obj" "$base/lucy.obj" "$base/xyzrgb_dragon.obj" "$base/nefertiti.obj"
   fi
 fi
 
 main="Compare.java"
+[[ "$mode" == "stages" ]] && main="StageProfile.java"
+[[ "$mode" == "cone" ]] && main="ConeCompare.java"
 [[ "$mode" == "weld" ]] && main="WeldCompare.java"
 
 if [[ "$mode" == "weld" ]]; then

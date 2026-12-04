@@ -166,7 +166,7 @@ class MeshStressFuzzTest {
         MeshData mesh = new MeshData(positionSchema(), 0);
         PackedMesh packed = MeshPacker.pack(mesh, PackSpec.realtimeMinimal());
         assertEquals(0, packed.vertexBuffer().capacity());
-        assertEquals(16, packed.layout().strideBytes());
+        assertEquals(12, packed.layout().strideBytes());
     }
 
     @Test
@@ -199,7 +199,7 @@ class MeshStressFuzzTest {
         });
 
         PackedMesh packed = MeshPacker.pack(mesh, PackSpec.realtimeMinimal());
-        assertEquals(16, packed.layout().strideBytes());
+        assertEquals(12, packed.layout().strideBytes());
         assertNotNull(packed.layout().entry(new AttributeKey(AttributeSemantic.POSITION, 0)));
         assertNotNull(packed.indexBuffer());
         assertEquals(3, packed.indexBuffer().indexCount());

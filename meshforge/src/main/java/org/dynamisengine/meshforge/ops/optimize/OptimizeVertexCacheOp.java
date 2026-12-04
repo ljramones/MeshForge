@@ -47,8 +47,17 @@ public final class OptimizeVertexCacheOp implements MeshOp {
 
         int vertexCount = mesh.vertexCount();
         List<Submesh> remappedSubmeshes = mesh.submeshes();
-        int[] reorderedOldIndices = SubmeshRanges.reorder(indices, remappedSubmeshes,
-            slice -> optimizeOrder(slice, vertexCount, cacheSize));
+        int[] reorderedOldIndices;
+        if (remappedSubmeshes.size() <= 1) {
+            reorderedOldIndices = SubmeshRanges.reorder(indices, remappedSubmeshes,
+                slice -> optimizeOrder(slice, vertexCount, cacheSize));
+        } else {
+            // A material draw often uses a tiny fraction of the model's vertices. Build adjacency
+            // in draw-local space and reuse the global lookup across draws.
+            int[] local = new int[vertexCount];
+            reorderedOldIndices = SubmeshRanges.reorder(indices, remappedSubmeshes,
+                slice -> optimizeDraw(slice, local, cacheSize));
+        }
 
         int[] oldToNew = new int[vertexCount];
         Arrays.fill(oldToNew, -1);
@@ -91,7 +100,7 @@ public final class OptimizeVertexCacheOp implements MeshOp {
      * @return resulting value
      */
     public static int[] optimizeOrder(int[] indices, int vertexCount, int cacheSize) {
-        return optimizeInternal(indices, vertexCount, cacheSize).reorderedIndices();
+        return optimizeInternal(indices, vertexCount, cacheSize);
     }
 
     /**
@@ -102,8 +111,7 @@ public final class OptimizeVertexCacheOp implements MeshOp {
      * @return resulting value
      */
     public static Result optimize(int[] indices, int vertexCount, int cacheSize) {
-        InternalResult internal = optimizeInternal(indices, vertexCount, cacheSize);
-        int[] output = internal.reorderedIndices();
+        int[] output = optimizeInternal(indices, vertexCount, cacheSize);
         int[] oldToNew = new int[vertexCount];
         Arrays.fill(oldToNew, -1);
         int[] compactedIndices = new int[output.length];
@@ -121,313 +129,118 @@ public final class OptimizeVertexCacheOp implements MeshOp {
         return new Result(compactedIndices, oldToNew, nextVertex);
     }
 
-    private static InternalResult optimizeInternal(int[] indices, int vertexCount, int cacheSize) {
+    private static int[] optimizeDraw(int[] slice, int[] local, int width) {
+        int[] global = new int[Math.min(local.length, slice.length)];
+        int count = 0;
+        for (int i = 0; i < slice.length; i++) {
+            int v = slice[i];
+            if (v < 0 || v >= local.length) throw new IllegalArgumentException("Index out of range: " + v);
+            if (local[v] == 0) {
+                global[count] = v;
+                local[v] = ++count;
+            }
+            slice[i] = local[v] - 1;
+        }
+        int[] ordered = optimizeOrder(slice, count, width);
+        for (int i = 0; i < ordered.length; i++) ordered[i] = global[ordered[i]];
+        for (int i = 0; i < count; i++) local[global[i]] = 0;
+        return ordered;
+    }
+
+    private static int[] optimizeInternal(int[] indices, int vertexCount, int cacheSize) {
         if ((indices.length % 3) != 0) {
             throw new IllegalArgumentException("Triangle index buffer length must be divisible by 3");
         }
 
         int triCount = indices.length / 3;
         if (triCount == 0) {
-            return new InternalResult(indices.clone());
+            return indices.clone();
         }
 
-        int[] liveTriCount = new int[vertexCount];
-        int maxLiveTriCount = 0;
-        for (int i = 0; i < indices.length; i++) {
-            int idx = indices[i];
-            if (idx < 0 || idx >= vertexCount) {
-                throw new IllegalArgumentException("Index out of range at " + i + ": " + idx);
-            }
-            liveTriCount[idx]++;
-            if (liveTriCount[idx] > maxLiveTriCount) {
-                maxLiveTriCount = liveTriCount[idx];
-            }
+        // Local cache frontier and tuned scores adapted from meshoptimizer v0.25.
+        // See META-INF/LICENSE-meshoptimizer.txt.
+        // Limit the working frontier to nine recent vertices. The metrics still model the requested cache.
+        int width = Math.clamp(cacheSize, 3, CACHE_SCORES.length);
+        int[] live = new int[vertexCount];
+        for (int index : indices) {
+            if (index < 0 || index >= vertexCount) throw new IllegalArgumentException("Index out of range: " + index);
+            live[index]++;
         }
-
-        int[][] adjacency = new int[vertexCount][];
-        int[] cursor = new int[vertexCount];
+        int[] offsets = new int[vertexCount];
+        int total = 0;
         for (int v = 0; v < vertexCount; v++) {
-            adjacency[v] = new int[liveTriCount[v]];
+            offsets[v] = total;
+            total += live[v];
         }
-        for (int t = 0; t < triCount; t++) {
-            int a = indices[t * 3];
-            int b = indices[t * 3 + 1];
-            int c = indices[t * 3 + 2];
-            adjacency[a][cursor[a]++] = t;
-            adjacency[b][cursor[b]++] = t;
-            adjacency[c][cursor[c]++] = t;
-        }
+        int[] adjacent = new int[indices.length], cursor = offsets.clone();
+        for (int i = 0; i < indices.length; i++) adjacent[cursor[indices[i]]++] = i / 3;
 
+        float[] scores = new float[vertexCount], faceScores = new float[triCount];
+        for (int v = 0; v < vertexCount; v++) scores[v] = LIVE_SCORES[Math.min(live[v], 8)];
+        for (int t = 0; t < triCount; t++) {
+            int i = t * 3;
+            faceScores[t] = scores[indices[i]] + scores[indices[i + 1]] + scores[indices[i + 2]];
+        }
+        int[] cache = new int[width + 3], nextCache = new int[width + 3], output = new int[indices.length];
         boolean[] emitted = new boolean[triCount];
-        int[] triVersion = new int[triCount];
-        int[] triSeenStamp = new int[triCount];
-        int seenStamp = 1;
-
-        IntFloatMaxHeap heap = new IntFloatMaxHeap(Math.max(16, triCount));
-        final float scoreEpsilon = 1.0e-6f;
-
-        int[] cachePos = new int[vertexCount];
-        Arrays.fill(cachePos, -1);
-        float[] cacheScore = buildCacheScore(cacheSize);
-        float[] valenceScore = buildValenceScore(maxLiveTriCount);
-
-        float[] vertexScore = new float[vertexCount];
-        for (int v = 0; v < vertexCount; v++) {
-            vertexScore[v] = scoreVertexLookup(cachePos[v], liveTriCount[v], cacheScore, valenceScore);
-        }
-
-        float[] triangleScore = new float[triCount];
-        for (int t = 0; t < triCount; t++) {
-            int a = indices[t * 3];
-            int b = indices[t * 3 + 1];
-            int c = indices[t * 3 + 2];
-            triangleScore[t] = vertexScore[a] + vertexScore[b] + vertexScore[c];
-        }
-
-        int[] output = new int[indices.length];
-        int[] lru = new int[cacheSize];
-        Arrays.fill(lru, -1);
-        int cacheCount = 0;
-
-        int nextSeed = 0;
-        int outTri = 0;
-
-        while (outTri < triCount) {
-            int bestTri = -1;
-            while (!heap.isEmpty()) {
-                int tri = heap.peekTri();
-                int version = heap.peekVersion();
-                heap.pop();
-                if (!emitted[tri] && version == triVersion[tri]) {
-                    bestTri = tri;
-                    break;
-                }
+        int face = 0, seed = 1, count = 0;
+        for (int out = 0; out < output.length; out += 3) {
+            int first = face * 3;
+            int a = indices[first], b = indices[first + 1], c = indices[first + 2];
+            output[out] = a;
+            output[out + 1] = b;
+            output[out + 2] = c;
+            emitted[face] = true;
+            int touched = 0;
+            nextCache[touched++] = a;
+            if (b != a) nextCache[touched++] = b;
+            if (c != a && c != b) nextCache[touched++] = c;
+            for (int i = 0; i < count; i++) {
+                int v = cache[i];
+                if (v != a && v != b && v != c) nextCache[touched++] = v;
             }
+            int[] swap = cache;
+            cache = nextCache;
+            nextCache = swap;
+            count = Math.min(width, touched);
 
-            if (bestTri < 0) {
-                nextSeed = nextUnemitted(emitted, nextSeed);
-                if (nextSeed >= triCount) {
-                    break;
-                }
-                bestTri = nextSeed;
+            for (int k = first; k < first + 3; k++) {
+                int v = indices[k], end = offsets[v] + --live[v];
+                int slot = offsets[v];
+                while (adjacent[slot] != face) slot++;
+                adjacent[slot] = adjacent[end];
             }
-
-            emitted[bestTri] = true;
-
-            int a = indices[bestTri * 3];
-            int b = indices[bestTri * 3 + 1];
-            int c = indices[bestTri * 3 + 2];
-
-            output[outTri * 3] = a;
-            output[outTri * 3 + 1] = b;
-            output[outTri * 3 + 2] = c;
-            outTri++;
-
-            cacheCount = touch(lru, cachePos, cacheCount, a);
-            cacheCount = touch(lru, cachePos, cacheCount, b);
-            cacheCount = touch(lru, cachePos, cacheCount, c);
-
-            liveTriCount[a]--;
-            liveTriCount[b]--;
-            liveTriCount[c]--;
-
-            if (seenStamp == Integer.MAX_VALUE) {
-                Arrays.fill(triSeenStamp, 0);
-                seenStamp = 1;
-            } else {
-                seenStamp++;
-            }
-
-            for (int i = 0; i < cacheCount; i++) {
-                int v = lru[i];
-                vertexScore[v] = scoreVertexLookup(cachePos[v], liveTriCount[v], cacheScore, valenceScore);
-                for (int t : adjacency[v]) {
-                    if (emitted[t] || triSeenStamp[t] == seenStamp) {
-                        continue;
-                    }
-                    triSeenStamp[t] = seenStamp;
-                    int i0 = indices[t * 3];
-                    int i1 = indices[t * 3 + 1];
-                    int i2 = indices[t * 3 + 2];
-                    float updated = vertexScore[i0] + vertexScore[i1] + vertexScore[i2];
-                    float previous = triangleScore[t];
-                    triangleScore[t] = updated;
-                    if (Math.abs(updated - previous) > scoreEpsilon) {
-                        int version = ++triVersion[t];
-                        heap.push(t, updated, version);
+            int best = -1;
+            float bestScore = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < touched; i++) {
+                int v = cache[i], neighbors = live[v];
+                if (neighbors == 0) continue;
+                float score = LIVE_SCORES[Math.min(neighbors, 8)] + (i < width ? CACHE_SCORES[i] : 0);
+                float delta = score - scores[v];
+                scores[v] = score;
+                for (int j = offsets[v], end = j + neighbors; j < end; j++) {
+                    int candidate = adjacent[j];
+                    float priority = faceScores[candidate] += delta;
+                    if (priority > bestScore) {
+                        bestScore = priority;
+                        best = candidate;
                     }
                 }
             }
+            if (best < 0) {
+                while (seed < triCount && emitted[seed]) seed++;
+                best = seed;
+            }
+            face = best;
         }
-
-        return new InternalResult(output);
+        return output;
     }
 
-    private static int nextUnemitted(boolean[] emitted, int from) {
-        int i = Math.max(0, from);
-        while (i < emitted.length && emitted[i]) {
-            i++;
-        }
-        return i;
-    }
-
-    private static int touch(int[] lru, int[] cachePos, int cacheCount, int vertex) {
-        int index = cachePos[vertex];
-        if (index == 0) {
-            return cacheCount;
-        }
-        if (index > 0) {
-            for (int i = index; i > 0; i--) {
-                int moved = lru[i - 1];
-                lru[i] = moved;
-                cachePos[moved] = i;
-            }
-            lru[0] = vertex;
-            cachePos[vertex] = 0;
-        } else {
-            int shift = Math.min(cacheCount, lru.length - 1);
-            if (cacheCount == lru.length) {
-                int evicted = lru[lru.length - 1];
-                if (evicted >= 0) {
-                    cachePos[evicted] = -1;
-                }
-            }
-            for (int i = shift; i > 0; i--) {
-                int moved = lru[i - 1];
-                lru[i] = moved;
-                cachePos[moved] = i;
-            }
-            lru[0] = vertex;
-            cachePos[vertex] = 0;
-            if (cacheCount < lru.length) {
-                cacheCount++;
-            }
-        }
-        return cacheCount;
-    }
-
-    private static float scoreVertexLookup(int cachePos, int liveTris, float[] cacheScore, float[] valenceScore) {
-        if (liveTris <= 0) {
-            return -1.0f;
-        }
-        float score = cachePos >= 0 ? cacheScore[cachePos] : 0.0f;
-        return score + valenceScore[liveTris];
-    }
-
-    private static float[] buildCacheScore(int cacheSize) {
-        final float cacheDecayPower = 1.5f;
-        final float lastTriScore = 0.75f;
-        float[] cacheScore = new float[cacheSize];
-        for (int i = 0; i < cacheSize; i++) {
-            if (i < 3) {
-                cacheScore[i] = lastTriScore;
-            } else {
-                float scaler = 1.0f / (cacheSize - 3);
-                float rank = 1.0f - (i - 3) * scaler;
-                cacheScore[i] = (float) Math.pow(rank, cacheDecayPower);
-            }
-        }
-        return cacheScore;
-    }
-
-    private static float[] buildValenceScore(int maxLiveTris) {
-        final float valenceBoostScale = 2.0f;
-        final float valenceBoostPower = 0.5f;
-        float[] valenceScore = new float[Math.max(2, maxLiveTris + 1)];
-        for (int i = 1; i < valenceScore.length; i++) {
-            valenceScore[i] = valenceBoostScale * (float) Math.pow(i, -valenceBoostPower);
-        }
-        return valenceScore;
-    }
-
-    private static final class IntFloatMaxHeap {
-        private int[] tri;
-        private float[] score;
-        private int[] version;
-        private int size;
-
-        IntFloatMaxHeap(int initialCapacity) {
-            tri = new int[initialCapacity];
-            score = new float[initialCapacity];
-            version = new int[initialCapacity];
-        }
-
-        boolean isEmpty() {
-            return size == 0;
-        }
-
-        int peekTri() {
-            return tri[0];
-        }
-
-        int peekVersion() {
-            return version[0];
-        }
-
-        void push(int t, float s, int v) {
-            ensureCapacity(size + 1);
-            int i = size++;
-            while (i > 0) {
-                int p = (i - 1) >>> 1;
-                if (score[p] >= s) {
-                    break;
-                }
-                tri[i] = tri[p];
-                score[i] = score[p];
-                version[i] = version[p];
-                i = p;
-            }
-            tri[i] = t;
-            score[i] = s;
-            version[i] = v;
-        }
-
-        void pop() {
-            int last = --size;
-            if (last < 0) {
-                size = 0;
-                return;
-            }
-            if (last == 0) {
-                return;
-            }
-
-            int t = tri[last];
-            float s = score[last];
-            int v = version[last];
-
-            int i = 0;
-            int half = last >>> 1;
-            while (i < half) {
-                int left = (i << 1) + 1;
-                int right = left + 1;
-                int child = left;
-                if (right < last && score[right] > score[left]) {
-                    child = right;
-                }
-                if (score[child] <= s) {
-                    break;
-                }
-                tri[i] = tri[child];
-                score[i] = score[child];
-                version[i] = version[child];
-                i = child;
-            }
-            tri[i] = t;
-            score[i] = s;
-            version[i] = v;
-        }
-
-        private void ensureCapacity(int needed) {
-            if (needed <= tri.length) {
-                return;
-            }
-            int newCap = Math.max(needed, tri.length << 1);
-            tri = Arrays.copyOf(tri, newCap);
-            score = Arrays.copyOf(score, newCap);
-            version = Arrays.copyOf(version, newCap);
-        }
-    }
+    private static final float[] CACHE_SCORES = {
+        .779f, .791f, .789f, .981f, .843f, .726f, .847f, .882f,
+        .867f
+    };
+    private static final float[] LIVE_SCORES = {0, .995f, .713f, .450f, .404f, .059f, .005f, .147f, .006f};
 
     /**
      * Optimization output containing reordered indices and compacted vertex remap data.
@@ -439,6 +252,4 @@ public final class OptimizeVertexCacheOp implements MeshOp {
     public record Result(int[] indices, int[] vertexRemap, int vertexCount) {
     }
 
-    private record InternalResult(int[] reorderedIndices) {
-    }
 }

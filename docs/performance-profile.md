@@ -1,8 +1,70 @@
 # MeshForge Performance Profile
 
-Last updated: 2026-02-23
+Updated December 3, 2026
 
 This document describes how performance is measured and what is currently prioritized.
+
+## December 2026 geometry review
+
+These CPU measurements cover mesh preparation and packing on Apple Silicon with Temurin 25.0.4. The before column uses the Phase 4b merge `a1b8712`. Cache times are medians of seven runs after three warmups. The welded RevitHouse comparison uses three runs after one warmup.
+
+| Fixture | Vertex-cache before (ms) | After (ms) | FIFO16 misses per triangle before | After |
+|---|---:|---:|---:|---:|
+| Stanford bunny | 166.4 | 17.5 | 0.696 | 0.693 |
+| Lucy | 304.1 | 26.6 | 0.678 | 0.678 |
+| Dragon | 749.5 | 66.4 | 0.680 | 0.679 |
+| Nefertiti | 287.6 | 27.7 | 0.677 | 0.676 |
+| RevitHouse, after welding | 1186.5 | 84.7 | — | — |
+
+The nine-vertex search frontier scores live adjacent triangles. Each of RevitHouse’s 444 draws builds adjacency for just the vertices it references. The weld leaves 249,283 vertices for cache optimization. Its LRU32 misses per triangle went from 0.675 to 0.683.
+
+### Pipeline profiles
+
+Each run starts with a fresh copy outside the timer. Values are medians of nine measured runs after six warmups.
+
+| Mesh and operation | Before (ms) | After (ms) |
+|---|---:|---:|
+| Dragon, normals at 180° | 23.48 | 2.19 |
+| Dragon, realtimeFast | 23.52 | 3.46 |
+| Dragon, realtime | 1022.48 | 78.29 |
+| RevitHouse, realtimeFast | 50.51 | 21.80 |
+| RevitHouse, realtime | 1194.69 | 118.02 |
+
+The dragon acquired 5,631 crease vertices during full realtime preparation. On the old optimizer a controlled run with the same 249,882 triangles took 761.2 ms after smooth normals and 984.5 ms after 60° normals. The changed connectivity accounts for most of the earlier full-pipeline slowdown.
+
+| Dragon full pipeline | Before (ms) | After (ms) | Output vertices |
+|---|---:|---:|---:|
+| Validate | 0.33 | 0.30 | 125,066 |
+| Remove degenerates | 0.53 | 0.53 | 125,066 |
+| Weld | 2.39 | 2.36 | 125,066 |
+| Generate 60° normals | 22.76 | 9.75 | 130,697 |
+| Optimize vertex cache and compact | 995.08 | 65.22 | 130,574 |
+| Compute bounds | 0.25 | 0.24 | 130,574 |
+
+### Meshlet culling
+
+Each rate uses 200,000 camera/meshlet samples, seed 42, distances of 1.5–5 mesh radii and limits of 64 vertices and 124 triangles. The comparison runs both libraries on the same vertex-cache-optimized source order. A separate five-mesh test included cameras inside the bounds and checked individual triangles for every rejected meshlet. It found zero false culls in 100,000 samples.
+
+| Mesh | Before | After | meshoptimizer at cone weight 0.25, same input |
+|---|---:|---:|---:|
+| Stanford bunny | 26.9% | 30.8% | 31.5% |
+| Lucy | 3.7% | 8.2% | 8.3% |
+| Dragon | 8.0% | 12.2% | 12.4% |
+| Nefertiti | 17.5% | 22.8% | 22.9% |
+
+Tighter cones add work during clustering. On the dragon’s cache-optimized index stream the builder went from 142.9 ms to 157.3 ms, with 2,609 meshlets in the new partition.
+
+### Reproduce the measurements
+
+```bash
+tools/benchmarks/meshopt-compare/run.sh cache
+tools/benchmarks/meshopt-compare/run.sh weld
+tools/benchmarks/meshopt-compare/run.sh cone
+tools/benchmarks/meshopt-compare/run.sh stages
+JMH_FILTER='.*RealMeshBenchmark.*' scripts/run-jmh.sh
+```
+
+The JMH fixture baseline covers cache optimization, welding, meshlet construction and packing on the bunny, dragon and pre-welded RevitHouse. Each case uses one fork, three one-second warmups and five one-second measurements. The performance gate selects each fixture by its JMH parameter. A second run passed all twelve fixture gates. Four of five synthetic gates passed. The tangent gate measured 2.205 ms on Phase 4b and 2.208 ms on Phase 5, above its existing 1.291 ms limit. [Fixture baselines](../perf/baseline.csv)
 
 ## Priority
 
@@ -15,7 +77,7 @@ This document describes how performance is measured and what is currently priori
 
 - Use forked JMH runs for publishable numbers.
 - Run outside sandbox for stable control socket/profiler behavior.
-- Keep benchmark setup at `Level.Iteration` for op benchmarks to avoid charging per-invocation fixture copy to the op under test.
+- The real-fixture benchmarks copy mutable geometry at `Level.Invocation`, outside the timed operation.
 
 Run:
 
@@ -43,18 +105,11 @@ Authoritative gate baseline:
 Methodology and latest tracked values:
 - `docs/perf-baseline.md`
 
-Latest full gate CSV snapshot:
+February 2026 gate CSV snapshot:
 - `perf/results/jmh-20260222-191649.csv`
 
-## Notes on Weld
+## Notes on welding and packing
 
-- Weld is boundary-safe and uses neighbor-cell checks with union-find.
-- This is intentionally slower than old single-bucket weld logic that missed boundary cases.
-- Current measured weld baseline is tracked in `perf/baseline.csv`.
+Welding searches neighboring cells and compares each candidate to the first surviving representative. Realtime normal packing uses the Vectrix scalar encoders in both packers. `MeshPackerBenchmark` and `RealMeshBenchmark.pack` exercise interleaved packing.
 
-## Notes on Packing
-
-- Interleaved pack path is optimized and benchmarked in `MeshPackerBenchmark`.
-- Vector API module is required for SIMD-enabled pack benchmarks:
-  - `--add-modules jdk.incubator.vector`
-- Multi-stream packing is declared in API but not implemented in `MeshPacker`.
+The current `MeshPacker` supports interleaved packing. The API also declares a multi-stream layout mode.

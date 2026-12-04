@@ -6,16 +6,16 @@ import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.pack.buffer.Meshlet;
 
-/** Immutable clustered indices and meshlets. Position snapshots detect edits through raw array views. */
+/** Immutable clustered indices and meshlets. Position fingerprints detect edits through raw array views. */
 public final class MeshletPartition {
     private final int[] indices;
-    private final float[] positions;
+    private final long positionFingerprint;
     private final List<Meshlet> meshlets;
     private final int largestVertexCount, largestTriangleCount;
 
     MeshletPartition(int[] ordered, float[] positions, List<Meshlet> meshlets) {
         this.indices = ordered;
-        this.positions = positions.clone();
+        this.positionFingerprint = fingerprint(positions);
         this.meshlets = List.copyOf(meshlets);
         int vertices = 0, triangles = 0;
         for (var meshlet : meshlets) {
@@ -39,12 +39,12 @@ public final class MeshletPartition {
             int count = draws.isEmpty() ? indices.length : draws.get(owner).indexCount();
             if ((long)start + used[owner] != m.firstIndex() || (long)used[owner] + m.indexCount() > count
                 || m.firstIndex() < 0 || (long)m.firstIndex() + m.indexCount() > indices.length) return null;
-            int[] remap = m.vertices();
-            byte[] triangles = m.triangles();
-            if (triangles.length != m.indexCount() || remap.length != m.uniqueVertexCount()) return null;
-            for (int i = 0; i < triangles.length; i++) {
-                int local = Byte.toUnsignedInt(triangles[i]);
-                if (local >= remap.length || indices[m.firstIndex()+i] != remap[local]) return null;
+            var remap = m.vertexView();
+            var triangles = m.triangleView();
+            if (triangles.remaining() != m.indexCount() || remap.remaining() != m.uniqueVertexCount()) return null;
+            for (int i = 0; i < triangles.remaining(); i++) {
+                int local = Byte.toUnsignedInt(triangles.get(i));
+                if (local >= remap.remaining() || indices[m.firstIndex()+i] != remap.get(local)) return null;
             }
             used[owner] += m.indexCount();
         }
@@ -63,6 +63,19 @@ public final class MeshletPartition {
 
     public boolean matchesGeometry(MeshData mesh) {
         return Arrays.equals(indices, mesh.indicesOrNull())
-            && Arrays.equals(positions, mesh.attribute(AttributeSemantic.POSITION, 0).rawFloatArrayOrNull());
+            && positionFingerprint == fingerprint(mesh.attribute(AttributeSemantic.POSITION, 0).rawFloatArrayOrNull());
+    }
+
+    private static long fingerprint(float[] positions) {
+        var crc = new java.util.zip.CRC32C();
+        var block = java.nio.ByteBuffer.allocate(4096).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        var floats = block.asFloatBuffer();
+        for (int i = 0; i < positions.length;) {
+            int size = Math.min(floats.capacity(), positions.length - i);
+            floats.put(0, positions, i, size);
+            crc.update(block.array(), 0, size * Float.BYTES);
+            i += size;
+        }
+        return crc.getValue();
     }
 }

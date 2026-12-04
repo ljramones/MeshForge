@@ -7,10 +7,15 @@ This project uses a benchmark baseline gate for high-confidence performance trac
 - File: `perf/baseline.csv`
 - Format:
   - `benchmark`: full JMH benchmark id
-  - `baseline_ms_per_op`: expected baseline score in `ms/op`
-  - `max_regression_pct`: allowed slowdown percentage before failure
+  - `baseline`: expected baseline score in `ms/op`
+  - `tolerance`: allowed slowdown percentage before failure
+  - `fixture`: optional JMH fixture parameter for a real-asset benchmark
 
-## Last Updated Benchmarks
+## Geometry review measurements
+
+Phase 5 added twelve forked JMH baselines covering four operations on three committed meshes. The verification run passed all twelve. The historical tangent benchmark remains over its existing limit on both Phase 4b and Phase 5. [Measurements and reproduction](performance-profile.md)
+
+## Earlier measurements
 
 The December 2026 run includes the full CPU benchmark suite and a matched Metal and Vulkan geometry upload comparison. All five existing gate checks passed after the packing fix, including realtime packing at 1.243 ms/op. [Measurements and reproduction](meshforge-backend-benchmarks.md)
 

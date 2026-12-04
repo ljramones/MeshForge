@@ -5,7 +5,7 @@ import org.dynamisengine.meshforge.core.mesh.MorphTarget;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.nio.FloatBuffer;
 
 /** Split only vertices referenced by corners in different nonzero groups. */
 final class CornerGroups {
@@ -16,25 +16,38 @@ final class CornerGroups {
         if (indices == null) return mesh;
         int[] firstGroup = new int[mesh.vertexCount()];
         int[] remapped = null;
-        var splitIndices = new HashMap<Long, Integer>();
-        var originals = new ArrayList<Integer>();
+        int[] heads = null, next = null, labels = null, originals = null;
+        int splits = 0;
         for (int corner = 0; corner < indices.length; corner++) {
             int vertex = indices[corner], group = groups[corner];
             if (group == 0) continue;
             if (firstGroup[vertex] == 0) firstGroup[vertex] = group;
             if (group == firstGroup[vertex]) continue;
-            if (remapped == null) remapped = indices.clone();
-            long key = ((long) vertex << 32) | Integer.toUnsignedLong(group);
-            Integer split = splitIndices.get(key);
-            if (split == null) {
-                split = mesh.vertexCount() + originals.size();
-                originals.add(vertex);
-                splitIndices.put(key, split);
+            if (remapped == null) {
+                remapped = indices.clone();
+                heads = new int[mesh.vertexCount()];
+                next = new int[16];
+                labels = new int[16];
+                originals = new int[16];
             }
-            remapped[corner] = split;
+            int split = heads[vertex] - 1;
+            while (split >= 0 && labels[split] != group) split = next[split];
+            if (split < 0) {
+                split = splits++;
+                if (split == originals.length) {
+                    originals = Arrays.copyOf(originals, split * 2);
+                    labels = Arrays.copyOf(labels, split * 2);
+                    next = Arrays.copyOf(next, split * 2);
+                }
+                originals[split] = vertex;
+                labels[split] = group;
+                next[split] = heads[vertex] - 1;
+                heads[vertex] = split + 1;
+            }
+            remapped[corner] = mesh.vertexCount() + split;
         }
         if (remapped == null) return mesh;
-        int[] added = originals.stream().mapToInt(Integer::intValue).toArray();
+        int[] added = Arrays.copyOf(originals, splits);
         var result = new MeshData(mesh.topology(), mesh.schema(), mesh.vertexCount() + added.length,
             remapped, mesh.submeshes());
         for (var entry : mesh.schema().entries()) {
@@ -56,19 +69,21 @@ final class CornerGroups {
         }
         var targets = new ArrayList<MorphTarget>();
         for (var target : mesh.morphTargets()) {
-            targets.add(new MorphTarget(target.name(), expand(target.positionDeltas(), added),
-                expand(target.normalDeltas(), added), expand(target.tangentDeltas(), added)));
+            targets.add(new MorphTarget(target.name(), expand(target.positionView(), added),
+                expand(target.normalView(), added), expand(target.tangentView(), added)));
         }
         result.setMorphTargets(targets);
         result.setBounds(mesh.boundsOrNull());
         return result;
     }
 
-    private static float[] expand(float[] stream, int[] added) {
+    private static float[] expand(FloatBuffer stream, int[] added) {
         if (stream == null) return null;
-        float[] result = Arrays.copyOf(stream, stream.length + 3 * added.length);
+        int length = stream.remaining();
+        float[] result = new float[length + 3 * added.length];
+        stream.get(0, result, 0, length);
         for (int i = 0; i < added.length; i++) {
-            System.arraycopy(stream, 3 * added[i], result, stream.length + 3 * i, 3);
+            stream.get(3 * added[i], result, length + 3 * i, 3);
         }
         return result;
     }

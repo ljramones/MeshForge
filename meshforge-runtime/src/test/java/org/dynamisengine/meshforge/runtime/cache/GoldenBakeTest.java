@@ -17,6 +17,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class GoldenBakeTest {
     @Test
+    void runtimeBakeWeldsDuplicateVertices(@TempDir Path dir) throws Exception {
+        var source = dir.resolve("duplicates.obj");
+        Files.writeString(source, "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 0\nf 1 2 3\nf 4 2 3\n");
+        var loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtime());
+        assertEquals(3, loader.load(source).payload().vertexCount());
+    }
+
+    @Test
     void goldenObjMatchesBakeVersion(@TempDir Path dir) throws Exception {
         Path source = dir.resolve("golden-bake.obj");
         Files.copy(Path.of(getClass().getResource("/meshes/golden-bake.obj").toURI()), source);

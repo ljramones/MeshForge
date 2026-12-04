@@ -7,8 +7,8 @@ prefixed OFF files and concave polygons load through the default registry. glTF 
 sparse and quantized accessors, external buffers, strips, fans and scene transforms. Meshopt
 compression requires preprocessing with a conforming decoder.
 
-The built-in registry identity is `meshforge.defaults/3`. Bake version 5 has golden OBJ CRC32C
-2669296666. The runtime rebuilds older sidecars on first use. Pass a versioned name to
+The built-in registry identity is `meshforge.defaults/3`. Bake version 6 has golden OBJ CRC32C
+3607498041. The runtime rebuilds older sidecars on first use. Pass a versioned name to
 `MeshLoaders.Builder.build(String)` for persistent custom loader configurations.
 [Loader formats and options](../loader-roadmap.md)
 
@@ -40,3 +40,7 @@ buffers are four-byte aligned. A runtime pack plan snapshots its input.
 The runtime loader rebuilds existing sidecars on first use after a bake-version change and writes cache
 v5 with an external-buffer dependency table. Standalone readers accept v1 through v5. Direct migration from v3 adds padding to odd-length
 UINT16 buffers and preserves the logical draw count. [Wire format](../runtime-geometry-cache-format.md)
+
+
+Runtime sidecars now use the full realtime pipeline, including welding, crease normals and vertex-cache optimization. Realtime layouts align vertices to four bytes. A position, packed normal and in-range UV occupy 20 bytes. Both packing entry points use the same normal encoding. Meshlets expose read-only local topology views and morph targets expose read-only delta views.
+[Performance measurements](../performance-profile.md)

@@ -2,10 +2,25 @@ import org.dynamisengine.vectrix.gpu.Half;
 import org.dynamisengine.vectrix.gpu.OctaNormal;
 import org.dynamisengine.vectrix.gpu.PackedNorm;
 import org.dynamisengine.vectrix.core.Vector3f;
-import org.dynamisengine.meshforge.pack.simd.SimdNormalPacker;
+import org.dynamisengine.meshforge.core.attr.*;
+import org.dynamisengine.meshforge.core.mesh.MeshData;
+import org.dynamisengine.meshforge.core.topology.Topology;
+import org.dynamisengine.meshforge.pack.packer.MeshPacker;
+import org.dynamisengine.meshforge.pack.spec.PackSpec;
 import java.util.Random;
 
 public class Quant {
+    static void packOcta(float[] xyz, int n, int[] result) {
+        var schema = VertexSchema.builder().add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
+            .add(AttributeSemantic.NORMAL, 0, VertexFormat.F32x3).build();
+        var mesh = new MeshData(Topology.TRIANGLES, schema, n, null, java.util.List.of());
+        System.arraycopy(xyz, 0, mesh.attribute(AttributeSemantic.NORMAL, 0).rawFloatArrayOrNull(), 0, 3*n);
+        var packed = MeshPacker.pack(mesh, PackSpec.realtimeWithOctaNormals());
+        var bytes = packed.vertexBuffer();
+        int start = packed.layout().entry(new AttributeKey(AttributeSemantic.NORMAL, 0)).offsetBytes();
+        for (int i = 0; i < n; i++) result[i] = bytes.getInt(start + i*packed.layout().strideBytes());
+    }
+
     public static void main(String[] a) {
         // 1. Half.pack exhaustive vs JDK Float.floatToFloat16 (IEEE RNE)
         long mism = 0, nanMism = 0; int firstBad = 0; boolean seen = false;
@@ -45,7 +60,7 @@ public class Quant {
         }
         System.out.printf("octa16 max angular error over 2M unit normals: %.5f deg%n", maxErrDeg);
 
-        // 4. SIMD octa packer vs scalar OctaNormal on many normals, incl. unnormalized magnitudes
+        // 4. MeshPacker octa packer vs scalar OctaNormal on many normals, incl. unnormalized magnitudes
         int n = 4_000_000;
         float[] xyz = new float[n * 3];
         Random rr = new Random(7);
@@ -57,7 +72,7 @@ public class Quant {
             xyz[3*i+2] = (float) rr.nextGaussian() * scale;
         }
         int[] simd = new int[n];
-        SimdNormalPacker.packOctaNormals(xyz, n, simd);
+        packOcta(xyz, n, simd);
         int diffUnit = 0, diffScaled = 0, firstIdx = -1;
         for (int i = 0; i < n; i++) {
             int s = OctaNormal.encodeSnorm16(xyz[3*i], xyz[3*i+1], xyz[3*i+2]);
@@ -65,21 +80,21 @@ public class Quant {
                 if (i < n/2) diffUnit++; else { diffScaled++; if (firstIdx < 0) firstIdx = i; }
             }
         }
-        System.out.println("SIMD octa != scalar octa: unit-ish normals=" + diffUnit + "/" + (n/2)
+        System.out.println("MeshPacker octa != scalar octa: unit-ish normals=" + diffUnit + "/" + (n/2)
             + ", scaled(1e-20..1e20)=" + diffScaled + "/" + (n/2));
         if (firstIdx >= 0) {
             int i = firstIdx;
             OctaNormal.decodeSnorm16(simd[i], d);
             Vector3f d2 = new Vector3f();
             OctaNormal.decodeSnorm16(OctaNormal.encodeSnorm16(xyz[3*i], xyz[3*i+1], xyz[3*i+2]), d2);
-            System.out.printf("  e.g. in=(%g,%g,%g) simd->(%.4f,%.4f,%.4f) scalar->(%.4f,%.4f,%.4f)%n",
+            System.out.printf("  e.g. in=(%g,%g,%g) packed->(%.4f,%.4f,%.4f) scalar->(%.4f,%.4f,%.4f)%n",
                 xyz[3*i], xyz[3*i+1], xyz[3*i+2], d.x, d.y, d.z, d2.x, d2.y, d2.z);
         }
         float[] big = {3e19f, 4e19f, 0f, 0f,0f,0f,0f,0f,0f,0f,0f,0f};
         int[] o = new int[4];
-        SimdNormalPacker.packOctaNormals(big, 4, o);
+        packOcta(big, 4, o);
         OctaNormal.decodeSnorm16(o[0], d);
-        System.out.printf("  SIMD normal (3e19,4e19,0) decodes to (%.3f,%.3f,%.3f); scalar gives 0x%08x vs simd 0x%08x%n",
+        System.out.printf("  MeshPacker normal (3e19,4e19,0) decodes to (%.3f,%.3f,%.3f); scalar gives 0x%08x vs packed 0x%08x%n",
             d.x, d.y, d.z, OctaNormal.encodeSnorm16(3e19f, 4e19f, 0f), o[0]);
 
         // 5. Skin weights UNORM8 sum

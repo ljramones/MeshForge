@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
@@ -63,12 +62,12 @@ public final class OffMeshLoader {
         if (color) schema.add(COLOR, VertexFormat.F32x4);
         if (uv) schema.add(UV, VertexFormat.F32x2);
         // Stage only vertex rows actually read, including when the caller supplies a Reader without a known size.
-        var rows = new ArrayList<float[]>();
+        var rows = new FloatAccumulator();
+        float[] row = new float[(int)stride / Float.BYTES];
         for (int i = 0; i < vertices; i++) {
             String[] fields = line(reader);
             long minimum = (long)dimension + (homogeneous ? 1 : 0) + (normal ? 3 : 0) + (color ? 3 : 0) + (uv ? 2 : 0);
             if (fields.length < minimum) throw new IOException("Incomplete OFF vertex");
-            float[] row = new float[(int)stride/4];
             float w = homogeneous ? Float.parseFloat(fields[dimension]) : 1;
             if (w == 0) throw new IOException("Zero homogeneous OFF coordinate");
             for (int k = 0; k < Math.min(dimension, 3); k++) row[k] = Float.parseFloat(fields[k]) / w;
@@ -91,11 +90,10 @@ public final class OffMeshLoader {
         }
         var mesh = new MeshData(schema.build(), vertices);
         for (int i = 0; i < vertices; i++) {
-            float[] row = rows.get(i);
-            int offset = 0;
+            int offset = i * row.length;
             for (var entry : mesh.schema().entries()) {
                 int width = entry.getValue().components();
-                System.arraycopy(row, offset, mesh.attribute(entry.getKey()).rawFloatArrayOrNull(), i*width, width);
+                System.arraycopy(rows.data, offset, mesh.attribute(entry.getKey()).rawFloatArrayOrNull(), i*width, width);
                 offset += width;
             }
         }

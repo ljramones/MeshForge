@@ -129,3 +129,9 @@ geometry even if persistence fails. `prebuild` reports the write failure. [Cache
 `MgiMeshDataCodec` writes MGI 1.2 for meshlets and 1.1 for ordinary geometry, and reads 1.0 through 1.2. Invalid binary input raises
 `MgiValidationException`, a `RuntimeException`. Version 1.1 preserves skinning, tangents,
 color and material identity. [MGI wire format](docs/meshforge-mgi-v1-design.md#implemented-wire-format)
+
+## Realtime packing and immutable streams
+
+The default alignment and built-in pack specifications use four-byte vertex alignment. Read the stride from the packed layout. The realtime position/normal/UV layout is 20 bytes when both UV components lie in [0, 1]. The runtime sidecar loader uses `Pipelines.realtime` to bake geometry.
+
+`Meshlet.vertexView()` and `triangleView()` expose read-only local topology. `MorphTarget.positionView()`, `normalView()` and `tangentView()` expose read-only float streams. Each call returns an independent buffer cursor. The optional normal and tangent streams return null when absent.

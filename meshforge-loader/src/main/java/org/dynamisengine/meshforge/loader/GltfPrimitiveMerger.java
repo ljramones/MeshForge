@@ -130,20 +130,20 @@ final class GltfPrimitiveMerger {
             if (!part.unique()) continue;
             int first = part.base();
             MorphTarget target = part.mesh().morphTargets().get(index);
-            part.copy(target.positionDeltas(), positions, 3, first);
-            float[] n = target.normalDeltas();
+            part.copyMorph(target.positionView(), positions, first);
+            var n = target.normalView();
             if (n != null) {
                 if (normals == null) {
                     normals = new float[length];
                 }
-                part.copy(n, normals, 3, first);
+                part.copyMorph(n, normals, first);
             }
-            float[] t = target.tangentDeltas();
+            var t = target.tangentView();
             if (t != null) {
                 if (tangents == null) {
                     tangents = new float[length];
                 }
-                part.copy(t, tangents, 3, first);
+                part.copyMorph(t, tangents, first);
             }
         }
         String name = parts.getFirst().mesh().morphTargets().get(index).name();
@@ -171,6 +171,11 @@ final class GltfPrimitiveMerger {
                     System.arraycopy(source, corners[i] * components, dest, offset + i * components, components);
                 }
             }
+        }
+
+        void copyMorph(java.nio.FloatBuffer source, float[] dest, int firstVertex) {
+            if (corners == null) source.get(0, dest, firstVertex * 3, source.remaining());
+            else for (int i = 0; i < corners.length; i++) source.get(corners[i]*3, dest, (firstVertex+i)*3, 3);
         }
 
         void fillFlatNormals(MeshData merged, int firstVertex) {

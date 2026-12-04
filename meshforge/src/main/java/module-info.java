@@ -28,6 +28,5 @@ module org.dynamisengine.meshforge {
     exports org.dynamisengine.meshforge.pack.buffer;
     exports org.dynamisengine.meshforge.pack.layout;
     exports org.dynamisengine.meshforge.pack.packer;
-    exports org.dynamisengine.meshforge.pack.simd;
     exports org.dynamisengine.meshforge.pack.spec;
 }

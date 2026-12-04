@@ -8,6 +8,8 @@ MeshForge module depends on LWJGL, so the dependency guardrails still pass.
 ```bash
 tools/benchmarks/meshopt-compare/run.sh                 # cache, fetch, overdraw and meshlets on fixtures/baseline
 tools/benchmarks/meshopt-compare/run.sh cache a.obj b.glb
+tools/benchmarks/meshopt-compare/run.sh stages          # normals and both realtime pipelines, fresh mesh per run
+tools/benchmarks/meshopt-compare/run.sh cone            # seeded camera/meshlet culling comparison
 tools/benchmarks/meshopt-compare/run.sh weld            # weld then cache, on RevitHouse.obj (a triangle soup)
 ```
 
@@ -30,8 +32,7 @@ Metrics:
 - **`acmr(fifo16)` / `atvr`:** meshoptimizer's `analyzeVertexCache` with a 16-entry FIFO cache.
   ACMR is average cache misses per triangle; ATVR is misses per vertex. Lower is better. The best
   possible ATVR is 1.0.
-- **`mfAcmr(lru32)`:** MeshForge's `CacheMetrics.acmr` with a 32-entry LRU cache. MeshForge
-  optimizes for this model.
+- **`mfAcmr(lru32)`:** MeshForge's `CacheMetrics.acmr` with a 32-entry LRU cache.
 - **`overfetch`:** `analyzeVertexFetch` with 32-byte vertices. 1.0 means each vertex byte is
   fetched once.
 - **`overdraw`:** `analyzeOverdraw`, measured from several viewpoints. 1.0 means no pixel is shaded
