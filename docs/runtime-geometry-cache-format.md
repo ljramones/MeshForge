@@ -26,7 +26,7 @@ Not yet cached in prototype:
 - bounds
 - compression
 
-Bake version 7 uses the full realtime pipeline and four-byte vertex alignment. The pipeline key includes welding, conditional crease normals, authored tangent repair or UV-based tangent generation, vertex-cache optimization and bounds. Rebuilding a previous bake preserves the v5 sidecar layout.
+Bake version 8 preserves PLY UVs and vertex colors and uses the full realtime pipeline and four-byte vertex alignment. The pipeline key includes welding, conditional crease normals, authored tangent repair or UV-based tangent generation, vertex-cache optimization and bounds. Rebuilding a previous bake preserves the v5 sidecar layout.
 
 ## Binary Layout (v5)
 

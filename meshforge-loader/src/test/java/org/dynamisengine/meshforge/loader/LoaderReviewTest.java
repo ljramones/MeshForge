@@ -161,6 +161,8 @@ class LoaderReviewTest {
     @Test void registryIdentityUsesVersionedSortedBindings() {
         var a = MeshLoaders.builder().register("obj", MeshLoaderFactory.obj()).register("gltf", new GltfMeshLoader()).build();
         var b = MeshLoaders.builder().register("gltf", new GltfMeshLoader()).register("obj", MeshLoaderFactory.objFast()).build();
+        assertEquals("meshforge.defaults/4", MeshLoaders.defaults().cacheIdentity());
+        assertTrue(a.cacheIdentity().startsWith("meshforge.registry/4|"));
         assertEquals(a.cacheIdentity(), b.cacheIdentity());
         var different = MeshLoaders.builder().register("obj", MeshLoaderFactory.stl()).register("gltf", new GltfMeshLoader()).build();
         assertNotEquals(a.cacheIdentity(), different.cacheIdentity());

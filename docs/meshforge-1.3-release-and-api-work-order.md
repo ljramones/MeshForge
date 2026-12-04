@@ -115,6 +115,10 @@ repository state, and keep the review artifacts. In addition:
   - Load each valid fixture through `MeshLoaders.defaults()` and assert exact vertex and
     triangle counts and attributes.
   - Each broken fixture must throw an `IOException` whose message contains the file name.
+- **Approved PLY import contract:** recognize complete `s/t`, `u/v`, `texture_u/texture_v` and
+  `texture_s/texture_t` pairs as UV0 F32x2 using OBJ's V convention. Import RGB with optional
+  alpha as COLOR0 F32x4. Normalize integer colors to [0, 1], preserve floats and default alpha
+  to 1. Ignore unknown properties. Record the golden OBJ CRC32C for bake 8.
 - **Docs:** update `fixtures/README.md` and `docs/mesh-fixtures.md`.
 
 **6.4 Status table.** In the previous work order, set the 5b merge column to `223db1e`.
@@ -138,9 +142,9 @@ repository state, and keep the review artifacts. In addition:
   - 4-byte vertex alignment: read the stride from the layout;
   - UV and joint formats chosen from the data: read formats from the layout;
   - vertex counts can grow at creases and mirrored UVs;
-  - runtime sidecars now use the full `realtime()` pipeline, cache v5 and bake version 7, and
+  - runtime sidecars now use the full `realtime()` pipeline, cache v5 and bake version 8, and
     rebuild once;
-  - the registry identity `meshforge.defaults/3`;
+  - the registry identities `meshforge.defaults/4` and `meshforge.registry/4` for deterministic custom registries;
   - the deprecated loader aliases;
   - MGI 1.2 is written, and 1.0 and 1.1 are still read;
   - authored tangents are repaired;
@@ -325,7 +329,7 @@ the meshoptimizer part of M9. Schedule M4, M2, M8 and M10 when a consumer needs 
 
 | Phase | Items | PR | Merged | Notes |
 |---|---|---|---|---|
-| 6 | 6.1–6.4 | [Phase 6](https://github.com/ljramones/MeshForge/pull/12) | | Five geometry CRCs recorded at `223db1e`. The PR records the timing and fixture checks. |
+| 6 | 6.1–6.4 | [Phase 6](https://github.com/ljramones/MeshForge/pull/12) | | Five geometry CRCs match `223db1e`. PLY imports UVs and colors. Bake 8 golden OBJ CRC32C is 3607498041. The PR records timing, fixture and cache-upgrade checks. |
 | 7 | Release 1.3.0 | | | |
 | 8 | Seven consumers | | | |
 | 9 | D8 D7 | | | |

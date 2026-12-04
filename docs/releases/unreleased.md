@@ -7,7 +7,12 @@ prefixed OFF files and concave polygons load through the default registry. glTF 
 sparse and quantized accessors, external buffers, strips, fans and scene transforms. Meshopt
 compression requires preprocessing with a conforming decoder.
 
-The built-in registry identity is `meshforge.defaults/3`. Bake version 7 has golden OBJ CRC32C
+PLY imports complete UV pairs as F32x2 with the same V convention as OBJ. RGB and optional alpha
+load as F32x4. Integer channels are normalized to [0, 1], floating-point channels retain their
+values, and missing alpha defaults to 1.
+
+The built-in registry identity is `meshforge.defaults/4`. The unnamed builder uses
+`meshforge.registry/4` for deterministic identities. Bake version 8 has golden OBJ CRC32C
 3607498041. The runtime rebuilds older sidecars on first use. Pass a versioned name to
 `MeshLoaders.Builder.build(String)` for persistent custom loader configurations.
 [Loader formats and options](../loader-roadmap.md)
