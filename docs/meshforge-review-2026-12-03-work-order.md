@@ -1,6 +1,6 @@
 # Work order: fixes from the 2026-12-03 MeshForge review
 
-Status: Issued 2026-12-03. Owner review comes after Phase 5.
+Status: Issued 2026-12-03. Owner review comes after Phase 5b.
 
 | | |
 |---|---|
@@ -323,9 +323,20 @@ request. The baselines are in the review.
   to the vertex-cache, weld, meshlet and pack benchmarks. Remove the loader JMH profile's
   `forks=0` default. Update `perf/baseline.csv` with the new numbers.
 
+## Phase 5b. Authored tangent repair and performance gates
+
+- Repair authored tangent directions in both realtime presets. Preserve handedness, project onto
+  the normal plane and regenerate unusable directions from UVs or a perpendicular axis. Keep
+  explicit validation strict. Bake and reopen AnimatedMorphCube and VertexColorTest, test signed
+  byte quantization, ship the upstream licenses and bump the bake version.
+- Bring the synthetic tangent gate below 1.29145 ms/op and retain the Phase 2 handedness tests.
+  The independent review measured 1.11 ms at the review commit, 1.12 ms after Phase 1 and
+  2.15 ms after the Phase 2 handedness split.
+- Refresh the synthetic vertex-cache, pipeline and weld baselines using the Phase 5 gate measurements.
+
 ## Stop: owner review
 
-After Phase 5, stop and report. These items are **not** in this work order. They need the owner's
+After Phase 5b, stop and report. These items are **not** in this work order. They need the owner's
 decision first:
 - **D1:** the op mutation contract.
 - **D2:** one packing kernel, and borrowed vs owned payloads.
@@ -366,4 +377,5 @@ decision first:
 | 3 | F4 F5 P2 D4 + standalone weld | [#7](https://github.com/ljramones/MeshForge/pull/7) | [`a17f1cb`](https://github.com/ljramones/MeshForge/commit/a17f1cb) | Material-local meshlets, MGI 1.2 meshlet chunks, bake version 3 and finite-only welding. PR contains fixture timings and repository proof. |
 | 4 | L5 L9 L10 L1 L2 L3 L4 L6 L7 L8 L11 R4 R5 | [#8](https://github.com/ljramones/MeshForge/pull/8) | [`7883401`](https://github.com/ljramones/MeshForge/commit/7883401) | Unified loader registry, scene import, checked allocation limits and bake version 4. PR contains test and repro evidence. |
 | 4b | Loader conformance and external buffer cache keys | [#9](https://github.com/ljramones/MeshForge/pull/9) | [`a1b8712`](https://github.com/ljramones/MeshForge/commit/a1b8712) | Cache v5 and bake version 5. |
-| 5 | P1 P3 P4 P5 P6 P7 P8 T3 | [#10](https://github.com/ljramones/MeshForge/pull/10) | [Merge status](https://github.com/ljramones/MeshForge/pull/10) | Bake version 6. Performance targets met. All twelve fixture gates pass. The pre-existing synthetic tangent gate is documented in the PR. |
+| 5 | P1 P3 P4 P5 P6 P7 P8 T3 | [#10](https://github.com/ljramones/MeshForge/pull/10) | [`67b5ef6`](https://github.com/ljramones/MeshForge/commit/67b5ef6) | Bake version 6. Performance targets met. All twelve fixture gates pass. The synthetic tangent gate remained over its limit following the Phase 2 regression. |
+| 5b | Authored tangents, tangent generation, synthetic baselines | [#11](https://github.com/ljramones/MeshForge/pull/11) | [Repository proof in #11](https://github.com/ljramones/MeshForge/pull/11) | Bake version 7. Both Khronos models bake and hit cache. All 17 gate rows pass. |

@@ -4,11 +4,11 @@ import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Path;
 import org.dynamisengine.meshforge.api.Ops;
+import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.builder.MeshBuilder;
 import org.dynamisengine.meshforge.core.topology.Topology;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 import org.junit.jupiter.api.Test;
-import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -38,8 +38,8 @@ class FixturePerformanceTest {
         MeshPipeline.run(m, op);
         long start = allocated();
         MeshPipeline.run(m, op);
-        long allocated = allocated() - start;
-        assertTrue(allocated < 8192, () -> "Allocated " + allocated + " bytes on a warmed three-vertex mesh");
+        long bytes = allocated() - start;
+        assertTrue(bytes < 8192, () -> "Allocated " + bytes + " bytes on a warmed three-vertex mesh");
     }
 
     @Test

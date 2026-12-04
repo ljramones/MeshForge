@@ -2,6 +2,8 @@ package org.dynamisengine.meshforge.api;
 
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
+import org.dynamisengine.meshforge.ops.generate.RepairTangentsOp;
+import org.dynamisengine.meshforge.ops.pipeline.ValidateOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
@@ -17,7 +19,9 @@ import java.util.List;
  * Preset mesh-processing pipelines.
  */
 public final class Pipelines {
-    private static final MeshOp VALIDATE = Ops.validate();
+    private static final MeshOp VALIDATE = ValidateOp.beforeTangentRepair();
+    private static final MeshOp REPAIR_TANGENTS = new RepairTangentsOp();
+    private static final MeshOp GENERATE_TANGENTS = Ops.tangents();
     private static final MeshOp REMOVE_DEGENERATES = Ops.removeDegenerates();
     private static final MeshOp BOUNDS = Ops.bounds();
 
@@ -237,9 +241,10 @@ public final class Pipelines {
             profile.normalsNs = System.nanoTime() - opStart;
         }
 
-        if (current.has(AttributeSemantic.UV, 0) && !current.has(AttributeSemantic.TANGENT, 0)) {
+        MeshOp tangents = tangentOp(current);
+        if (tangents != null) {
             opStart = System.nanoTime();
-            current = Ops.tangents().apply(current, context);
+            current = tangents.apply(current, context);
             profile.tangentsNs = System.nanoTime() - opStart;
         }
 
@@ -258,15 +263,14 @@ public final class Pipelines {
      */
     public static MeshOp[] realtimeOps(MeshData mesh) {
         List<MeshOp> ops = new ArrayList<>();
-        ops.add(Ops.validate());
+        ops.add(VALIDATE);
         ops.add(Ops.removeDegenerates());
         ops.add(Ops.weld(1.0e-6f));
         if (!mesh.has(AttributeSemantic.NORMAL, 0)) {
             ops.add(Ops.normals(60f));
         }
-        if (mesh.has(AttributeSemantic.UV, 0) && !mesh.has(AttributeSemantic.TANGENT, 0)) {
-            ops.add(Ops.tangents());
-        }
+        MeshOp tangents = tangentOp(mesh);
+        if (tangents != null) ops.add(tangents);
         ops.add(Ops.optimizeVertexCache());
         ops.add(Ops.bounds());
         return ops.toArray(MeshOp[]::new);
@@ -285,11 +289,15 @@ public final class Pipelines {
             // Runtime-focused fast path: use smooth normals without threshold adjacency build.
             ops.add(Ops.normals(180f));
         }
-        if (mesh.has(AttributeSemantic.UV, 0) && !mesh.has(AttributeSemantic.TANGENT, 0)) {
-            ops.add(Ops.tangents());
-        }
+        MeshOp tangents = tangentOp(mesh);
+        if (tangents != null) ops.add(tangents);
         ops.add(BOUNDS);
         return ops.toArray(MeshOp[]::new);
+    }
+
+    private static MeshOp tangentOp(MeshData mesh) {
+        if (mesh.has(AttributeSemantic.TANGENT, 0)) return REPAIR_TANGENTS;
+        return mesh.has(AttributeSemantic.UV, 0) ? GENERATE_TANGENTS : null;
     }
 
     private static MeshData runTrustedFast(MeshData mesh) {
@@ -298,8 +306,9 @@ public final class Pipelines {
         if (!current.has(AttributeSemantic.NORMAL, 0)) {
             current = Ops.normals(180f).apply(current, context);
         }
-        if (current.has(AttributeSemantic.UV, 0) && !current.has(AttributeSemantic.TANGENT, 0)) {
-            current = Ops.tangents().apply(current, context);
+        MeshOp tangents = tangentOp(current);
+        if (tangents != null) {
+            current = tangents.apply(current, context);
         }
         return current;
     }

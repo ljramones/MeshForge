@@ -13,6 +13,21 @@ public final class ValidateOp implements MeshOp {
     private static final float TANGENT_DOT_NORMAL_EPSILON = 1.0e-3f;
     private static final float HANDEDNESS_EPSILON = 1.0e-3f;
 
+    private final boolean checkTangentOrthogonality;
+
+    public ValidateOp() {
+        this(true);
+    }
+
+    private ValidateOp(boolean checkTangentOrthogonality) {
+        this.checkTangentOrthogonality = checkTangentOrthogonality;
+    }
+
+    /** Validates input to a pipeline that subsequently projects authored tangent directions. */
+    public static ValidateOp beforeTangentRepair() {
+        return new ValidateOp(false);
+    }
+
     @Override
     /**
      * Executes apply.
@@ -60,15 +75,16 @@ public final class ValidateOp implements MeshOp {
         }
     }
 
-    private static void validateTangents(MeshData mesh) {
-        if (!mesh.has(AttributeSemantic.NORMAL, 0) || !mesh.has(AttributeSemantic.TANGENT, 0)) {
+    private void validateTangents(MeshData mesh) {
+        if (!mesh.has(AttributeSemantic.TANGENT, 0)) {
             return;
         }
 
-        VertexAttributeView normal = mesh.attribute(AttributeSemantic.NORMAL, 0);
+        VertexAttributeView normal = mesh.has(AttributeSemantic.NORMAL, 0) ? mesh.attribute(AttributeSemantic.NORMAL, 0) : null;
+        if (normal == null && checkTangentOrthogonality) return;
         VertexAttributeView tangent = mesh.attribute(AttributeSemantic.TANGENT, 0);
 
-        if (normal.format().components() < 3) {
+        if (normal != null && normal.format().components() < 3) {
             throw new IllegalStateException("NORMAL[0] must have at least 3 components");
         }
         if (tangent.format().components() < 4) {
@@ -82,10 +98,6 @@ public final class ValidateOp implements MeshOp {
         }
         for (int i = 0; i < mesh.vertexCount(); i++) {
             if (referenced != null && !referenced[i]) continue;
-            float nx = normal.getFloat(i, 0);
-            float ny = normal.getFloat(i, 1);
-            float nz = normal.getFloat(i, 2);
-
             float tx = tangent.getFloat(i, 0);
             float ty = tangent.getFloat(i, 1);
             float tz = tangent.getFloat(i, 2);
@@ -95,9 +107,11 @@ public final class ValidateOp implements MeshOp {
                 throw new IllegalStateException("TANGENT[0] contains non-finite values at vertex " + i);
             }
 
-            float dot = nx * tx + ny * ty + nz * tz;
-            if (Math.abs(dot) > TANGENT_DOT_NORMAL_EPSILON) {
-                throw new IllegalStateException("TANGENT[0] is not orthogonal to NORMAL[0] at vertex " + i + " (dot=" + dot + ")");
+            if (checkTangentOrthogonality) {
+                float dot = normal.getFloat(i, 0) * tx + normal.getFloat(i, 1) * ty + normal.getFloat(i, 2) * tz;
+                if (Math.abs(dot) > TANGENT_DOT_NORMAL_EPSILON) {
+                    throw new IllegalStateException("TANGENT[0] is not orthogonal to NORMAL[0] at vertex " + i + " (dot=" + dot + ")");
+                }
             }
 
             if (Math.abs(Math.abs(w) - 1.0f) > HANDEDNESS_EPSILON) {

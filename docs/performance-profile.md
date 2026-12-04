@@ -66,6 +66,25 @@ JMH_FILTER='.*RealMeshBenchmark.*' scripts/run-jmh.sh
 
 The JMH fixture baseline covers cache optimization, welding, meshlet construction and packing on the bunny, dragon and pre-welded RevitHouse. Each case uses one fork, three one-second warmups and five one-second measurements. The performance gate selects each fixture by its JMH parameter. A second run passed all twelve fixture gates. Four of five synthetic gates passed. The tangent gate measured 2.205 ms on Phase 4b and 2.208 ms on Phase 5, above its existing 1.291 ms limit. [Fixture baselines](../perf/baseline.csv)
 
+### Tangent generation and synthetic gates
+
+The independent reviewer timed the tangent benchmark at 1.11 ms on the review commit,
+1.12 ms after Phase 1 and 2.15 ms after the Phase 2 handedness split. Phase 5b accumulates
+tangent directions and classifies corner handedness in a single triangle pass. Each vertex
+needs at most two frames, so its dense index addresses both groups directly. A mirrored
+seam allocates the remapped index buffer on its first actual split.
+
+On the same Apple Silicon host, one fork with three warmups and five measurements passed
+all 17 gate rows. The synthetic times below are JMH average time in milliseconds per operation.
+The cache, pipeline and weld references use the measured Phase 5 scores rounded to three decimals.
+
+| Synthetic benchmark | Phase 5 | Phase 5b | Baseline | Allowed |
+|---|---:|---:|---:|---:|
+| Tangent generation | 2.208 | 1.246 | 1.123 | 1.291 |
+| Vertex cache and ACMR | 22.241 | 22.224 | 22.241 | 25.577 |
+| Full realtime pipeline | 19.249 | 18.760 | 19.249 | 22.136 |
+| Weld | 2.584 | 2.627 | 2.584 | 2.972 |
+
 ## Priority
 
 1. Correctness and deterministic output
