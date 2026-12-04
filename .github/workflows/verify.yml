@@ -14,6 +14,7 @@ jobs:
       - name: Use a fresh Maven repository
         run: |
           repository=$(mktemp -d "$RUNNER_TEMP/meshforge-maven.XXXXXX")
+          echo "MAVEN_REPOSITORY=$repository" >> "$GITHUB_ENV"
           echo "MAVEN_OPTS=-Dmaven.repo.local=$repository" >> "$GITHUB_ENV"
       - name: Install Dynamis Parent 1.0.1
         working-directory: ${{ runner.temp }}
