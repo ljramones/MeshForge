@@ -23,6 +23,6 @@ class GridTangentGoldenTest {
             else words.asIntBuffer().put(view.rawIntArrayOrNull());
             crc.update(words);
         }
-        assertEquals(3423662246L, crc.getValue()); // Reference output from 223db1e.
+        assertEquals(369975342L, crc.getValue()); // B = cross(N, T.xyz) * T.w points toward decreasing V.
     }
 }

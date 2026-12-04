@@ -1,7 +1,7 @@
 # Work order: MeshForge 1.3.0 release, consumer upgrades and API decisions
 
-Status: Issued 2026-12-03. Part 1 runs now. On 2026-12-03 the owner approved every Part 2 default.
-Part 2 starts after the owner review of Part 1.
+Issued 2026-12-03. The owner approved every Part 2 default and set the four review stops
+on 2026-12-04. Part 2 starts after the owner reviews Part 1.
 
 | | |
 |---|---|
@@ -63,6 +63,19 @@ repository state, and keep the review artifacts. In addition:
 4. **Report deviations.** If a target cannot be met without changing output that this document
    says must stay identical, stop. Report the profile and the best result, and do not change
    any baseline. The owner decides.
+
+5. **Phase merges and reporting.** Check that CI passed on the exact current `main` commit
+   before starting each phase. Keep one MeshForge PR per phase. Merge each phase PR after
+   green CI, put the usual repository proof in that PR, then continue within the chunk.
+   Stop immediately for a rule 4 deviation or a new owner decision. Report once per chunk
+   and list every PR merged in it. The owner publishes releases and merges consumer PRs.
+
+| Chunk | Phases | Stop point |
+|---|---|---|
+| 1 | 6b and 7 | Release PR merged, tag pushed, 1.3.0 draft and verified bundle ready for owner publication. |
+| 2 | 8 | Open all seven consumer PRs together after publication. Stop for owner review of Part 1. |
+| 3 | 9–13 | After Phase 13 merges, rerun the complete rule 3 guard-value table and the full performance gate. Paste both and stop. |
+| 4 | 14 and 15 | Release PR merged, tag pushed, 1.4.0 draft and verified bundle ready for owner publication. |
 
 ---
 
@@ -127,6 +140,20 @@ repository state, and keep the review artifacts. In addition:
 - 6.1 and 6.2 meet their targets with the golden tests unchanged, or are reported under rule 4.
 - `scripts/perf-gate.sh` passes on all rows, run twice.
 
+## Phase 6b. Top-left texture coordinates
+
+- Convert OBJ `vt`, the selected PLY UV pair and texture coordinates in OFF variants with an
+  `ST` prefix to `(u, 1 - v)` at import. Preserve glTF coordinates and tiling outside [0, 1].
+- Load the same textured quad as OBJ and glTF and check UV0 at every corner. Cover PLY and STOFF.
+- Generate handedness so `cross(N, T.xyz) * T.w` points toward decreasing V. Test the
+  bitangent on a hand-built quad. Strip the authored tangents from Khronos NormalTangentMirrorTest
+  and check sign agreement and direction within 15° on at least 99% of nonzero-UV-area corners.
+- Record the rich grid, Sponza and Holodeck tangent goldens after the handedness correction.
+  Both crease-normal goldens retain their Phase 6 values.
+- Bump the bake to 9 and both registry identities to version 5. Append the measured golden OBJ
+  CRC32C. Inspect committed MGI fixtures and regenerate any carrying affected UVs.
+- Document the convention in `API.md` and the 1.3.0 upgrade notes.
+
 ## Phase 7. Release 1.3.0
 
 **7.1 Version.**
@@ -141,10 +168,12 @@ repository state, and keep the review artifacts. In addition:
   - the removed `pack.simd` package;
   - 4-byte vertex alignment: read the stride from the layout;
   - UV and joint formats chosen from the data: read formats from the layout;
+  - the top-left UV convention, glTF bitangent reconstruction, removal of per-format V flips and regeneration of older
+    standalone assets, as described in the Phase 6b upgrade note;
   - vertex counts can grow at creases and mirrored UVs;
-  - runtime sidecars now use the full `realtime()` pipeline, cache v5 and bake version 8, and
+  - runtime sidecars now use the full `realtime()` pipeline, cache v5 and bake version 9, and
     rebuild once;
-  - the registry identities `meshforge.defaults/4` and `meshforge.registry/4` for deterministic custom registries;
+  - the registry identities `meshforge.defaults/5` and `meshforge.registry/5` for deterministic custom registries;
   - the deprecated loader aliases;
   - MGI 1.2 is written, and 1.0 and 1.1 are still read;
   - authored tangents are repaired;
@@ -185,10 +214,15 @@ repository state, and keep the review artifacts. In addition:
 - The tag and the draft release exist.
 - No 1.2.0 reference remains outside history.
 
+## End of chunk 1
+
+Report the merged Phase 6b and 7 PRs, draft URL and bundle SHA-256. Stop before owner publication.
+
 ## Phase 8. Consumer upgrades
 
-Start after 7.6. Order: DynamisCollision, Animis, DynamisGPU, DynamisAssetPipeline,
-DynamisTerrain, DynamisAudio, DynamisPhysics.
+Start after the owner publishes 1.3.0. Prepare DynamisCollision, Animis, DynamisGPU,
+DynamisAssetPipeline, DynamisTerrain, DynamisAudio and DynamisPhysics as one batch.
+Open all seven PRs together.
 
 **CI bundle step.** 1.3.0 is not on Maven Central, so each consumer's CI installs the bundle
 before building:
@@ -218,7 +252,7 @@ already has a dependency script, add the step there. Otherwise add one workflow 
 - Terrain's existing W4 tests pass unchanged: road payload counts, foliage via
   `RuntimeGeometryLoader`, and determinism.
 
-## Stop: owner review of Part 1
+## End of chunk 2. Owner review of Part 1
 
 Report the merged MeshForge pull requests, the release URL and the bundle's SHA-256, and the
 seven consumer pull request URLs with their state.
@@ -309,6 +343,12 @@ Bump the cache version and `BAKE_VERSION`. In-scope consumers must compile uncha
   - Test a `.gltf` file with external buffers loaded through a resolver.
 - **D5b:** the `forRemoval` annotations.
 
+## End of chunk 3
+
+On the green Phase 13 merge commit, rerun every row of the rule 3 guard-value table and
+the full performance gate. Paste both results in the Phase 13 PR and report the merged
+PRs for Phases 9–13 before starting chunk 4.
+
 ## Phase 14. D10
 
 Do D10a to D10c last, so the reformatting does not churn code that Phases 9–13 change.
@@ -317,10 +357,14 @@ Do D10a to D10c last, so the reformatting does not churn code that Phases 9–13
 
 - Repeat Phase 7: notes with an upgrade section, bundle, checks and dry run. GitHub release
   only.
-- Repeat Phase 8: bump the version and the pinned bundle SHA-256 in each consumer.
+- Prepare and dry-run the consumer changes locally. The Phase 8 consumer upgrade procedure
+  for 1.4.0 follows owner publication.
 - The Part 1 guard values and the perf gate must pass.
 
-## Stop: owner review of Part 2
+## End of chunk 4. Owner publication of 1.4.0
+
+Report the merged Phase 14 and 15 PRs, draft URL and verified bundle SHA-256. Stop before
+the owner publishes 1.4.0.
 
 Next work, which is not in this order: M1 simplification first, then M5 and M6, then M7 with
 the meshoptimizer part of M9. Schedule M4, M2, M8 and M10 when a consumer needs them.
@@ -329,7 +373,8 @@ the meshoptimizer part of M9. Schedule M4, M2, M8 and M10 when a consumer needs 
 
 | Phase | Items | PR | Merged | Notes |
 |---|---|---|---|---|
-| 6 | 6.1–6.4 | [Phase 6](https://github.com/ljramones/MeshForge/pull/12) | | Five geometry CRCs match `223db1e`. PLY imports UVs and colors. Bake 8 golden OBJ CRC32C is 3607498041. The PR records timing, fixture and cache-upgrade checks. |
+| 6 | 6.1–6.4 | [Phase 6](https://github.com/ljramones/MeshForge/pull/12) | [b266031](https://github.com/ljramones/MeshForge/commit/b266031) | Five geometry CRCs match `223db1e`. PLY imports UVs and colors. Bake 8 golden OBJ CRC32C is 3607498041. The PR records timing, fixture and cache-upgrade checks. |
+| 6b | Top-left UV origin and tangent handedness | [Phase 6b](https://github.com/ljramones/MeshForge/pull/13) | | CRC32C after the generated sign correction is 369975342 for the grid, 2617240569 for Sponza, 1044745770 for Holodeck and 2227128858 for the bake 9 OBJ. Both crease-normal goldens retain their Phase 6 values. Both tracked MGI fixtures contain only positions. |
 | 7 | Release 1.3.0 | | | |
 | 8 | Seven consumers | | | |
 | 9 | D8 D7 | | | |

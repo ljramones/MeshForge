@@ -17,7 +17,7 @@ class PlyOffFixtureTest {
     private static final Path ROOT = Path.of("../fixtures");
     private static final float[] POSITIONS = {0,0,0, 2,0,0, 2,2,0, 1,1,0, 0,2,0};
     private static final float[] NORMALS = {0,0,1, 0,0,1, 0,0,1, 0,0,1, 0,0,1};
-    private static final float[] UVS = {0,0, 1,0, 1,1, .5f,.5f, 0,1};
+    private static final float[] UVS = {0,1, 1,1, 1,0, .5f,.5f, 0,0};
     private static final float[] COLORS = {1,0,0,1, 0,1,0,1, 0,0,1,1, 1,1,0,1, 1,0,1,1};
 
     @ParameterizedTest
@@ -56,7 +56,7 @@ class PlyOffFixtureTest {
             """.formatted(v, u);
         var mesh = MeshLoaders.defaults().load(Files.writeString(dir.resolve("aliases.ply"), source));
         assertEquals(VertexFormat.F32x2, mesh.attribute(UV, 0).format());
-        assertArrayEquals(new float[]{.75f, .25f, 2, -.5f}, mesh.attribute(UV, 0).rawFloatArrayOrNull());
+        assertArrayEquals(new float[]{.75f, .75f, 2, 1.5f}, mesh.attribute(UV, 0).rawFloatArrayOrNull());
         assertEquals(VertexFormat.F32x4, mesh.attribute(COLOR, 0).format());
         assertArrayEquals(new float[]{32768f / 65535, 0, 1.5f, .5f, 1, 1, -.25f, 1},
             mesh.attribute(COLOR, 0).rawFloatArrayOrNull());

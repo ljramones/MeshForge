@@ -85,7 +85,10 @@ public final class OffMeshLoader {
                 if (channels == 3) row[dst+3] = 1;
                 dst += 4;
             }
-            if (uv) for (int k = 0; k < 2; k++) row[dst++] = Float.parseFloat(fields[src++]);
+            if (uv) {
+                row[dst] = Float.parseFloat(fields[src]);
+                row[dst + 1] = 1f - Float.parseFloat(fields[src + 1]);
+            }
             rows.add(row);
         }
         var mesh = new MeshData(schema.build(), vertices);

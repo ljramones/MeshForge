@@ -88,6 +88,17 @@ with stricter limits. Replacing draw ranges or editing indices or positions inva
 
 ## Loader Surface (`meshforge-loader`)
 
+MeshForge texture coordinates use a **top-left image origin**. U increases to the right and V
+increases downward. glTF and GLB already use this convention. The OBJ loader converts `vt`,
+the PLY loader converts the selected UV pair, and OFF variants with the `ST` prefix convert
+their texture coordinates to `(u, 1 - v)`. Coordinates outside [0, 1] retain their tiling.
+Supply top-left UVs when creating `MeshData` directly. Packing, MGI and runtime caches preserve
+that orientation for Vulkan and Metal.
+
+Reconstruct the bitangent with glTF’s rule, `B = cross(N, T.xyz) * T.w`. Generated
+tangents follow increasing U, and their sign orients B toward decreasing V. Mirroring UVs
+can reverse the sign. Authored glTF tangents use the same reconstruction in the shader.
+
 - `MeshLoaders.defaults()` handles OBJ, STL, PLY, OFF, glTF and GLB. OBJ imports independent corner normals and UVs. Both binary PLY byte orders are supported.
 - For glTF, `load(path)` bakes world-space geometry from the default scene. `GltfMeshLoader.loadMeshes(path, options)` reads local mesh definitions in file order. Material bindings, sparse attributes, morphs and skinning data survive primitive assembly.
 - `MeshLoadOptions.builder()` configures vertex, index and byte budgets. For a persistent custom registry, use `MeshLoaders.Builder.build("name/version")`. [Formats and import limits](docs/loader-roadmap.md)
@@ -127,7 +138,7 @@ Call `Ops.validate()` on the input to diagnose non-orthogonal authored frames be
 The optional `org.dynamisengine:meshforge-runtime:1.2.0` module provides runtime payloads and cache I/O. [1.2.0 migration](docs/releases/1.2.0.md)
 
 On current main, `RuntimeGeometryLoader` writes cache v5 next to the complete source filename
-(for example `mesh.obj.mfgc`). The current bake version is 8. A change in source or external buffer size or timestamp,
+(for example `mesh.obj.mfgc`). The current bake version is 9. A change in source or external buffer size or timestamp,
 registry identity, prep operations or pack spec triggers a rebuild. `load` returns usable
 geometry even if persistence fails. `prebuild` reports the write failure. [Cache lifecycle](docs/runtime-geometry-cache-lifecycle.md)
 

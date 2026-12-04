@@ -181,7 +181,12 @@ public final class FastObjMeshLoader {
         var nrm = hasNormal ? mesh.attribute(AttributeSemantic.NORMAL, 0).rawFloatArrayOrNull() : null;
         for (int i = 0; i < tuples.size; i++) {
             if (remap[i] >= original) System.arraycopy(positions.data, 3*tuples.pos[i], dst, 3*remap[i], 3);
-            if (tuples.uv[i] >= 0) System.arraycopy(uvs.data, 2*tuples.uv[i], tex, 2*remap[i], 2);
+            if (tuples.uv[i] >= 0) {
+                int source = 2 * tuples.uv[i];
+                int target = 2 * remap[i];
+                tex[target] = uvs.data[source];
+                tex[target + 1] = 1f - uvs.data[source + 1];
+            }
             if (tuples.normal[i] >= 0) System.arraycopy(normals.data, 3*tuples.normal[i], nrm, 3*remap[i], 3);
         }
         if (profile != null) {
