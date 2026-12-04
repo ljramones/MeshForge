@@ -291,6 +291,12 @@ fall into four groups:
 like MeshForge's guardrails. It fails the build on any dependency on a higher layer, so the rule in
 the architecture docs becomes real.
 
+### B20. ML kernels belong to NNJava
+
+NNJava owns ML kernels and calls DynamisGPU’s public compute API and kernel kit. DynamisGPU owns
+device execution, memory, staging, and general GPU kernels. Amendment 1 records the evidence and
+the approved split. [Finding B20 and decision A10](dynamis-restructure-amendment-2026-12-04.md#b20-dynamisgpus-ml-kernels-belong-to-nnjava)
+
 ## Module verdicts
 
 **Keep, with a trimmed scope:**
@@ -325,6 +331,8 @@ added to the registry.
 | N5 | **Networking** (owner's call) | Replication and prediction on top of the existing determinism and replay contracts. | No repository has any. Create it only if multiplayer is a goal. |
 
 ## Revised Part 2 ("Part 2R")
+
+The owner subsequently replaced this execution sequence. [Current phase order and review stops](dynamis-restructure-amendment-2026-12-04.md#execution-order-replaces-the-table-in-the-work-order)
 
 This replaces Phases 9–15 of the 1.3 work order. One PR per phase per repository. Every consumer is
 fixed in the same pass. The release follows the last phase.
@@ -367,3 +375,4 @@ a one-line owner decision before roadmap Milestone D. N5 waits for the owner.
 | A7 | Networking (N5) | Owner's call: needed only for multiplayer | Not now |
 | A8 | Part 2R replaces Phases 9–15 | Yes | OK |
 | A9 | Fix the 36 upward dependencies (B16–B19) in a parallel engine-level work order, and enforce layering in `dynamis-parent` | Yes | OK |
+| A10 | Move ML kernels to NNJava and use DynamisGPU’s public execution API (B20). [Amendment 1](dynamis-restructure-amendment-2026-12-04.md) | Yes | Approved |
