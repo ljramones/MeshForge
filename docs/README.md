@@ -39,7 +39,8 @@ Last updated 2026-12-04
 
 ## Planning / History
 
-- [Dynamis restructure work order](dynamis-restructure-work-order.md) sets the phase order, acceptance checks and release rules through MeshForge 2.0.
+- [Dynamis restructure work order](dynamis-restructure-work-order.md) sets the acceptance checks and release rules through MeshForge 2.0.
+- [Restructure Amendment 1](dynamis-restructure-amendment-2026-12-04.md) gives the current execution order, DynamisGPU and NNJava responsibilities, and G0 status.
 - [Dynamis boundary audit](dynamis-boundary-audit-2026-12-04.md) records the findings and ownership decisions behind the restructure.
 - [MeshForge AAA geometry roadmap](meshforge-aaa-roadmap.md) sets the approved milestones after the restructure.
 
