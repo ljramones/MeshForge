@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
+import java.util.TreeMap;
 
 /**
  * Registry-based format dispatcher for mesh file loaders.
@@ -32,38 +32,22 @@ public final class MeshLoaders {
      * @return resulting value
      */
     public static MeshLoaders defaults() {
-        Builder builder = builder();
-        builder.register("obj", MeshLoaderFactory.objFast());
-        builder.register("stl", MeshLoaderFactory.stl());
-        builder.register("ply", MeshLoaderFactory.ply());
-        builder.register("off", MeshLoaderFactory.off());
-        return builder.build("meshforge.defaults.fast/1");
+        return Defaults.INSTANCE;
     }
 
-    /**
-     * Legacy defaults using the original line-based OBJ parser.
-     */
-    public static MeshLoaders defaultsLegacy() {
-        Builder builder = builder();
-        builder.register("obj", MeshLoaderFactory.obj());
-        builder.register("stl", MeshLoaderFactory.stl());
-        builder.register("ply", MeshLoaderFactory.ply());
-        builder.register("off", MeshLoaderFactory.off());
-        return builder.build("meshforge.defaults.legacy/1");
+    /** Compatibility alias for the unified default registry. */
+    @Deprecated
+    public static MeshLoaders defaultsLegacy() { return defaults(); }
+
+    public static MeshLoaders defaultsFast() { return defaults(); }
+
+    public static MeshLoaders planned() { return defaults(); }
+
+    private static final class Defaults {
+        static final MeshLoaders INSTANCE = builtins();
     }
 
-    /**
-     * Alias for defaults() to make loader choice explicit in benchmark and tooling code.
-     */
-    public static MeshLoaders defaultsFast() {
-        return defaults();
-    }
-
-    /**
-     * Registry with all planned format extensions wired.
-     * Unimplemented formats throw with a clear message from the placeholder loader.
-     */
-    public static MeshLoaders planned() {
+    private static MeshLoaders builtins() {
         return builder()
             .register("obj", MeshLoaderFactory.obj())
             .register("stl", MeshLoaderFactory.stl())
@@ -87,7 +71,7 @@ public final class MeshLoaders {
             .register("iges", MeshLoaderFactory.cadIges())
             .register("igs", MeshLoaderFactory.cadIges())
             .register("fxml", MeshLoaderFactory.fxml())
-            .build("meshforge.planned/1");
+            .build("meshforge.defaults/2");
     }
 
     /**
@@ -119,7 +103,14 @@ public final class MeshLoaders {
         if (loader == null) {
             throw new IOException("Unsupported mesh format: " + ext + " for " + path);
         }
-        return loader.load(path, options == null ? MeshLoadOptions.defaults() : options);
+        try {
+            return loader.load(path, options == null ? MeshLoadOptions.defaults() : options);
+        } catch (IOException ex) {
+            if (ex.getMessage() != null && ex.getMessage().startsWith(path + ":")) throw ex;
+            throw new IOException(path + ": " + ex.getMessage(), ex);
+        } catch (RuntimeException ex) {
+            throw new IOException(path + ": " + ex.getMessage(), ex);
+        }
     }
 
     private static String extension(Path path) {
@@ -146,8 +137,39 @@ public final class MeshLoaders {
             return this;
         }
 
+        /**
+         * Derives a stable identity for named, stateless loaders. An unnamed lambda or a loader
+         * with instance configuration receives an isolated cache namespace.
+         * @deprecated Use {@link #build(String)} to identify and version custom configurations.
+         */
+        @Deprecated
         public MeshLoaders build() {
-            return build(UUID.randomUUID().toString());
+            StringBuilder identity = new StringBuilder("meshforge.registry/2");
+            for (var entry : new TreeMap<>(loaders).entrySet()) {
+                String name = stableName(entry.getValue());
+                if (name == null) return build(IsolatedIdentity.next());
+                String extension = entry.getKey();
+                identity.append('|').append(extension.length()).append(':').append(extension).append('=').append(name);
+            }
+            return build(identity.toString());
+        }
+
+        private static String stableName(MeshFileLoader loader) {
+            if (loader instanceof Enum<?> builtin) return builtin.getDeclaringClass().getName() + "." + builtin.name();
+            Class<?> type = loader.getClass();
+            if (type.isHidden()) return null;
+            for (Class<?> c = type; c != Object.class; c = c.getSuperclass()) {
+                for (var field : c.getDeclaredFields()) {
+                    if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) return null;
+                }
+            }
+            return type.getName();
+        }
+
+        private static final class IsolatedIdentity {
+            private static final String PROCESS = ProcessHandle.current().pid() + "-" + java.time.Instant.now();
+            private static final java.util.concurrent.atomic.AtomicLong sequence = new java.util.concurrent.atomic.AtomicLong();
+            static String next() { return "meshforge.isolated/" + PROCESS + "/" + sequence.incrementAndGet(); }
         }
 
         /** Supply a stable, versioned identity to share caches across equivalent custom registries. */

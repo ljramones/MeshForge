@@ -1,12 +1,24 @@
 # Unreleased changes
 
+## Mesh import
+
+OBJ imports corner normals, UVs and material ranges. ASCII STL, both binary PLY byte orders,
+prefixed OFF files and concave polygons load through the default registry. glTF and GLB support
+sparse and quantized accessors, external buffers, strips, fans and scene transforms. Meshopt
+compression requires preprocessing with a conforming decoder.
+
+The built-in registry identity is `meshforge.defaults/2`. Bake version 4 has golden OBJ CRC32C
+2669296666. The runtime rebuilds older sidecars on first use. Pass a versioned name to
+`MeshLoaders.Builder.build(String)` for persistent custom loader configurations.
+[Loader formats and options](../loader-roadmap.md)
+
 ## Meshlets and standalone welding
 
 The op and packer now share a material-aware builder. The default limits are 64 vertices and
 124 triangles. Meshlets carry local topology and conservative sphere and cone bounds. GPU
 consumers should use the new descriptor stride and offsets. Meshlet files use MGI 1.2, with
-read support for earlier files. Bake version 3 invalidates older sidecars. The golden OBJ
-still has CRC32C 1219283184 because it uses the ordinary realtime pack specification.
+read support for earlier files. Bake version 3 invalidates older sidecars. The bake version 3 golden OBJ
+had CRC32C 1219283184 because it uses the ordinary realtime pack specification.
 [GPU buffer layout](../meshforge-phase2-gpu-meshlet-visibility-foundation.md#clustered-meshlet-layout)
 
 Direct welding leaves vertices with non-finite positions unwelded. Their values also stay out

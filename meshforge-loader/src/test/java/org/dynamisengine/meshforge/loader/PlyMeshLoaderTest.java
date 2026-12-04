@@ -55,4 +55,13 @@ class PlyMeshLoaderTest {
 
         assertThrows(IOException.class, () -> PlyMeshLoader.load(new StringReader(ply)));
     }
+    @Test
+    void rejectsVertexCountBeyondLimit(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws IOException {
+        var file = java.nio.file.Files.writeString(dir.resolve("small.ply"), "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nend_header\n" + "0 0 0\n1 0 0\n0 1 0\n");
+        var limit = MeshLoadOptions.builder().maxVertices(2).build();
+        LoaderLimits.rejectsPromptly((int)java.nio.file.Files.size(file), "geometry limits",
+            () -> MeshLoaders.defaults().load(file, limit));
+        LoaderLimits.rejectsPromptly(0, "geometry limits",
+            () -> MeshLoadOptions.defaults().geometry(700_000_000, 0, 12));
+    }
 }

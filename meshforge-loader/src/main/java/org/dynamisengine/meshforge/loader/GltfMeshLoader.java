@@ -1,5 +1,6 @@
 package org.dynamisengine.meshforge.loader;
 
+import org.dynamisengine.meshforge.core.attr.AttributeKey;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.attr.VertexSchema;
@@ -21,7 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Minimal glTF loader supporting data URI buffers and meshopt-compressed bufferViews.
+ * Imports triangle geometry from glTF 2.0 and GLB assets.
  */
 public final class GltfMeshLoader implements MeshFileLoader {
 
@@ -61,20 +62,26 @@ public final class GltfMeshLoader implements MeshFileLoader {
     }
 
     private List<MeshData> readMeshes(Path path, MeshLoadOptions options, boolean singleMesh) throws IOException {
+        try {
+            return decode(path, options == null ? MeshLoadOptions.defaults() : options, singleMesh);
+        } catch (IOException | RuntimeException ex) {
+            throw new IOException(path + ": " + ex.getMessage(), ex);
+        }
+    }
+
+    private List<MeshData> decode(Path path, MeshLoadOptions options, boolean singleMesh) throws IOException {
+        MeshLoadOptions.inputLength(Files.size(path), "glTF file");
         String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
         String json;
         byte[] embeddedBin = null;
         if (name.endsWith(".glb")) {
-            var glb = GltfBufferOps.parseGlb(path, Files.readAllBytes(path));
+            var glb = GltfBufferOps.parseGlb(path, Files.readAllBytes(path), options);
             json = glb.json();
             embeddedBin = glb.binChunk();
         } else if (name.endsWith(".gltf")) {
             json = Files.readString(path, StandardCharsets.UTF_8);
         } else {
             throw new IOException("Unsupported glTF extension: " + path);
-        }
-        if (options == null) {
-            options = MeshLoadOptions.defaults();
         }
         Map<String, Object> root;
         try {
@@ -83,46 +90,70 @@ public final class GltfMeshLoader implements MeshFileLoader {
             throw new IOException("Invalid glTF JSON: " + path + " (" + ex.getMessage() + ")", ex);
         }
 
-        List<byte[]> buffers = GltfBufferOps.decodeBuffers(root, path, embeddedBin);
-        List<Map<String, Object>> bufferViews = listOfObjects(root.get("bufferViews"), "bufferViews");
+        List<Map<String, Object>> bufferViews = listOfObjects(root.getOrDefault("bufferViews", List.of()), "bufferViews");
+        GltfBufferOps.checkExtensions(root, bufferViews);
+        List<byte[]> buffers = GltfBufferOps.decodeBuffers(root, path, embeddedBin, options);
         List<Map<String, Object>> accessors = listOfObjects(root.get("accessors"), "accessors");
         var definitions = listOfObjects(root.get("meshes"), "meshes");
         if (definitions.isEmpty()) {
             throw new IOException("glTF has no mesh definitions");
         }
-        if (singleMesh && definitions.size() != 1) {
-            throw new IOException("glTF contains " + definitions.size() + " mesh definitions; use GltfMeshLoader.loadMeshes");
-        }
         int materialCount = root.containsKey("materials") ? listOfObjects(root.get("materials"), "materials").size() : 0;
         List<MeshData> meshes = new ArrayList<>(definitions.size());
+        long decoded = 0;
+        int skipped = 0;
         for (int m = 0; m < definitions.size(); m++) {
             var primitives = listOfObjects(definitions.get(m).get("primitives"), "meshes[" + m + "].primitives");
             if (primitives.isEmpty()) {
                 throw new IOException("meshes[" + m + "] has no primitives");
             }
-            List<MeshData> parts = new ArrayList<>(primitives.size());
+            var parts = new ArrayList<GltfPrimitiveMerger.Draw>(primitives.size());
+            var vertices = new java.util.HashMap<VertexStreams, MeshData>();
             for (int i = 0; i < primitives.size(); i++) {
                 var ref = new PrimitiveRef(m, i, primitives.get(i));
-                parts.add(readPrimitive(root, ref, accessors, bufferViews, buffers, options, materialCount));
+                int mode = numberAsInt(ref.primitive().get("mode"), "mode", 4);
+                if (mode >= 0 && mode < 4) {
+                    skipped++;
+                    continue;
+                }
+                if (mode < 4 || mode > 6) throw new IOException("Invalid primitive mode at " + ref.label());
+                var primitive = ref.primitive();
+                var attributes = asObject(primitive.get("attributes"), "attributes");
+                var streams = new VertexStreams(attributes, primitive.getOrDefault("targets", List.of()), primitive.get("skin"));
+                MeshData shared = vertices.get(streams);
+                var draw = readPrimitive(root, ref, accessors, bufferViews, buffers, options, materialCount, decoded, shared);
+                if (shared == null) {
+                    vertices.put(streams, draw.mesh());
+                    decoded += GltfScene.byteSize(draw.mesh());
+                }
+                if (draw.indices() != null) decoded += 4L * draw.indices().length;
+                parts.add(draw);
             }
-            try {
-                meshes.add(parts.size() == 1 ? parts.getFirst() : GltfPrimitiveMerger.merge(parts));
-            } catch (ArithmeticException ex) {
-                throw new IOException("Combined vertex or index data exceeds array limits for meshes[" + m + "]", ex);
+            if (parts.isEmpty()) {
+                meshes.add(new MeshData(VertexSchema.builder().add(AttributeSemantic.POSITION, VertexFormat.F32x3).build(), 0));
+            } else if (parts.size() == 1) {
+                var draw = parts.getFirst();
+                draw.mesh().setIndices(draw.indices());
+                draw.mesh().setSubmeshes(draw.ranges());
+                meshes.add(draw.mesh());
+            } else {
+                meshes.add(GltfPrimitiveMerger.mergeDraws(parts, options, false));
             }
         }
-        return List.copyOf(meshes);
+        if (skipped != 0) System.getLogger(GltfMeshLoader.class.getName()).log(System.Logger.Level.DEBUG,
+            "Skipped {0} point or line primitives in {1}", skipped, path);
+        return singleMesh ? List.of(GltfScene.bake(root, meshes, options)) : List.copyOf(meshes);
     }
 
-    private static MeshData readPrimitive(
+    private record VertexStreams(Map<String, Object> attributes, Object targets, Object skin) {}
+
+    private static GltfPrimitiveMerger.Draw readPrimitive(
         Map<String, Object> root, PrimitiveRef primitiveRef, List<Map<String, Object>> accessors,
-        List<Map<String, Object>> bufferViews, List<byte[]> buffers, MeshLoadOptions options, int materialCount
+        List<Map<String, Object>> bufferViews, List<byte[]> buffers, MeshLoadOptions options, int materialCount, long previousBytes, MeshData shared
     ) throws IOException {
         Map<String, Object> primitive = primitiveRef.primitive();
 
-        if (numberAsInt(primitive.get("mode"), "primitive.mode", 4) != 4) {
-            throw new IOException("Unsupported glTF primitive mode at " + primitiveRef.label() + " (expected TRIANGLES)");
-        }
+        int mode = numberAsInt(primitive.get("mode"), "primitive.mode", 4);
         Integer material = numberAsInt(primitive.get("material"), "primitive.material");
         if (material != null && (material < 0 || material >= materialCount)) {
             throw new IOException("Material index out of range at " + primitiveRef.label() + ": " + material);
@@ -133,97 +164,128 @@ public final class GltfMeshLoader implements MeshFileLoader {
             throw new IOException("glTF primitive is missing POSITION attribute");
         }
 
-        LinkedHashMap<AttributeSemantic, Integer> semantics = new LinkedHashMap<>();
-        semantics.put(AttributeSemantic.POSITION, positionAccessorIndex);
-        GltfAccessorOps.putIfPresent(attrs, "NORMAL", AttributeSemantic.NORMAL, semantics);
-        GltfAccessorOps.putIfPresent(attrs, "TEXCOORD_0", AttributeSemantic.UV, semantics);
-        GltfAccessorOps.putIfPresent(attrs, "JOINTS_0", AttributeSemantic.JOINTS, semantics);
-        GltfAccessorOps.putIfPresent(attrs, "WEIGHTS_0", AttributeSemantic.WEIGHTS, semantics);
-
-        VertexSchema.Builder schemaBuilder = VertexSchema.builder()
-            .add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3);
-        if (semantics.containsKey(AttributeSemantic.NORMAL)) {
-            schemaBuilder.add(AttributeSemantic.NORMAL, 0, VertexFormat.F32x3);
+        var channels = new LinkedHashMap<AttributeKey, Integer>();
+        VertexSchema.Builder schemaBuilder = VertexSchema.builder();
+        long stride = 0;
+        for (var attr : attrs.entrySet()) {
+            AttributeKey key = attributeKey(attr.getKey());
+            if (key == null) continue;
+            VertexFormat format = switch (key.semantic()) {
+                case POSITION, NORMAL -> VertexFormat.F32x3;
+                case UV -> VertexFormat.F32x2;
+                case JOINTS -> VertexFormat.I32x4;
+                default -> VertexFormat.F32x4;
+            };
+            channels.put(key, requiredInt(attrs, attr.getKey()));
+            stride += format.bytesPerVertex();
+            schemaBuilder.add(key.semantic(), key.setIndex(), format);
         }
-        if (semantics.containsKey(AttributeSemantic.UV)) {
-            schemaBuilder.add(AttributeSemantic.UV, 0, VertexFormat.F32x2);
-        }
-        if (semantics.containsKey(AttributeSemantic.JOINTS)) {
-            schemaBuilder.add(AttributeSemantic.JOINTS, 0, VertexFormat.I32x4);
-        }
-        if (semantics.containsKey(AttributeSemantic.WEIGHTS)) {
-            schemaBuilder.add(AttributeSemantic.WEIGHTS, 0, VertexFormat.F32x4);
-        }
-        VertexSchema schema = schemaBuilder.build();
-
-        GltfAccessorOps.AccessorData pos = GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, positionAccessorIndex, options);
-        int vertexCount = pos.count();
-        MeshData mesh = new MeshData(Topology.TRIANGLES, schema, vertexCount, null, List.of());
-        GltfAccessorOps.copyFloatAttribute(mesh, AttributeSemantic.POSITION, 0, pos, 3);
-
-        if (semantics.containsKey(AttributeSemantic.NORMAL)) {
-            GltfAccessorOps.AccessorData normals = GltfAccessorOps.readAccessor(
-                accessors, bufferViews, buffers, semantics.get(AttributeSemantic.NORMAL), options);
-            if (normals.count() != vertexCount) {
-                throw new IOException("NORMAL accessor count mismatch: " + normals.count() + " != " + vertexCount);
-            }
-            GltfAccessorOps.copyFloatAttribute(mesh, AttributeSemantic.NORMAL, 0, normals, 3);
-        }
-        if (semantics.containsKey(AttributeSemantic.UV)) {
-            GltfAccessorOps.AccessorData uv = GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, semantics.get(AttributeSemantic.UV), options);
-            if (uv.count() != vertexCount) {
-                throw new IOException("TEXCOORD_0 accessor count mismatch: " + uv.count() + " != " + vertexCount);
-            }
-            GltfAccessorOps.copyFloatAttribute(mesh, AttributeSemantic.UV, 0, uv, 2);
-        }
-        Integer skinJointCount = null;
-        Integer resolvedSkinIndex = null;
-        if (semantics.containsKey(AttributeSemantic.JOINTS)) {
-            resolvedSkinIndex = resolveSkinIndex(root, primitiveRef);
-            if (resolvedSkinIndex == null) {
-                throw new IOException("JOINTS_0 present but no skin reference could be resolved for primitive");
-            }
-            skinJointCount = skinJointCount(root, resolvedSkinIndex);
-        }
-        if (semantics.containsKey(AttributeSemantic.JOINTS)) {
-            GltfAccessorOps.AccessorData joints = GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, semantics.get(AttributeSemantic.JOINTS), options);
-            if (joints.count() != vertexCount) {
-                throw new IOException("JOINTS_0 accessor count mismatch: " + joints.count() + " != " + vertexCount);
-            }
-            GltfAccessorOps.copyJointAttribute(mesh, joints, skinJointCount);
-        }
-        if (semantics.containsKey(AttributeSemantic.WEIGHTS)) {
-            GltfAccessorOps.AccessorData weights = GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, semantics.get(AttributeSemantic.WEIGHTS), options);
-            if (weights.count() != vertexCount) {
-                throw new IOException("WEIGHTS_0 accessor count mismatch: " + weights.count() + " != " + vertexCount);
-            }
-            GltfAccessorOps.copyWeightsAttribute(mesh, weights);
-        }
-        mesh.setMorphTargets(readMorphTargets(root, primitiveRef, primitive, accessors, bufferViews, buffers, options, vertexCount));
-
+        int vertexCount = accessorCount(accessors, positionAccessorIndex);
+        var targets = listOfObjects(primitive.getOrDefault("targets", List.of()), "targets");
+        options.geometry(vertexCount, 0, stride + 36L * targets.size());
         Integer indicesAccessor = numberAsInt(primitive.get("indices"), "indices accessor");
+        int corners = indicesAccessor == null ? vertexCount : accessorCount(accessors, indicesAccessor);
+        if (mode == 4 && corners % 3 != 0) throw new IOException("Incomplete TRIANGLES primitive at " + primitiveRef.label());
+        long indexCount = mode == 4 ? corners : 3L * Math.max(0, corners - 2);
+        options.geometry(vertexCount, Math.max(corners, indexCount), stride + 36L * targets.size());
+        long vertexBytes = shared == null ? vertexCount * (stride + 36L*targets.size()) : 0;
+        long indexBytes = indicesAccessor == null && material == null && mode == 4 ? 0 : indexCount*4;
+        if (vertexBytes + indexBytes > options.maxDecodedBytes() - previousBytes)
+            throw new IOException("Decoded primitives exceed byte limit");
+        MeshData mesh = shared;
+        if (mesh == null) {
+            mesh = readVertices(root, primitiveRef, accessors, bufferViews, buffers, options, channels, schemaBuilder.build(), vertexCount);
+        }
+        int[] indices = null;
         if (indicesAccessor != null) {
             GltfAccessorOps.AccessorData idx = GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, indicesAccessor, options);
             if (idx.components() != 1) {
                 throw new IOException("glTF indices must be SCALAR at " + primitiveRef.label());
             }
-            int[] indices = new int[idx.count()];
+            indices = new int[idx.count()];
             for (int i = 0; i < idx.count(); i++) {
                 indices[i] = GltfAccessorOps.readUnsignedIntComponent(idx, i, 0);
                 if (indices[i] < 0 || indices[i] >= vertexCount) {
                     throw new IOException("Vertex index out of range at " + primitiveRef.label() + ": " + indices[i]);
                 }
             }
-            mesh.setIndices(indices);
-        } else if (material != null) {
-            int[] sequential = new int[vertexCount];
-            Arrays.setAll(sequential, i -> i);
-            mesh.setIndices(sequential);
+        } else if (material != null || mode != 4) {
+            indices = new int[vertexCount];
+            Arrays.setAll(indices, i -> i);
         }
-        if (mesh.indicesOrNull() != null) {
-            mesh.setSubmeshes(List.of(new Submesh(0, mesh.indicesOrNull().length, material == null ? "default" : material)));
+        if (mode != 4) {
+            int[] input = indices;
+            int[] triangles = new int[(int) indexCount];
+            for (int i = 0; i < corners - 2; i++) {
+                int odd = mode == 5 ? i & 1 : 0;
+                triangles[3*i] = input[mode == 6 ? 0 : i + odd];
+                triangles[3*i+1] = input[i + 1 - odd];
+                triangles[3*i+2] = input[i + 2];
+            }
+            indices = triangles;
         }
+        var ranges = indices == null ? List.<Submesh>of()
+            : List.of(new Submesh(0, indices.length, material == null ? "default" : material));
+        return new GltfPrimitiveMerger.Draw(mesh, indices, ranges);
+    }
+
+    private static MeshData readVertices(Map<String, Object> root, PrimitiveRef primitiveRef, List<Map<String, Object>> accessors,
+                                         List<Map<String, Object>> bufferViews, List<byte[]> buffers, MeshLoadOptions options,
+                                         Map<AttributeKey, Integer> channels, VertexSchema schema, int vertexCount) throws IOException {
+        var inputs = new LinkedHashMap<AttributeKey, GltfAccessorOps.AccessorData>();
+        for (var entry : channels.entrySet()) {
+            if (accessorCount(accessors, entry.getValue()) != vertexCount) throw new IOException(entry.getKey() + " accessor count mismatch");
+            inputs.put(entry.getKey(), GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, entry.getValue(), options));
+        }
+        MeshData mesh = new MeshData(Topology.TRIANGLES, schema, vertexCount, null, List.of());
+        for (var entry : inputs.entrySet()) {
+            var key = entry.getKey();
+            var data = entry.getValue();
+            switch (key.semantic()) {
+                case JOINTS -> {
+                    Integer skin = resolveSkinIndex(root, primitiveRef);
+                    if (skin == null) throw new IOException("JOINTS_0 present but no skin reference could be resolved for primitive");
+                    GltfAccessorOps.copyJointAttribute(mesh, data, skinJointCount(root, skin), key.setIndex());
+                }
+                case WEIGHTS -> GltfAccessorOps.copyWeightsAttribute(mesh, data, key.setIndex());
+                case COLOR -> {
+                    if (data.components() != 3 && data.components() != 4) throw new IOException("Invalid color accessor");
+                    GltfAccessorOps.copyFloatAttribute(mesh, key.semantic(), key.setIndex(), data, data.components());
+                    if (data.components() == 3) for (int i = 0; i < vertexCount; i++) mesh.attribute(key).setFloat(i, 3, 1);
+                }
+                default -> GltfAccessorOps.copyFloatAttribute(mesh, key.semantic(), key.setIndex(), data,
+                    mesh.schema().format(key.semantic(), key.setIndex()).components());
+            }
+        }
+        mesh.setMorphTargets(readMorphTargets(root, primitiveRef, primitiveRef.primitive(), accessors, bufferViews, buffers, options, vertexCount));
+
         return mesh;
+    }
+
+    private static AttributeKey attributeKey(String name) throws IOException {
+        return switch (name) {
+            case "POSITION", "NORMAL", "TANGENT" -> new AttributeKey(AttributeSemantic.valueOf(name), 0);
+            default -> {
+                int split = name.lastIndexOf('_');
+                if (split < 1) yield null;
+                AttributeSemantic semantic = switch (name.substring(0, split)) {
+                    case "TEXCOORD" -> AttributeSemantic.UV;
+                    case "COLOR" -> AttributeSemantic.COLOR;
+                    case "WEIGHTS" -> AttributeSemantic.WEIGHTS;
+                    case "JOINTS" -> AttributeSemantic.JOINTS;
+                    default -> null;
+                };
+                if (semantic == null) yield null;
+                int set = Integer.parseInt(name.substring(split + 1));
+                if (set < 0) throw new IOException("Invalid attribute set " + name);
+                yield new AttributeKey(semantic, set);
+            }
+        };
+    }
+
+    private static int accessorCount(List<Map<String, Object>> accessors, int index) throws IOException {
+        if (index < 0 || index >= accessors.size()) throw new IOException("Invalid accessor index " + index);
+        return requiredInt(accessors.get(index), "count");
     }
 
     private static List<MorphTarget> readMorphTargets(
@@ -250,10 +312,9 @@ public final class GltfMeshLoader implements MeshFileLoader {
         for (int i = 0; i < targets.size(); i++) {
             Map<String, Object> target = targets.get(i);
             Integer posAccessor = numberAsInt(target.get("POSITION"), "targets[" + i + "].POSITION");
-            if (posAccessor == null) {
-                throw new IOException("Morph target " + i + " is missing POSITION deltas");
-            }
-            float[] posDeltas = readMorphDelta(accessors, bufferViews, buffers, posAccessor, options, vertexCount, "POSITION", i);
+            if (posAccessor == null && !target.containsKey("NORMAL") && !target.containsKey("TANGENT"))
+                throw new IOException("Empty morph target " + i);
+            float[] posDeltas = posAccessor == null ? new float[Math.multiplyExact(vertexCount, 3)] : readMorphDelta(accessors, bufferViews, buffers, posAccessor, options, vertexCount, "POSITION", i);
 
             Integer normalAccessor = numberAsInt(target.get("NORMAL"), "targets[" + i + "].NORMAL");
             float[] nrm = normalAccessor == null
@@ -281,6 +342,7 @@ public final class GltfMeshLoader implements MeshFileLoader {
         String semantic,
         int targetIndex
     ) throws IOException {
+        if (accessorCount(accessors, accessorIndex) != vertexCount) throw new IOException("Morph accessor count mismatch");
         GltfAccessorOps.AccessorData accessor = GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, accessorIndex, options);
         if (accessor.count() != vertexCount) {
             throw new IOException(
@@ -414,6 +476,12 @@ public final class GltfMeshLoader implements MeshFileLoader {
         return s;
     }
 
+    static int requiredInt(Map<String, Object> object, String key) throws IOException {
+        Integer value = numberAsInt(object.get(key), key);
+        if (value == null) throw new IOException("Missing required field " + key);
+        return value;
+    }
+
     static Integer numberAsInt(Object value, String label) throws IOException {
         if (value == null) {
             return null;
@@ -421,6 +489,7 @@ public final class GltfMeshLoader implements MeshFileLoader {
         if (!(value instanceof Number n)) {
             throw new IOException("Expected number for " + label);
         }
+        if (n.doubleValue() != n.intValue()) throw new IOException("Expected 32-bit integer for " + label);
         return n.intValue();
     }
 

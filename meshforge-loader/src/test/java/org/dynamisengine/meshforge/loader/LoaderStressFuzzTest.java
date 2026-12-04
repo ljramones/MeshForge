@@ -28,7 +28,7 @@ class LoaderStressFuzzTest {
         Random rnd = new Random(SEED);
         for (int i = 0; i < FUZZ_CASES; i++) {
             String text = randomAscii(rnd, 256);
-            assertAllowedLoadFailure(() -> ObjMeshLoader.load(new StringReader(text)));
+            assertAllowedLoadFailure(() -> FastObjMeshLoader.load(new StringReader(text)));
             assertAllowedLoadFailure(() -> OffMeshLoader.load(new StringReader(text)));
             assertAllowedLoadFailure(() -> PlyMeshLoader.load(new StringReader(text)));
 
@@ -44,7 +44,7 @@ class LoaderStressFuzzTest {
 
     @Test
     void objOffPlyStlHandleEmptyOrZeroCountInputs() throws Exception {
-        MeshData obj = ObjMeshLoader.load(new StringReader("# empty obj\n"));
+        MeshData obj = FastObjMeshLoader.load(new StringReader("# empty obj\n"));
         assertSaneEmpty(obj);
 
         MeshData off = OffMeshLoader.load(new StringReader("OFF\n0 0 0\n"));
@@ -65,7 +65,7 @@ class LoaderStressFuzzTest {
 
     @Test
     void formatSpecificMalformedCasesFailLoudly(@TempDir Path tempDir) throws Exception {
-        assertAllowedLoadFailure(() -> ObjMeshLoader.load(new StringReader("""
+        assertAllowedLoadFailure(() -> FastObjMeshLoader.load(new StringReader("""
             v 0 0 0
             f 2147483647 1 1
             """)));
@@ -213,6 +213,30 @@ class LoaderStressFuzzTest {
             Path file = tempDir.resolve("fuzz-" + i + ".gltf");
             Files.writeString(file, randomAscii(rnd, 512), StandardCharsets.UTF_8);
             assertAllowedLoadFailure(() -> loaders.load(file, options));
+        }
+    }
+
+    @Test
+    void structuredFixtureEditsGivePathQualifiedErrors(@TempDir Path dir) throws IOException {
+        String triangle = """
+            {"buffers":[{"uri":"data:application/octet-stream;base64,AAAA","byteLength":3}],
+             "bufferViews":[{"buffer":0,"byteLength":3}],
+             "accessors":[{"bufferView":0,"count":3,"componentType":5121,"type":"SCALAR"},
+                          {"count":3,"componentType":5126,"type":"VEC3"}],
+             "meshes":[{"primitives":[{"attributes":{"POSITION":1},"indices":0}]}]}
+            """;
+        var file = dir.resolve("edited.gltf");
+        var registry = MeshLoaders.defaults();
+        Files.writeString(file, triangle);
+        assertEquals(3, registry.load(file).vertexCount());
+        for (String edited : java.util.List.of(
+                triangle.replace("\"buffer\":0,", ""),
+                triangle.replace("\"buffer\":0", "\"extensions\":[],\"buffer\":0"),
+                triangle.replace("\"count\":3,\"componentType\":5121", "\"count\":2,\"componentType\":5121"),
+                triangle.replace("\"byteLength\":3}", "\"byteLength\":4}"))) {
+            Files.writeString(file, edited);
+            var ex = org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> registry.load(file));
+            org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains(file.toString()));
         }
     }
 

@@ -35,10 +35,10 @@ Keep these standalone programs alongside the JUnit regressions in the owning mod
 | `loader/StlRepro.java` | L1, L9 | ASCII STL read through a path; `vertex\t` lines |
 | `loader/ObjRepro.java` | L2, L6, L11 | UVs and normals, negative indices, continuation lines, concave faces, long and huge numbers |
 | `loader/GltfRepro.java` | L4, L5, L9, R4, R5, D5 | External `.bin`, normalized and quantized accessors, sparse, missing bufferView, strips, index count not a multiple of 3, `view-overflow-aioobe`, two meshes |
-| `loader/MeshoptRepro.java` | L3, R4 | Spec-conformant meshopt streams, missing filters and modes, octahedral scratch reuse |
+| `loader/MeshoptRepro.java` | L3, R4 | Spec-conformant meshopt streams, missing filters and modes, two successive octahedral inputs through the import boundary |
 | `loader/MergeRepro.java` | L10 | Missing WEIGHTS on one primitive; shared accessor duplication |
 | `loader/PlyOffRepro.java` | L7, L8, R4 | Property and element order, face prefix property, binary PLY, OFF variants |
-| `loader/Perf.java` | strengths, D5 | Fast vs legacy OBJ, binary STL, glTF timings. Its argument is `fixtures/`. |
+| `loader/Perf.java` | strengths, D5 | Direct and registry OBJ, binary STL, glTF timings. Its argument is `fixtures/`. |
 | `pack-cache-mgi/Cache.java` | F2, R1, R6 | Sidecar collision, older-mtime replacement, corrupt ordinal, inconsistent vertex count, out-of-range index, read-only directory |
 | `pack-cache-mgi/Mgi.java` | R2, R3, F9 | Truncated directory (1b), meshlet offset (6), NaN through the trusted path, dropped attributes and material IDs |
 | `pack-cache-mgi/Pack.java` | F3, F11, P4, P5, D2 | Packer byte parity, workspace reuse padding, stride padding, index 0xFFFF, index byte size, empty index array, meshlet spec through the loader |
@@ -55,7 +55,7 @@ ordinary exception cases, the stale cache and sidecar collision (F2), and the at
 material round trip (F9). MGI 1b uses a short directory with the original cube's valid chunk
 count to exercise premature EOF with a small allocation.
 
-| Phase | Finding | Original program and case | JUnit test (Phase 1 implemented, Phase 4 planned) | Expected exception |
+| Phase | Finding | Original program and case | JUnit test (Phases 1 and 4) | Expected exception |
 |---|---|---|---|---|
 | 1 | R1 | `Cache.java` · `3b` | [`RuntimeGeometryCacheIOTest#rejectsSubmeshCountBeyondPayload`](../../../meshforge-runtime/src/test/java/org/dynamisengine/meshforge/runtime/cache/RuntimeGeometryCacheIOTest.java) | `IOException` |
 | 1 | R2 | `Mgi.java` · `1` | [`MgiReaderValidationTest#rejectsChunkCountBeyondDirectory`](../../../meshforge-mgi/src/test/java/org/dynamisengine/meshforge/mgi/MgiReaderValidationTest.java) | `MgiValidationException` |

@@ -67,7 +67,7 @@ Acceptance on `origin/main`:
 - Omit only the eleven standalone cases listed below. The repro README maps them to the same
   regressions. Restoring the standalone examples after their respective fixes merge is optional.
 
-| Phase | Finding | Original program and case | JUnit test (Phase 1 implemented, Phase 4 planned) | Expected exception |
+| Phase | Finding | Original program and case | JUnit test (Phases 1 and 4) | Expected exception |
 |---|---|---|---|---|
 | 1 | R1 | `Cache.java` · `3b` | [`RuntimeGeometryCacheIOTest#rejectsSubmeshCountBeyondPayload`](../meshforge-runtime/src/test/java/org/dynamisengine/meshforge/runtime/cache/RuntimeGeometryCacheIOTest.java) | `IOException` |
 | 1 | R2 | `Mgi.java` · `1` | [`MgiReaderValidationTest#rejectsChunkCountBeyondDirectory`](../meshforge-mgi/src/test/java/org/dynamisengine/meshforge/mgi/MgiReaderValidationTest.java) | `MgiValidationException` |
@@ -278,6 +278,20 @@ request. The baselines are in the review.
   Profile full `realtime()` on the dragon. It rose from 802 to 1,024 ms while vertex-cache
   time held steady. Report time and vertex counts by stage to test whether normal splits explain
   the change. RevitHouse went from 1,063 to 762 ms over the same revisions.
+- **Cone-culling effectiveness.** Add a cone mode to `tools/benchmarks/meshopt-compare` using
+  the reviewer's `/private/tmp/claude-501/-Users-larrymitchell-Dynamis-Layer2-Geometry-Animation-MeshForge/b1228417-3f13-498a-8fad-45ada1a63ade/scratchpad/p3check/ConeCompare.java`. Use 200,000 camera/meshlet samples, seed 42, camera
+  distances 1.5–5× the mesh radius and meshlet limits 64/124. Compare the culled fraction.
+
+  | Mesh | MeshForge (Phase 3) | meshoptimizer weight 0 | meshoptimizer weight 0.25 |
+  |---|---:|---:|---:|
+  | bunny | 26.9% | 31.1% | 31.6% |
+  | lucy | 3.7% | 5.6% | 8.4% |
+  | dragon | 8.0% | 11.0% | 12.5% |
+  | nefertiti | 17.5% | 22.0% | 22.7% |
+
+  Target within 10% relative of the weight-0.25 result on **each** mesh. Start with axis, cutoff
+  and apex construction in `meshopt_computeMeshletBounds`. Assess normal coherence during
+  clustering if needed. Retain the conservative-culling test and require zero false culls.
 - **P1 (vertex cache):**
   - xyzrgb_dragon takes ≤ 100 ms (baseline 801 ms; meshoptimizer 31.5 ms).
   - `acmr(fifo16)` on each of the four baseline meshes stays within 1% of the 2026-12-03 values
@@ -290,6 +304,9 @@ request. The baselines are in the review.
   `realtime` and octa specs; add a test.
 - **P6:** `RuntimeGeometryLoader` bakes with the full `realtime` pipeline.
 - **P7 and P8:**
+  - Provide non-copying internal access or `writeTo` methods for meshlet vertex and triangle
+    indices so packing and upload avoid the copies in `Meshlet.vertices()` and `triangles()`.
+  - Replace the position-array snapshot in `MeshletPartition` with a CRC32C fingerprint for edit detection.
   - The index buffer is copied once per pack.
   - glTF uses `ByteBuffer` slices instead of copying each bufferView.
   - MGI uses bulk get/put.
@@ -339,6 +356,6 @@ decision first:
 | 0 | review artifacts | [#4](https://github.com/ljramones/MeshForge/pull/4) | [`de0486d`](https://github.com/ljramones/MeshForge/commit/de0486d) | 30 artifact paths. Eleven cases mapped to Phase 1 and Phase 4 tests. |
 | 1 | F2 R1 R6 R7 F9 R2 R3 D10(release note) | [#5](https://github.com/ljramones/MeshForge/pull/5) | [`c11c730`](https://github.com/ljramones/MeshForge/commit/c11c730) | Cache v3, bake version 1, MGI 1.1 and bounded inflation. |
 | 2 | F1 F3 F6 F7 F8 F10 F11 F12 D3 D9 | [#6](https://github.com/ljramones/MeshForge/pull/6) | [`56c6941`](https://github.com/ljramones/MeshForge/commit/56c6941) | Bake version 2, golden OBJ, cache v4. The PR records the red tests and the repro output. |
-| 3 | F4 F5 P2 D4 + standalone weld | [#7](https://github.com/ljramones/MeshForge/pull/7) | [Merge status](https://github.com/ljramones/MeshForge/pull/7) | Material-local meshlets, MGI 1.2 meshlet chunks, bake version 3 and finite-only welding. PR contains fixture timings and repository proof. |
-| 4 | L5 L9 L10 L1 L2 L3 L4 L6 L7 L8 L11 R4 R5 | | | |
+| 3 | F4 F5 P2 D4 + standalone weld | [#7](https://github.com/ljramones/MeshForge/pull/7) | [`a17f1cb`](https://github.com/ljramones/MeshForge/commit/a17f1cb) | Material-local meshlets, MGI 1.2 meshlet chunks, bake version 3 and finite-only welding. PR contains fixture timings and repository proof. |
+| 4 | L5 L9 L10 L1 L2 L3 L4 L6 L7 L8 L11 R4 R5 | [#8](https://github.com/ljramones/MeshForge/pull/8) | [Merge status](https://github.com/ljramones/MeshForge/pull/8) | Unified loader registry, scene import, checked allocation limits and bake version 4. PR contains test and repro evidence. |
 | 5 | P1 P3 P4 P5 P6 P7 P8 T3 | | | |

@@ -75,8 +75,8 @@ PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
 
 ## Loader Notes
 
-- `MeshLoaders.defaults()` uses the fast OBJ parser plus STL/PLY/OFF.
-- glTF/glb loading is available through `MeshLoaders.planned()` and direct `GltfMeshLoader`.
+- `MeshLoaders.defaults()` loads OBJ, STL, PLY, OFF, glTF and GLB.
+- For glTF, the registry imports the default scene in world coordinates. Use `GltfMeshLoader.loadMeshes` for local geometry.
 - glTF skinning (`JOINTS_0`/`WEIGHTS_0`) and morph targets are supported.
 
 ## Stability Notes

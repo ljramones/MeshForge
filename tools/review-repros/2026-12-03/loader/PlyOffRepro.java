@@ -21,6 +21,7 @@ public class PlyOffRepro {
         t("ply-elem-order", () -> PlyMeshLoader.load(new StringReader("ply\nformat ascii 1.0\nelement face 1\nproperty list uchar int vertex_indices\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nend_header\n3 0 1 2\n0 0 0\n1 0 0\n0 1 0\n")));
         // PLY face with a scalar property before the index list
         t("ply-face-prefix-prop", () -> PlyMeshLoader.load(new StringReader("ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty uchar flags\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n7 3 0 1 2\n")));
-        t("ply-binary", () -> PlyMeshLoader.load(new StringReader("ply\nformat binary_little_endian 1.0\nelement vertex 0\nend_header\n")));
+        t("ply-binary", () -> PlyMeshLoader.load(java.nio.file.Files.writeString(java.nio.file.Files.createTempFile("empty-binary", ".ply"),
+            "ply\nformat binary_little_endian 1.0\nelement vertex 0\nend_header\n")));
     }
 }

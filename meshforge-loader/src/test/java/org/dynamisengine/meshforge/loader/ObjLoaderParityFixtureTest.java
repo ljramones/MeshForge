@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ObjLoaderParityFixtureTest {
     @TestFactory
-    List<DynamicTest> fastAndLegacyParityOnBaselineFixtures() throws IOException {
+    List<DynamicTest> readerAndMappedFileAgreeOnBaselineFixtures() throws IOException {
         Path fixtureDir = resolveFixtureDir();
         Assumptions.assumeTrue(Files.isDirectory(fixtureDir), "fixtures/baseline directory not found");
 
@@ -31,12 +31,12 @@ class ObjLoaderParityFixtureTest {
 
         Assumptions.assumeTrue(!fixtures.isEmpty(), "No baseline OBJ fixtures found");
 
-        MeshLoaders legacy = MeshLoaders.defaultsLegacy();
         MeshLoaders fast = MeshLoaders.defaultsFast();
         List<DynamicTest> tests = new ArrayList<>();
         for (Path fixture : fixtures) {
             tests.add(DynamicTest.dynamicTest("Parity " + fixture.getFileName(), () -> {
-                var l = legacy.load(fixture);
+                org.dynamisengine.meshforge.core.mesh.MeshData l;
+                try (var reader = Files.newBufferedReader(fixture)) { l = FastObjMeshLoader.load(reader); }
                 var f = fast.load(fixture);
 
                 assertEquals(l.vertexCount(), f.vertexCount(), "vertexCount");
@@ -52,7 +52,7 @@ class ObjLoaderParityFixtureTest {
 
                 float[] lp = l.attribute(AttributeSemantic.POSITION, 0).rawFloatArrayOrNull();
                 float[] fp = f.attribute(AttributeSemantic.POSITION, 0).rawFloatArrayOrNull();
-                assertNotNull(lp, "legacy POSITION");
+                assertNotNull(lp, "reader POSITION");
                 assertNotNull(fp, "fast POSITION");
                 assertEquals(lp.length, fp.length, "position length");
                 for (int i = 0; i < lp.length; i++) {

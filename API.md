@@ -88,10 +88,9 @@ with stricter limits. Replacing draw ranges or editing indices or positions inva
 
 ## Loader Surface (`meshforge-loader`)
 
-- `MeshLoaders.defaults()`: OBJ/FastOBJ, STL, PLY, OFF
-- `MeshLoaders.planned()`: includes glTF/glb path while rollout continues
-- The glTF loader imports all triangle primitives of a mesh and preserves their material draw ranges. Explicit bindings retain their integer glTF material indices. For files with several mesh definitions, use `GltfMeshLoader.loadMeshes(path, options)` to read them in local coordinates and mesh-index order.
-- glTF support includes skinning attributes (`JOINTS_0`, `WEIGHTS_0`) and morph targets
+- `MeshLoaders.defaults()` handles OBJ, STL, PLY, OFF, glTF and GLB. OBJ imports independent corner normals and UVs. Both binary PLY byte orders are supported.
+- For glTF, `load(path)` bakes world-space geometry from the default scene. `GltfMeshLoader.loadMeshes(path, options)` reads local mesh definitions in file order. Material bindings, sparse attributes, morphs and skinning data survive primitive assembly.
+- `MeshLoadOptions.builder()` configures vertex, index and byte budgets. For a persistent custom registry, use `MeshLoaders.Builder.build("name/version")`. [Formats and import limits](docs/loader-roadmap.md)
 
 ## Canonical Flow
 
@@ -123,7 +122,7 @@ PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
 The optional `org.dynamisengine:meshforge-runtime:1.2.0` module provides runtime payloads and cache I/O. [1.2.0 migration](docs/releases/1.2.0.md)
 
 On current main, `RuntimeGeometryLoader` writes cache v4 next to the complete source filename
-(for example `mesh.obj.mfgc`). The current bake version is 3. A change in source size, timestamp,
+(for example `mesh.obj.mfgc`). The current bake version is 4. A change in source size, timestamp,
 registry identity, prep operations or pack spec triggers a rebuild. `load` returns usable
 geometry even if persistence fails. `prebuild` reports the write failure. [Cache lifecycle](docs/runtime-geometry-cache-lifecycle.md)
 

@@ -34,7 +34,7 @@ Allowed:
 - Mutable mesh authoring model (`MeshData`, schema, attributes)
 - Processing ops (`Ops`) such as weld/normals/tangents/cache/cluster/order
 - Immutable runtime geometry packaging (`PackedMesh`, meshlets, descriptor buffers)
-- Loader-side format ingestion/decode (including meshopt decode in `meshforge-loader`)
+- Loader-side format ingestion and validation in `meshforge-loader`
 - Dependency on Vectrix for math/packing helpers
 
 Disallowed in `meshforge/src/main`:

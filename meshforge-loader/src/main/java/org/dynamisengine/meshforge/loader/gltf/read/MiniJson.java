@@ -36,7 +36,7 @@ public final class MiniJson {
 
         Object parse() {
             skipWs();
-            Object value = parseValue();
+            Object value = parseValue(0);
             skipWs();
             if (i != s.length()) {
                 throw error("Trailing data");
@@ -44,15 +44,16 @@ public final class MiniJson {
             return value;
         }
 
-        private Object parseValue() {
+        private Object parseValue(int depth) {
             skipWs();
             if (i >= s.length()) {
                 throw error("Unexpected end of JSON");
             }
             char c = s.charAt(i);
+            if ((c == '{' || c == '[') && depth >= 64) throw error("JSON nesting exceeds 64");
             return switch (c) {
-                case '{' -> parseObject();
-                case '[' -> parseArray();
+                case '{' -> parseObject(depth+1);
+                case '[' -> parseArray(depth+1);
                 case '"' -> parseString();
                 case 't' -> parseLiteral("true", Boolean.TRUE);
                 case 'f' -> parseLiteral("false", Boolean.FALSE);
@@ -61,7 +62,7 @@ public final class MiniJson {
             };
         }
 
-        private Map<String, Object> parseObject() {
+        private Map<String, Object> parseObject(int depth) {
             expect('{');
             skipWs();
             Map<String, Object> out = new LinkedHashMap<>();
@@ -74,7 +75,7 @@ public final class MiniJson {
                 String key = parseString();
                 skipWs();
                 expect(':');
-                Object value = parseValue();
+                Object value = parseValue(depth);
                 out.put(key, value);
                 skipWs();
                 if (peek('}')) {
@@ -86,7 +87,7 @@ public final class MiniJson {
             return out;
         }
 
-        private List<Object> parseArray() {
+        private List<Object> parseArray(int depth) {
             expect('[');
             skipWs();
             List<Object> out = new ArrayList<>();
@@ -95,7 +96,7 @@ public final class MiniJson {
                 return out;
             }
             while (true) {
-                out.add(parseValue());
+                out.add(parseValue(depth));
                 skipWs();
                 if (peek(']')) {
                     i++;

@@ -1,11 +1,9 @@
 package org.dynamisengine.meshforge.loader;
 
-import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.attr.VertexSchema;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
-import org.dynamisengine.meshforge.core.topology.Topology;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -15,153 +13,117 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Minimal OFF loader: positions + polygon triangulation.
- */
+import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
+
+/** ASCII Geomview OFF, including homogeneous and attributed vertices. */
 public final class OffMeshLoader {
-    private OffMeshLoader() {
-    }
+    private OffMeshLoader() {}
 
-    /**
-     * Loads load.
-     * @param path parameter value
-     * @return resulting value
-     */
     public static MeshData load(Path path) throws IOException {
-        try (BufferedReader reader = Files.newBufferedReader(path)) {
-            return load(reader);
+        return load(path, MeshLoadOptions.defaults());
+    }
+
+    static MeshData load(Path path, MeshLoadOptions options) throws IOException {
+        try (var reader = Files.newBufferedReader(path)) {
+            return read(reader, options);
+        } catch (IOException | RuntimeException ex) {
+            throw new IOException(path + ": " + ex.getMessage(), ex);
         }
     }
 
-    /**
-     * Loads load.
-     * @param reader parameter value
-     * @return resulting value
-     */
     public static MeshData load(Reader reader) throws IOException {
-        BufferedReader br = reader instanceof BufferedReader buffered ? buffered : new BufferedReader(reader);
-
-        String magic = nextDataLine(br);
-        if (magic == null || !magic.equals("OFF")) {
-            throw new IOException("Invalid OFF header");
-        }
-
-        String countsLine = nextDataLine(br);
-        if (countsLine == null) {
-            throw new IOException("Missing OFF counts line");
-        }
-        String[] counts = countsLine.split("\\s+");
-        if (counts.length < 2) {
-            throw new IOException("Invalid OFF counts line: " + countsLine);
-        }
-
-        int vertexCount = Integer.parseInt(counts[0]);
-        int faceCount = Integer.parseInt(counts[1]);
-        if (vertexCount < 0 || faceCount < 0) {
-            throw new IOException("OFF counts must be >= 0");
-        }
-        if (vertexCount == Integer.MAX_VALUE) {
-            throw new IOException("OFF vertexCount exceeds supported limit: " + vertexCount);
-        }
-
-        final float[] positions;
         try {
-            positions = new float[Math.multiplyExact(vertexCount, 3)];
-        } catch (ArithmeticException ex) {
-            throw new IOException("OFF vertex buffer size overflow for vertexCount=" + vertexCount, ex);
+            return read(new BufferedReader(reader), MeshLoadOptions.defaults());
+        } catch (NumberFormatException ex) {
+            throw new IOException("Invalid OFF number", ex);
         }
-        for (int i = 0; i < vertexCount; i++) {
-            String line = nextDataLine(br);
-            if (line == null) {
-                throw new IOException("Unexpected EOF while reading OFF vertices");
-            }
-            String[] t = line.split("\\s+");
-            if (t.length < 3) {
-                throw new IOException("Invalid OFF vertex line: " + line);
-            }
-            int p = i * 3;
-            positions[p] = Float.parseFloat(t[0]);
-            positions[p + 1] = Float.parseFloat(t[1]);
-            positions[p + 2] = Float.parseFloat(t[2]);
-        }
-
-        List<Integer> indexList = new ArrayList<>();
-        for (int i = 0; i < faceCount; i++) {
-            String line = nextDataLine(br);
-            if (line == null) {
-                throw new IOException("Unexpected EOF while reading OFF faces");
-            }
-            String[] t = line.split("\\s+");
-            if (t.length < 4) {
-                continue;
-            }
-            int n = Integer.parseInt(t[0]);
-            if (n < 3 || t.length < n + 1) {
-                continue;
-            }
-            int first = Integer.parseInt(t[1]);
-            int prev = Integer.parseInt(t[2]);
-            for (int k = 3; k <= n; k++) {
-                int curr = Integer.parseInt(t[k]);
-                indexList.add(first);
-                indexList.add(prev);
-                indexList.add(curr);
-                prev = curr;
-            }
-        }
-
-        int[] indices = toIntArray(indexList);
-        validateIndices(indices, vertexCount);
-        return createMesh(positions, indices);
     }
 
-    private static String nextDataLine(BufferedReader br) throws IOException {
-        String line;
-        while ((line = br.readLine()) != null) {
-            line = line.trim();
-            if (!line.isEmpty() && !line.startsWith("#")) {
-                return line;
+    private static MeshData read(BufferedReader reader, MeshLoadOptions options) throws IOException {
+        String[] header = line(reader);
+        String type = header[0];
+        if (!type.matches("(ST)?C?N?4?n?OFF")) throw new IOException("Invalid OFF header");
+        boolean homogeneous = type.contains("4"), normal = type.contains("N");
+        boolean color = type.contains("C"), uv = type.startsWith("ST");
+        int start = 1;
+        String[] counts = header;
+        if (counts.length == start) { counts = line(reader); start = 0; }
+        int dimension = 3;
+        if (type.contains("n")) {
+            dimension = Integer.parseInt(counts[start++]);
+            if (dimension < 1) throw new IOException("OFF dimension must be positive");
+            if (start == counts.length) { counts = line(reader); start = 0; }
+        }
+        if (counts.length - start < 2) throw new IOException("Missing OFF counts");
+        int vertices = Integer.parseInt(counts[start]), faces = Integer.parseInt(counts[start+1]);
+        long stride = 12 + (normal ? 12 : 0) + (color ? 16 : 0) + (uv ? 8 : 0);
+        options.geometry(vertices, 3L*faces, stride);
+        var schema = VertexSchema.builder().add(POSITION, VertexFormat.F32x3);
+        if (normal) schema.add(NORMAL, VertexFormat.F32x3);
+        if (color) schema.add(COLOR, VertexFormat.F32x4);
+        if (uv) schema.add(UV, VertexFormat.F32x2);
+        // Stage only vertex rows actually read, including when the caller supplies a Reader without a known size.
+        var rows = new ArrayList<float[]>();
+        for (int i = 0; i < vertices; i++) {
+            String[] fields = line(reader);
+            long minimum = (long)dimension + (homogeneous ? 1 : 0) + (normal ? 3 : 0) + (color ? 3 : 0) + (uv ? 2 : 0);
+            if (fields.length < minimum) throw new IOException("Incomplete OFF vertex");
+            float[] row = new float[(int)stride/4];
+            float w = homogeneous ? Float.parseFloat(fields[dimension]) : 1;
+            if (w == 0) throw new IOException("Zero homogeneous OFF coordinate");
+            for (int k = 0; k < Math.min(dimension, 3); k++) row[k] = Float.parseFloat(fields[k]) / w;
+            int src = dimension + (homogeneous ? 1 : 0), dst = 3;
+            if (normal) for (int k = 0; k < 3; k++) row[dst++] = Float.parseFloat(fields[src++]);
+            if (color) {
+                int channels = fields.length - src - (uv ? 2 : 0);
+                if (channels != 3 && channels != 4) throw new IOException("Invalid OFF color");
+                float scale = 1;
+                for (int k = 0; k < channels; k++) {
+                    row[dst+k] = Float.parseFloat(fields[src++]);
+                    if (row[dst+k] > 1) scale = 255;
+                }
+                for (int k = 0; k < channels; k++) row[dst+k] /= scale;
+                if (channels == 3) row[dst+3] = 1;
+                dst += 4;
+            }
+            if (uv) for (int k = 0; k < 2; k++) row[dst++] = Float.parseFloat(fields[src++]);
+            rows.add(row);
+        }
+        var mesh = new MeshData(schema.build(), vertices);
+        for (int i = 0; i < vertices; i++) {
+            float[] row = rows.get(i);
+            int offset = 0;
+            for (var entry : mesh.schema().entries()) {
+                int width = entry.getValue().components();
+                System.arraycopy(row, offset, mesh.attribute(entry.getKey()).rawFloatArrayOrNull(), i*width, width);
+                offset += width;
             }
         }
-        return null;
-    }
-
-    private static MeshData createMesh(float[] positions, int[] indices) {
-        VertexSchema schema = VertexSchema.builder()
-            .add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
-            .build();
-
-        int vertexCount = positions.length / 3;
-        MeshData mesh = new MeshData(
-            Topology.TRIANGLES,
-            schema,
-            vertexCount,
-            indices,
-            indices.length == 0 ? List.of() : List.of(new Submesh(0, indices.length, "default"))
-        );
-
-        var pos = mesh.attribute(AttributeSemantic.POSITION, 0);
-        for (int i = 0; i < vertexCount; i++) {
-            int p = i * 3;
-            pos.set3f(i, positions[p], positions[p + 1], positions[p + 2]);
+        var indices = new PolygonFaces.Indices();
+        for (int i = 0; i < faces; i++) {
+            String[] fields = line(reader);
+            int n = Integer.parseInt(fields[0]);
+            if (n < 3 || n >= fields.length) throw new IOException("Incomplete OFF face");
+            options.geometry(vertices, indices.size + 3L*(n-2), stride);
+            int[] face = new int[n];
+            for (int j = 0; j < n; j++) {
+                face[j] = Integer.parseInt(fields[j+1]);
+                if (face[j] < 0 || face[j] >= vertices) throw new IOException("OFF face index out of bounds");
+            }
+            PolygonFaces.append(mesh.attribute(POSITION,0).rawFloatArrayOrNull(), face, face, n, indices, options);
         }
+        mesh.setIndices(indices.array());
+        if (indices.size > 0) mesh.setSubmeshes(List.of(new Submesh(0, indices.size, "default")));
         return mesh;
     }
 
-    private static int[] toIntArray(List<Integer> values) {
-        int[] out = new int[values.size()];
-        for (int i = 0; i < values.size(); i++) {
-            out[i] = values.get(i);
+    private static String[] line(BufferedReader reader) throws IOException {
+        String line;
+        while ((line = reader.readLine()) != null) {
+            int comment = line.indexOf('#');
+            line = (comment < 0 ? line : line.substring(0, comment)).trim();
+            if (!line.isEmpty()) return line.split("\\s+");
         }
-        return out;
-    }
-
-    private static void validateIndices(int[] indices, int vertexCount) throws IOException {
-        for (int i = 0; i < indices.length; i++) {
-            int index = indices[i];
-            if (index < 0 || index >= vertexCount) {
-                throw new IOException("OFF face index out of bounds at " + i + ": " + index + " (vertexCount=" + vertexCount + ")");
-            }
-        }
+        throw new IOException("Unexpected end of OFF input");
     }
 }

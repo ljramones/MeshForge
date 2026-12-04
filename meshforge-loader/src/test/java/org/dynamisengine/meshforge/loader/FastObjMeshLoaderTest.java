@@ -22,7 +22,7 @@ class FastObjMeshLoaderTest {
             v 1 0 0
             v 1 1 0
             v 0 1 0
-            f 1/7/2 2/7/2 3/7/2 4/7/2
+            f 1 2 3 4
             """;
         Path file = tempDir.resolve("quad.obj");
         Files.writeString(file, obj, StandardCharsets.US_ASCII);

@@ -4,11 +4,12 @@ This document captures fail-fast guardrails validated by stress/fuzz tests.
 
 ## Exception Contract
 
-- Loader and parser stress paths are expected to fail with `IOException` or `IllegalArgumentException`.
+- The registry reports import failures as `IOException` with the source path.
 - Unexpected exception types (for example `ArithmeticException`, `IndexOutOfBoundsException`) are treated as bugs.
 
 ## Large-Count Guardrails
 
+- Import budgets default to 50 million vertices, 150 million indices and 2 GiB of decoded data. JSON parsing accepts at most 64 nested containers.
 - OFF/PLY loaders reject unsupported extreme `vertexCount` values before vertex buffer allocation.
 - Binary STL rejects oversized triangle-count derived allocations with a clear `IOException`.
 - glTF morph-target delta allocation uses overflow-safe sizing and reports overflow as `IOException`.

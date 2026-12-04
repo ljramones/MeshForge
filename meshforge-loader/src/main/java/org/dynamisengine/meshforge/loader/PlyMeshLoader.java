@@ -1,168 +1,241 @@
 package org.dynamisengine.meshforge.loader;
 
-import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.attr.VertexSchema;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
-import org.dynamisengine.meshforge.core.topology.Topology;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.Reader;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Minimal ASCII PLY loader: positions + face triangulation.
- */
+import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
+
+/** Reads PLY elements in declaration order and locates geometry by property name. */
 public final class PlyMeshLoader {
-    private PlyMeshLoader() {
-    }
+    private PlyMeshLoader() {}
 
-    /**
-     * Loads load.
-     * @param path parameter value
-     * @return resulting value
-     */
-    public static MeshData load(Path path) throws IOException {
-        try (BufferedReader reader = Files.newBufferedReader(path)) {
-            return load(reader);
+    public static MeshData load(Path path) throws IOException { return load(path, MeshLoadOptions.defaults()); }
+
+    static MeshData load(Path path, MeshLoadOptions options) throws IOException {
+        try (var input = new DataInputStream(new BufferedInputStream(Files.newInputStream(path)))) {
+            // Read ASCII header lines without reading ahead into a binary body.
+            Header header = header(() -> asciiLine(input));
+            Values values = header.format.equals("ascii")
+                ? new TextValues(new BufferedReader(new InputStreamReader(input, StandardCharsets.US_ASCII)))
+                : new BinaryValues(input, header.format.equals("binary_little_endian"));
+            return read(header, values, options);
+        } catch (IOException | RuntimeException ex) {
+            throw new IOException(path + ": " + ex.getMessage(), ex);
         }
     }
 
-    /**
-     * Loads load.
-     * @param reader parameter value
-     * @return resulting value
-     */
     public static MeshData load(Reader reader) throws IOException {
-        BufferedReader br = reader instanceof BufferedReader buffered ? buffered : new BufferedReader(reader);
-
-        String first = br.readLine();
-        if (first == null || !first.trim().equals("ply")) {
-            throw new IOException("Invalid PLY header");
-        }
-
-        boolean ascii = false;
-        int vertexCount = 0;
-        int faceCount = 0;
-
-        String line;
-        while ((line = br.readLine()) != null) {
-            line = line.trim();
-            if (line.startsWith("format ")) {
-                ascii = line.contains("ascii");
-            } else if (line.startsWith("element vertex ")) {
-                String[] t = line.split("\\s+");
-                vertexCount = Integer.parseInt(t[2]);
-            } else if (line.startsWith("element face ")) {
-                String[] t = line.split("\\s+");
-                faceCount = Integer.parseInt(t[2]);
-            } else if (line.equals("end_header")) {
-                break;
-            }
-        }
-
-        if (!ascii) {
-            throw new IOException("Only ASCII PLY is supported in v1");
-        }
-        if (vertexCount < 0 || faceCount < 0) {
-            throw new IOException("PLY counts must be >= 0");
-        }
-        if (vertexCount == Integer.MAX_VALUE) {
-            throw new IOException("PLY vertexCount exceeds supported limit: " + vertexCount);
-        }
-
-        final float[] positions;
+        var buffered = new BufferedReader(reader);
         try {
-            positions = new float[Math.multiplyExact(vertexCount, 3)];
-        } catch (ArithmeticException ex) {
-            throw new IOException("PLY vertex buffer size overflow for vertexCount=" + vertexCount, ex);
-        }
-        for (int i = 0; i < vertexCount; i++) {
-            line = br.readLine();
-            if (line == null) {
-                throw new IOException("Unexpected EOF while reading PLY vertices");
-            }
-            String[] t = line.trim().split("\\s+");
-            if (t.length < 3) {
-                throw new IOException("Invalid PLY vertex line: " + line);
-            }
-            int p = i * 3;
-            positions[p] = Float.parseFloat(t[0]);
-            positions[p + 1] = Float.parseFloat(t[1]);
-            positions[p + 2] = Float.parseFloat(t[2]);
-        }
-
-        List<Integer> indexList = new ArrayList<>();
-        for (int i = 0; i < faceCount; i++) {
-            line = br.readLine();
-            if (line == null) {
-                throw new IOException("Unexpected EOF while reading PLY faces");
-            }
-            String[] t = line.trim().split("\\s+");
-            if (t.length < 4) {
-                continue;
-            }
-            int n = Integer.parseInt(t[0]);
-            if (n < 3 || t.length < n + 1) {
-                continue;
-            }
-            int firstIdx = Integer.parseInt(t[1]);
-            int prev = Integer.parseInt(t[2]);
-            for (int k = 3; k <= n; k++) {
-                int curr = Integer.parseInt(t[k]);
-                indexList.add(firstIdx);
-                indexList.add(prev);
-                indexList.add(curr);
-                prev = curr;
-            }
-        }
-
-        int[] indices = toIntArray(indexList);
-        validateIndices(indices, vertexCount);
-        return createMesh(positions, indices);
+            Header header = header(buffered::readLine);
+            if (!header.format.equals("ascii")) throw new IOException("Binary PLY requires a byte stream or path");
+            return read(header, new TextValues(buffered), MeshLoadOptions.defaults());
+        } catch (NumberFormatException ex) { throw new IOException("Invalid PLY number", ex); }
     }
 
-    private static MeshData createMesh(float[] positions, int[] indices) {
-        VertexSchema schema = VertexSchema.builder()
-            .add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
-            .build();
+    private static String asciiLine(InputStream input) throws IOException {
+        var text = new StringBuilder();
+        int b;
+        while ((b = input.read()) != -1 && b != '\n') text.append((char)b);
+        return b == -1 && text.isEmpty() ? null : text.toString().stripTrailing();
+    }
 
-        int vertexCount = positions.length / 3;
-        MeshData mesh = new MeshData(
-            Topology.TRIANGLES,
-            schema,
-            vertexCount,
-            indices,
-            indices.length == 0 ? List.of() : List.of(new Submesh(0, indices.length, "default"))
-        );
+    private interface Lines { String next() throws IOException; }
+    private record Property(String name, Type type, Type count) {}
+    private record Element(String name, int count, List<Property> properties) {}
+    private record Header(String format, List<Element> elements) {}
 
-        var pos = mesh.attribute(AttributeSemantic.POSITION, 0);
-        for (int i = 0; i < vertexCount; i++) {
-            int p = i * 3;
-            pos.set3f(i, positions[p], positions[p + 1], positions[p + 2]);
+    private static Header header(Lines lines) throws IOException {
+        if (!"ply".equals(lines.next())) throw new IOException("Invalid PLY header");
+        String format = null, line;
+        var elements = new ArrayList<Element>();
+        Element element = null;
+        while ((line = lines.next()) != null) {
+            String[] t = line.trim().split("\\s+");
+            switch (t[0]) {
+                case "format" -> {
+                    if (t.length != 3 || !t[2].equals("1.0") || !List.of("ascii","binary_big_endian","binary_little_endian").contains(t[1]))
+                        throw new IOException("Invalid PLY format");
+                    format = t[1];
+                }
+                case "element" -> {
+                    if (t.length != 3) throw new IOException("Invalid element declaration");
+                    int count = Integer.parseInt(t[2]);
+                    if (count < 0) throw new IOException("Negative PLY count");
+                    element = new Element(t[1], count, new ArrayList<>());
+                    elements.add(element);
+                }
+                case "property" -> {
+                    if (element == null) throw new IOException("Property without element");
+                    if (t.length == 3) element.properties.add(new Property(t[2], Type.parse(t[1]), null));
+                    else if (t.length == 5 && t[1].equals("list")) {
+                        Type count = Type.parse(t[2]);
+                        if (!count.integer()) throw new IOException("Invalid PLY list count type");
+                        element.properties.add(new Property(t[4], Type.parse(t[3]), count));
+                    } else throw new IOException("Invalid property declaration");
+                }
+                case "end_header" -> {
+                    if (format == null) throw new IOException("Missing PLY format");
+                    return new Header(format, elements);
+                }
+                case "comment", "obj_info", "" -> { }
+                default -> throw new IOException("Unknown PLY header directive " + t[0]);
+            }
         }
+        throw new IOException("Incomplete PLY header");
+    }
+
+    private enum Type {
+        I8, U8, I16, U16, I32, U32, F32, F64;
+        boolean integer() { return this != F32 && this != F64; }
+        static Type parse(String type) throws IOException {
+            return switch (type) {
+                case "char", "int8" -> I8;
+                case "uchar", "uint8" -> U8;
+                case "short", "int16" -> I16;
+                case "ushort", "uint16" -> U16;
+                case "int", "int32" -> I32;
+                case "uint", "uint32" -> U32;
+                case "float", "float32" -> F32;
+                case "double", "float64" -> F64;
+                default -> throw new IOException("Unsupported PLY type " + type);
+            };
+        }
+    }
+
+    private interface Values {
+        default void begin() throws IOException {}
+        double take(Type type) throws IOException;
+        default void end() throws IOException {}
+    }
+
+    private static final class TextValues implements Values {
+        final BufferedReader reader;
+        String[] fields;
+        int cursor;
+        TextValues(BufferedReader reader) { this.reader = reader; }
+        public void begin() throws IOException {
+            String line = reader.readLine();
+            if (line == null) throw new EOFException("Incomplete PLY body");
+            fields = line.trim().split("\\s+");
+            cursor = 0;
+        }
+        public double take(Type type) throws IOException {
+            if (cursor == fields.length) throw new IOException("Incomplete PLY row");
+            String value = fields[cursor++];
+            return type.integer() ? Long.parseLong(value) : Double.parseDouble(value);
+        }
+        public void end() throws IOException {
+            if (cursor != fields.length) throw new IOException("Unexpected PLY row fields");
+        }
+    }
+
+    private record BinaryValues(DataInputStream input, boolean little) implements Values {
+        public double take(Type type) throws IOException {
+            return switch (type) {
+                case I8 -> input.readByte();
+                case U8 -> input.readUnsignedByte();
+                case I16, U16 -> {
+                    short v = input.readShort();
+                    if (little) v = Short.reverseBytes(v);
+                    yield type == Type.I16 ? v : Short.toUnsignedInt(v);
+                }
+                case I32, U32, F32 -> {
+                    int v = input.readInt();
+                    if (little) v = Integer.reverseBytes(v);
+                    if (type == Type.F32) yield Float.intBitsToFloat(v);
+                    yield type == Type.U32 ? Integer.toUnsignedLong(v) : v;
+                }
+                case F64 -> {
+                    long v = input.readLong();
+                    yield Double.longBitsToDouble(little ? Long.reverseBytes(v) : v);
+                }
+            };
+        }
+    }
+
+    private static MeshData read(Header header, Values in, MeshLoadOptions options) throws IOException {
+        int vertices = 0;
+        boolean normals = false;
+        for (var element : header.elements) {
+            if (element.name.equals("vertex")) {
+                vertices = element.count;
+                var names = element.properties.stream().filter(p -> p.count == null).map(Property::name).toList();
+                if (vertices != 0 && !names.containsAll(List.of("x","y","z"))) throw new IOException("Missing PLY position");
+                normals = names.containsAll(List.of("nx","ny","nz"));
+            }
+            if (element.name.equals("face")) options.geometry(0, 3L*element.count, 0);
+            if (element.count > 0 && element.properties.isEmpty()) throw new IOException("Missing PLY element properties");
+        }
+        int stride = normals ? 24 : 12;
+        options.geometry(vertices, 0, stride);
+        var rows = new ArrayList<float[]>();
+        var faces = new ArrayList<int[]>();
+        long indices = 0;
+        for (var element : header.elements) {
+            for (int i = 0; i < element.count; i++) {
+                in.begin();
+                float[] row = element.name.equals("vertex") ? new float[stride/4] : null;
+                int[] face = null;
+                for (var p : element.properties) {
+                    if (p.count == null) {
+                        double value = in.take(p.type);
+                        int component = switch (p.name) {
+                            case "x" -> 0; case "y" -> 1; case "z" -> 2;
+                            case "nx" -> 3; case "ny" -> 4; case "nz" -> 5;
+                            default -> -1;
+                        };
+                        if (row != null && component >= 0 && component < row.length) row[component] = (float)value;
+                    } else {
+                        double count = in.take(p.count);
+                        if (count < 0 || count > Integer.MAX_VALUE) throw new IOException("Invalid PLY list count");
+                        boolean geometry = element.name.equals("face") && (p.name.equals("vertex_indices") || p.name.equals("vertex_index"));
+                        var polygon = geometry ? new PolygonFaces.Indices() : null;
+                        if (geometry) {
+                            if (count < 3 || !p.type.integer() || face != null) throw new IOException("Invalid PLY face");
+                            indices += 3L*((long)count-2);
+                            options.geometry(vertices, indices, stride);
+                        }
+                        for (int j = 0; j < (int)count; j++) {
+                            double value = in.take(p.type);
+                            if (geometry) {
+                                if (value < 0 || value >= vertices) throw new IOException("PLY face index out of bounds");
+                                polygon.add((int)value);
+                            }
+                        }
+                        if (geometry) face = polygon.array();
+                    }
+                }
+                in.end();
+                if (row != null) rows.add(row);
+                if (element.name.equals("face")) {
+                    if (face == null) throw new IOException("Missing PLY face indices");
+                    faces.add(face);
+                }
+            }
+        }
+        var schema = VertexSchema.builder().add(POSITION, VertexFormat.F32x3);
+        if (normals) schema.add(NORMAL, VertexFormat.F32x3);
+        var mesh = new MeshData(schema.build(), vertices);
+        float[] pos = mesh.attribute(POSITION,0).rawFloatArrayOrNull();
+        float[] nrm = normals ? mesh.attribute(NORMAL,0).rawFloatArrayOrNull() : null;
+        for (int i = 0; i < vertices; i++) {
+            System.arraycopy(rows.get(i), 0, pos, 3*i, 3);
+            if (normals) System.arraycopy(rows.get(i), 3, nrm, 3*i, 3);
+        }
+        var triangles = new PolygonFaces.Indices();
+        for (var face : faces) PolygonFaces.append(pos, face, face, face.length, triangles, options);
+        mesh.setIndices(triangles.array());
+        if (triangles.size > 0) mesh.setSubmeshes(List.of(new Submesh(0, triangles.size, "default")));
         return mesh;
-    }
-
-    private static int[] toIntArray(List<Integer> values) {
-        int[] out = new int[values.size()];
-        for (int i = 0; i < values.size(); i++) {
-            out[i] = values.get(i);
-        }
-        return out;
-    }
-
-    private static void validateIndices(int[] indices, int vertexCount) throws IOException {
-        for (int i = 0; i < indices.length; i++) {
-            int index = indices[i];
-            if (index < 0 || index >= vertexCount) {
-                throw new IOException("PLY face index out of bounds at " + i + ": " + index + " (vertexCount=" + vertexCount + ")");
-            }
-        }
     }
 }

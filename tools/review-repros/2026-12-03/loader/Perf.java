@@ -11,7 +11,7 @@ public class Perf {
         Path f = Path.of(a[0]);
         String n = a.length > 1 ? a[1] : "xyzrgb_dragon";
         time("obj fast " + n, () -> FastObjMeshLoader.load(f.resolve("obj/medium/" + n + ".obj")));
-        time("obj legacy " + n, () -> ObjMeshLoader.load(f.resolve("obj/medium/" + n + ".obj")));
+        time("obj registry " + n, () -> MeshLoaders.defaults().load(f.resolve("obj/medium/" + n + ".obj")));
         time("stl binary " + n, () -> StlMeshLoader.load(f.resolve("stl/medium/" + n + ".stl")));
         time("gltf(data-uri) " + n, () -> new GltfMeshLoader().load(f.resolve("gltf/medium/" + n + ".gltf")));
     }
