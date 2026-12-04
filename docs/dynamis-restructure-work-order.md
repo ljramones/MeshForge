@@ -51,8 +51,7 @@ This work order covers three related streams.
    - any test result that changes for a reason other than the phase's intended change.
 8. **Report once per chunk.** List every PR merged and every release with its SHA-256, plus the chunk's
    acceptance evidence.
-9. **Local folders.** Use Git's worktree commands for the registered DynamisGPU worktrees in G0.
-   The owner handles the separate `DynamisGPU-step5-runs` and `DynamisGPU-step6-runs` folders.
+9. **Local folders.** The owner removed the registered DynamisGPU worktrees and handles the separate `DynamisGPU-step5-runs` and `DynamisGPU-step6-runs` folders.
    Preserve other files outside repositories and all uncommitted work in Animis and Terrain.
 
 ## Execution order
@@ -112,9 +111,16 @@ dispositions, and the paths of uncommitted files in Animis and Terrain in the ch
   remote tag points to that tip before deleting the branch.
 - Delete every non-default DynamisGPU remote branch after confirming it is merged into `main`. For
   release branches, also verify the matching `v*` tag. Keep the default `main` branch.
-- Remove the registered worktrees with `git worktree remove` and prune stale registrations with
-  `git worktree prune`. The owner expressly authorizes removal of `DynamisGPU-meshforge-upload`
-  and `DynamisGPU-step6-wt`. Return the primary checkout to `main`. Rule 9 covers the two run folders.
+- The owner has removed the worktrees, including `DynamisGPU-meshforge-upload` and
+  `DynamisGPU-step6-wt`, and returned the checkout to `main`. This step is complete.
+- Publish the GitHub release `evidence-1.15` with one archive of the entire committed
+  `docs/evidence/` tree and its `SHA256SUMS`. Verify the downloaded archive against the manifest
+  and Git tree before removing the tracked directory from `main`. Use an ordinary commit to
+  preserve history.
+- In the same G0 evidence PR, move `docs/benchmarks-1.15-step*.md` to `docs/history/` and point
+  their evidence references to the corresponding paths in the archive. Update evidence references
+  in `CLAUDE.md` and `AGENTS.md`. Move the Loom ML research to NNJava where it belongs, keeping
+  historical research evidence in the archive. Link the destination in the PR.
 - Rebase each Dependabot PR in AssetPipeline, Content, Audio, VFX, AI, Expression and Physics on
   its repository's current `main`. Merge when CI passes and close otherwise. LightEngine is outside
   this sweep.
@@ -365,8 +371,6 @@ In Chunk 3, consolidate Vulkan support around the compute runtime's driver SPI.
   `GpuBuffer` from the API module.
 - Replace adapter-name and model-shape checks with device profiles keyed on measured capabilities.
   Use the measured M4 Max values for one profile.
-- Move `docs/evidence` (approximately 100 MB) and the Loom research out of the repository. Leave
-  links to their new locations.
 - Remove Sonatype deployment from `deploy.sh` and installation from `build.sh`. Move probes into
   `dynamis-gpu-bench` and rename its `org.dynamisengine.meshforge.demo` package. Use explicit
   test skips for unavailable features so early returns no longer count as passes.
