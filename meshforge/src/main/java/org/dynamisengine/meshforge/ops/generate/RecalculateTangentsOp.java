@@ -129,8 +129,7 @@ public final class RecalculateTangentsOp implements MeshOp {
             float ty = (float) ((t2 * y1 - t1 * y2) * inverse);
             float tz = (float) ((t2 * z1 - t1 * z2) * inverse);
 
-            // T x B is parallel to the geometric normal times the sign of the UV determinant.
-            // This directly indexes the two possible frames per vertex, including reversed winding.
+            // The geometric normal and UV determinant classify each corner even with reversed winding.
             double fx = y1 * z2 - z1 * y2, fy = z1 * x2 - x1 * z2, fz = x1 * y2 - y1 * x2;
             byte signA = handedness(normals, a * normalWidth, fx, fy, fz, det);
             byte signB = uniformNormal ? signA : handedness(normals, b * normalWidth, fx, fy, fz, det);
@@ -170,7 +169,8 @@ public final class RecalculateTangentsOp implements MeshOp {
     private static byte handedness(float[] normal, int n, double x, double y, double z, float det) {
         double facing = x * normal[n] + y * normal[n + 1] + z * normal[n + 2];
         if (facing == 0) return 0;
-        return (byte) ((facing < 0) == (det < 0) ? 1 : -1);
+        // With top-left UVs, cross(N, T) * w points toward decreasing V.
+        return (byte) ((facing < 0) == (det < 0) ? -1 : 1);
     }
 
     private static void accumulate(float[] sums, int vertex, float x, float y, float z) {

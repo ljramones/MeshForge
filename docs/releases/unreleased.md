@@ -5,9 +5,11 @@
 Texture coordinates now use glTF’s top-left image origin across MeshForge. OBJ, PLY and
 textured OFF convert source UVs to `(u, 1 - v)` during import. Remove any per-format V flip
 you previously applied to these meshes. glTF and GLB keep their authored coordinates.
-Tangents generated from converted UVs use the new handedness. Bake 9 rebuilds runtime
-sidecars on first use. Re-export any standalone MGI you baked from these formats with
-bottom-left UVs if you want it to match newly imported geometry.
+
+Use `B = cross(N, T.xyz) * T.w` for both generated and authored tangent frames. MeshForge
+now chooses the generated sign so the bitangent points toward decreasing V. Bake 9 rebuilds
+runtime sidecars on first use. Re-export standalone MGI assets that used bottom-left UVs
+or the previous generated handedness to pick up the new frame.
 
 ## Mesh import
 
@@ -22,7 +24,7 @@ values, and missing alpha defaults to 1.
 
 The built-in registry identity is `meshforge.defaults/5`. The unnamed builder uses
 `meshforge.registry/5` for deterministic identities. Bake version 9 has golden OBJ CRC32C
-1598579988. Pass a versioned name to
+2227128858. Pass a versioned name to
 `MeshLoaders.Builder.build(String)` for persistent custom loader configurations.
 [Loader formats and options](../loader-roadmap.md)
 

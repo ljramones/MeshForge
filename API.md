@@ -95,6 +95,10 @@ their texture coordinates to `(u, 1 - v)`. Coordinates outside [0, 1] retain the
 Supply top-left UVs when creating `MeshData` directly. Packing, MGI and runtime caches preserve
 that orientation for Vulkan and Metal.
 
+Reconstruct the bitangent with glTF’s rule, `B = cross(N, T.xyz) * T.w`. Generated
+tangents follow increasing U, and their sign orients B toward decreasing V. Mirroring UVs
+can reverse the sign. Authored glTF tangents use the same reconstruction in the shader.
+
 - `MeshLoaders.defaults()` handles OBJ, STL, PLY, OFF, glTF and GLB. OBJ imports independent corner normals and UVs. Both binary PLY byte orders are supported.
 - For glTF, `load(path)` bakes world-space geometry from the default scene. `GltfMeshLoader.loadMeshes(path, options)` reads local mesh definitions in file order. Material bindings, sparse attributes, morphs and skinning data survive primitive assembly.
 - `MeshLoadOptions.builder()` configures vertex, index and byte budgets. For a persistent custom registry, use `MeshLoaders.Builder.build("name/version")`. [Formats and import limits](docs/loader-roadmap.md)
