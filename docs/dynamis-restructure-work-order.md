@@ -11,12 +11,15 @@ reports complete.
 | Replaces | Part 2 (Phases 9–15) of the 1.3 work order |
 | Later work | [AAA roadmap](meshforge-aaa-roadmap.md), from Milestone A, after this work order |
 
-This work order covers two streams:
+This work order covers three related streams.
+
 - **Part 2R** finishes MeshForge's API and moves facilities to the module that owns them (audit B1–B15).
 - **The layering stream (L1–L5)** removes the 36 dependencies on higher layers and enforces the rule
   (audit B16–B19).
+- **The DynamisGPU review (G0–G3)** covers repository cleanup, GPU correctness and the structure of the
+  compute runtime. Finding numbers refer to the [DynamisGPU library review][gpu-review].
 
-Both follow the single execution order below.
+[gpu-review]: https://github.com/ljramones/DynamicGPU/blob/dfe59763a50d0e7a47521feaebd7b2576816c02f/docs/library-review-2026-12-04.md
 
 ## Rules
 
@@ -48,17 +51,17 @@ Both follow the single execution order below.
    - any test result that changes for a reason other than the phase's intended change.
 8. **Report once per chunk.** List every PR merged and every release with its SHA-256, plus the chunk's
    acceptance evidence.
-9. **Local folders.** Don't delete anything outside a repository. The owner removes
-   `Layer2-Geometry-Animation/DynamisGPU-step5-runs`, `-step6-runs`, `-step6-wt` and
-   `-meshforge-upload` (run output and worktrees).
+9. **Local folders.** Use Git's worktree commands for the registered DynamisGPU worktrees in G0.
+   The owner handles the separate `DynamisGPU-step5-runs` and `DynamisGPU-step6-runs` folders.
+   Preserve other files outside repositories and all uncommitted work in Animis and Terrain.
 
 ## Execution order
 
 | Chunk | Steps, in order | Review stop |
 |---|---|---|
-| 1 | D0 docs → L1 subsystem contract → Phase 9 deletions → Phase 10 D1 and D6 → Phase 11 D2 | After Phase 11 |
-| 2 | L2 debug bridge → L3 `vectrix-gpu` → Phase 12 one cooked format → Phase 13 DynamisGltf | After Phase 13 |
-| 3 | Phase 14 collision and physics (includes L4) → Phase 15 Vectrix adoption | After Phase 15 |
+| 1 | D0 docs → L1 subsystem contract → G0 repository cleanup → G1 GPU correctness → Phase 9 deletions → Phase 10 D1 and D6 → Phase 11 D2 | After Phase 11 |
+| 2 | L2 debug bridge → L3 `vectrix-gpu` → GPU meshlet culling and G2 findings 6–14 → Phase 12 one cooked format → Phase 13 DynamisGltf | After Phase 13 |
+| 3 | Phase 14 collision and physics (includes L4) → Phase 15 Vectrix adoption, with G3 GPU structure in this chunk | After Phase 15 and G3 |
 | 4 | Phase 16 quality, docs, BOM, layering enforcement (L5) and releases | Before MeshForge 2.0.0 is published |
 
 ## D0. Documentation
@@ -89,11 +92,48 @@ Both follow the single execution order below.
 - **WorldEngine** keeps the orchestration runtime and drives subsystems through Core's contract.
 - **Adapters:** `dynamis-audio-world-adapter`, `input-runtime`, `input-window-adapter` and
   `window-glfw` depend on Core, not WorldEngine.
+- **Renderer integration.** Isolate WorldEngine's renderer-dependent sample code and its three
+  integration test classes, and Debug's renderer telemetry adapter, in opt-in Maven modules or a
+  `lightengine` profile. Default builds and CI must resolve zero LightEngine artifacts. Both READMEs
+  must identify the rewritten renderer API bundle as the dependency for resuming this coverage.
 - **Release:** Core, WorldEngine, Audio, Input and Window.
 - **Acceptance:**
   - No module below Layer 7 depends on `world-api` or `world-runtime`.
   - Audio builds without the ECS, Content, SceneGraph, Session or WorldEngine bundles.
   - All suites pass.
+
+## G0. Finish outstanding work on main
+
+Run after L1 and before G1. Record archive tags, branch and worktree state, Dependabot PR
+dispositions, and the paths of uncommitted files in Animis and Terrain in the chunk report.
+
+- Merge the DynamisGPU [library review PR](https://github.com/ljramones/DynamicGPU/pull/11).
+- For each of the ten local experiment branches, push its tip as `archive/<branch>`. Verify the
+  remote tag points to that tip before deleting the branch.
+- Delete every non-default DynamisGPU remote branch after confirming it is merged into `main`. For
+  release branches, also verify the matching `v*` tag. Keep the default `main` branch.
+- Remove the registered worktrees with `git worktree remove` and prune stale registrations with
+  `git worktree prune`. The owner expressly authorizes removal of `DynamisGPU-meshforge-upload`
+  and `DynamisGPU-step6-wt`. Return the primary checkout to `main`. Rule 9 covers the two run folders.
+- Rebase each Dependabot PR in AssetPipeline, Content, Audio, VFX, AI, Expression and Physics on
+  its repository's current `main`. Merge when CI passes and close otherwise. LightEngine is outside
+  this sweep.
+- In FastNoiseLite, push an archive tag for `copilot/create-java-project-with-maven` and verify its
+  tip before deleting the branch. Delete MeshForge's local `review/meshforge-2026-12-03` branch.
+  Its review documents are already on `main`.
+
+## G1. DynamisGPU correctness
+
+Run after G0 and before Phase 9. For each of findings 1–5 in the [library review][gpu-review],
+record the failing test before the fix and the passing result afterward.
+
+| Finding | Change and acceptance evidence |
+|---|---|
+| 1. Buffer identity | Add storage-identity and overlap queries to `GpuBuffer`. Fix Norms, Rope and CrossEntropy. For each, allocate two buffers from the same descriptor and verify distinct storage and correct results. Cover overlapping slices of one allocation. |
+| 2. Transfer queues | First enable `VK_LAYER_KHRONOS_validation` with synchronization validation in both lavapipe and MoltenVK CI, and `MTL_SHADER_VALIDATION` in Metal CI. A validation error must fail the job. Then fix the transfer-only path so it never records `vkCmdResetQueryPool` there and uses access masks compatible with its pipeline stages. |
+| 3. Ray tracing | Move per-instance TLAS data and per-region BLAS data off the LWJGL `MemoryStack`. Exercise 10,000 instances and 5,000 regions. |
+| 4. Upload lifetime | After a fence timeout, retain staging memory and command buffers until GPU completion. Make lease release thread-safe and gate reuse on completion of the GPU work using the buffer. Closing the executor must preserve outstanding leased buffers. |
+| 5. Replay bounds | Check replayed parameters and dispatch group counts against each kernel's bounds. Add the missing group guard to `gemm_q4k_fused_up_gate`. Report when values are clamped. |
 
 ## Phase 9. Deletions and relocations (audit B1–B4, B15)
 
@@ -107,7 +147,6 @@ Both follow the single execution order below.
 
 **DynamisGPU:**
 - Build meshlet visibility planes with Vectrix `FrustumPlanes`.
-- Replace the CPU loop in `VulkanMeshletVisibilityCapability.isVisible` with a GPU culling dispatch.
 - Delete `MeshletVisibilityFrustum` if Vectrix's plane type covers it.
 
 **DynamisTerrain and DynamisVFX:** use Vectrix `FrustumPlanes` and `FrustumIntersection` in place of
@@ -120,14 +159,9 @@ Both follow the single execution order below.
 **Cleanup:**
 - Delete SceneGraph `scene-runtime`.
 - Remove MeshForge from Collision's demo POM.
-- Rename the DynamisGPU bench package `org.dynamisengine.meshforge.demo`.
 - Fix SceneGraph `demo/demo-projection`, or delete it if fixing would mean rewriting it.
 
 **Acceptance:**
-- **GPU culling:**
-  - GPU culling matches a CPU reference built on Vectrix `FrustumIntersection`. Use 10,000 random
-    boxes, and run on Vulkan (lavapipe) and native Metal.
-  - Driving it from a camera over the dragon's meshlets gives zero false culls.
 - **Terrain and VFX:** suites pass unchanged.
 - **Nothing left behind:** no in-scope code references a deleted class.
 
@@ -182,6 +216,8 @@ fix every caller.
 ## L2. DynamisDebug's bridge moves to Layer 7 (audit B17)
 
 - Move `dynamisdebug-bridge` into WorldEngine as a module, or into its own Layer 7 module.
+- Move the opt-in LightEngine telemetry adapter with the bridge. Keep renderer integration opt-in
+  while it awaits the rewritten renderer's API bundle.
 - DynamisDebug keeps only its Layer 1 contracts, which subsystems report through.
 
 **Acceptance:** DynamisDebug depends on nothing above Layer 1. The bridge's tests pass in its new home.
@@ -192,6 +228,26 @@ fix every caller.
 - Remove `vectrix-gpu` from Vectrix, and update `math-gpu-ownership.md`.
 
 **Acceptance:** Vectrix depends on nothing outside Layer 1. Kernel tests pass on Vulkan and Metal.
+
+## Chunk 2 after L3. GPU meshlet culling
+
+Implement meshlet culling as a compute kernel in `dynamis-gpu-math` and dispatch it through the
+compute runtime. G3 retires the legacy CPU meshlet capabilities.
+
+**Acceptance.** Compare the GPU results for 10,000 random boxes with a CPU reference using Vectrix
+`FrustumIntersection`, on both Vulkan (lavapipe) and native Metal. Moving a camera over the
+dragon's meshlets must produce zero false culls.
+
+## G2. Remaining DynamisGPU correctness findings
+
+In Chunk 2, fix findings 6–14 in the [library review][gpu-review]. Keep the review's numbering
+when reporting regression coverage for each item.
+
+| Findings | Coverage |
+|---|---|
+| 6–9 | Long grouped-query decode, paged KV copy-on-write, reproducible fused attention and cross-device Softmax NaN behavior |
+| 10–12 | Metal fill and floating-point contraction, Metal fence-listener and batch lifetimes, and recovery after a failed feature probe |
+| 13–14 | Vulkan capability and bindless feature checks, double frees, bindless generations, error-path resource cleanup and interop barriers |
 
 ## Phase 12. One cooked geometry format (audit B5)
 
@@ -296,6 +352,24 @@ gives OBJ, STL, PLY and OFF `ByteBuffer` and `InputStream` loading.
 - Every suite passes.
 - Animis and Sky outputs are compared before and after with golden captures. Report every difference
   and its cause.
+
+## G3. DynamisGPU structure
+
+In Chunk 3, consolidate Vulkan support around the compute runtime's driver SPI.
+
+- Remove the legacy Vulkan copies of LightEngine's `buffer/*`, skinned and morph uniforms, and
+  descriptor resources. Remove swapchain and frame-sync code from the headless module.
+- Fold uploads into the compute runtime's driver SPI and delete the CPU meshlet capabilities.
+- Implement or delete the public stubs `VulkanComputeCullingDispatch`,
+  `VulkanFrameUniformCoordinator` and `OPTIMIZED_DEFERRED`. Remove Vulkan types and the second
+  `GpuBuffer` from the API module.
+- Replace adapter-name and model-shape checks with device profiles keyed on measured capabilities.
+  Use the measured M4 Max values for one profile.
+- Move `docs/evidence` (approximately 100 MB) and the Loom research out of the repository. Leave
+  links to their new locations.
+- Remove Sonatype deployment from `deploy.sh` and installation from `build.sh`. Move probes into
+  `dynamis-gpu-bench` and rename its `org.dynamisengine.meshforge.demo` package. Use explicit
+  test skips for unavailable features so early returns no longer count as passes.
 
 ## Phase 16. Quality, docs, BOM, enforcement and releases
 
