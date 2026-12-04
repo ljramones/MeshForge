@@ -7,6 +7,7 @@ import org.dynamisengine.meshforge.core.attr.*;
 import org.dynamisengine.meshforge.core.mesh.*;
 import org.dynamisengine.meshforge.core.topology.Topology;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
+import org.dynamisengine.vectrix.core.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -72,7 +73,7 @@ class GeometryCorrectnessTest {
         for (int c = 0; c < 6; c++) {
             int i = result.indicesOrNull()[c];
             assertEquals(c < 3 ? 1f : -1f, result.attribute(TANGENT, 0).getFloat(i, 0), 1e-6f);
-            assertEquals(c < 3 ? 1f : -1f, result.attribute(TANGENT, 0).getFloat(i, 3));
+            assertEquals(c < 3 ? -1f : 1f, result.attribute(TANGENT, 0).getFloat(i, 3));
         }
     }
 
@@ -88,8 +89,32 @@ class GeometryCorrectnessTest {
         var result = MeshPipeline.run(mesh, Ops.tangents());
         assertEquals(6, result.vertexCount());
         var tangents = result.attribute(TANGENT, 0);
-        assertEquals(1f, tangents.getFloat(result.indicesOrNull()[0], 3));
-        assertEquals(-1f, tangents.getFloat(result.indicesOrNull()[3], 3));
+        assertEquals(-1f, tangents.getFloat(result.indicesOrNull()[0], 3));
+        assertEquals(1f, tangents.getFloat(result.indicesOrNull()[3], 3));
+    }
+
+    @Test
+    void topLeftQuadReconstructsBitangentTowardDecreasingV() {
+        var quad = mesh(new float[]{0,0,0, 1,0,0, 1,1,0, 0,1,0}, 0,1,2, 0,2,3);
+        var normals = quad.addAttribute(NORMAL, 0, VertexFormat.F32x3);
+        for (int v = 0; v < 4; v++) normals.set3f(v, 0, 0, 1);
+        var uv = quad.addAttribute(UV, 0, VertexFormat.F32x2);
+        uv.set2f(0, 0, 1);
+        uv.set2f(1, 1, 1);
+        uv.set2f(2, 1, 0);
+        uv.set2f(3, 0, 0);
+
+        var result = MeshPipeline.run(quad, Ops.tangents());
+        var tangent = result.attribute(TANGENT, 0);
+        for (int v : result.indicesOrNull()) {
+            var normal = new Vector3f(0, 0, 1);
+            var direction = new Vector3f(tangent.getFloat(v, 0), tangent.getFloat(v, 1), tangent.getFloat(v, 2));
+            var bitangent = normal.cross(direction).mul(tangent.getFloat(v, 3));
+            // At fixed U, moving from V=1 to V=0 travels one unit up the quad.
+            assertEquals(0f, bitangent.x(), 1e-6f);
+            assertEquals(1f, bitangent.y(), 1e-6f);
+            assertEquals(0f, bitangent.z(), 1e-6f);
+        }
     }
 
     @Test

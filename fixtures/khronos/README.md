@@ -8,6 +8,7 @@ These model files and their individual notices are byte-for-byte copies from rev
 | Box | Cesium | Cesium, 2017 | [CC-BY-4.0](Box/LICENSE.md) |
 | Mesh Primitive Modes | Marco Hutter (https://github.com/javagl/) | Public, 2023 | [CC0-1.0](MeshPrimitiveModes/LICENSE.md) |
 | Negative Scale Test | Ed Mackey | Analytical Graphics, Inc., 2023 | [CC-BY-4.0](NegativeScaleTest/LICENSE.md) |
+| Normal-Tangent Mirror Test | Ed Mackey | Analytical Graphics, Inc., 2018 | [CC-BY-4.0](NormalTangentMirrorTest/LICENSE.md) |
 | Simple Skin | Marco Hutter (https://github.com/javagl/) | Public, 2017 | [CC0-1.0](SimpleSkin/LICENSE.md) |
 | Simple Sparse Accessor | Marco Hutter (https://github.com/javagl/) | Public, 2017 | [CC-BY-4.0](SimpleSparseAccessor/LICENSE.md) |
 | Triangle Without Indices | Marco Hutter (https://github.com/javagl/) | Public, 2017 | [CC0-1.0](TriangleWithoutIndices/LICENSE.md) |
