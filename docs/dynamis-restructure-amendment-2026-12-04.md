@@ -170,10 +170,14 @@ dispatch them, their manifests, conformance suites and benchmarks. They go into 
 | Shader compilation | `dynamis-gpu-shaders` as a build-time tool, not a copy |
 | Test harness, mock device and conformance helpers | `dynamis-gpu-test`, in test scope |
 | GPU CI setup (lavapipe, Metal, MoltenVK, validation layers) | A reusable workflow that DynamisGPU publishes and NNJava calls |
-| Routing by device | DynamisGPU's device-profile API (G3). NNJava supplies routing *data* for its kernels; no adapter-name or model checks anywhere. |
+| Routing by device | DynamisGPU supplies the public, tested fingerprint and exact-match lookup in B20. NNJava registers the routing data for its kernels. |
 | Reproducible mode | `KitOptions` |
 | Element types and conversions (F16, BF16, int8) | DynamisGPU |
 | General algorithms (scan, reduce, gather, elementwise, cast) | `dynamis-gpu-kernels` |
+
+**Device profiles in B20.** A fingerprint contains the reported backend, core count, subgroup size range, maximum group threads, group-shared bytes and shader features. Each kernel library registers typed routing data against exact fingerprints. A miss uses its portable baseline. Every selectable route checks its hardware requirements. The fused Q4_K up/gate dispatch also requires profile opt-in.
+
+Replace the attention and GEMM name checks in DynamisGPU while its Apple jobs cover them. Compare the selected algorithms and compiled pipelines for the shape and decode sweeps and attention decode and staging against the pre-change tables on Metal, MoltenVK and lavapipe. The tables must match. Both repositories enforce the production adapter-name comparison guard in CI and permit diagnostic logging. The measured ML routing data moves to NNJava with its kernels.
 
 **N0, NNJava's integration:**
 - Starting from Chunk 1's DynamisGPU 1.17.0 upgrade, `nnjava-backend-vectrix-gpu` and the rest of
@@ -182,7 +186,8 @@ dispatch them, their manifests, conformance suites and benchmarks. They go into 
   layers) instead of defining its own jobs. Publish that workflow in DynamisGPU as part of this step, ahead
   of the rest of G3.
   - **Owner action, before N0:** register the self-hosted Mac runner for the NNJava repository.
-  - Until then, the Metal jobs are the only stop.
+  - Keep DynamisGPU's attention fidelity and dispatch checks active until the NNJava Apple job passes. Stop and report if the move reaches the handoff first.
+  - Both runners serialize their timings on one host-wide lock independent of account and temporary directory. NNJava uses the reusable workflow's lock script once the workflow is in use.
 
 **Acceptance:**
 - Every primitive conformance suite passes in NNJava on lavapipe, native Metal and MoltenVK, with the same
@@ -198,6 +203,8 @@ dispatch them, their manifests, conformance suites and benchmarks. They go into 
 - Both repositories build bundle-only.
 
 ## N1. NNJava kernel fixes, after the move: review items 6–9
+
+Measure compact and staged attention on Metal and MoltenVK at 512, 1,024, 2,048, 4,096 and 8,192 tokens in fresh JVMs under the shared lock. Register the consistent winners by backend, kernel and size range as NNJava profile data. Remove a staged variant that never wins. Update the dispatch assertions and primitive documentation with the measurements.
 
 6. **Fused decode.** It must handle long grouped-query contexts. Either lift the split cap or make
    `fusedSupports` reject those shapes. Test 64/8 heads at 128K keys.
@@ -254,9 +261,7 @@ This replaces the culling item in Phase 9.
   - Implement or delete the public stubs (`VulkanComputeCullingDispatch`, `VulkanFrameUniformCoordinator`,
     `OPTIMIZED_DEFERRED`).
   - The API module drops its Vulkan types and its second `GpuBuffer` interface.
-- **Device profiles:** keyed on measured capabilities, replacing every adapter-name check.
-  - It's a public API that other libraries supply routing data to. NNJava's measured M4 Max kernel
-    choices become profile data through it.
+- **Device profiles:** B20 delivers the minimal public fingerprint and lookup API and migrates the ML routes, including the measured M4 Max data that NNJava owns. G3 applies that API to the remaining device-specific routing in the consolidated GPU stack.
   - DynamisGPU publishes its GPU CI (lavapipe, Metal and MoltenVK, with validation layers) as a reusable
     workflow, which NNJava calls.
 - **Hygiene:**
