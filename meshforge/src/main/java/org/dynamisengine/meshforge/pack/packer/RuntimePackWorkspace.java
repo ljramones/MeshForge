@@ -67,6 +67,12 @@ public final class RuntimePackWorkspace {
         descriptorStride = plan.descriptorStride;
     }
 
+    void clearMeshlets() {
+        meshlets = null;
+        descriptors = null;
+        descriptorStride = 0;
+    }
+
     // Used exclusively with a new, unshared workspace for the owned entry point.
     PackedMesh takeOwnership() {
         var indices = indexType == null ? null : PackedMesh.IndexBufferView.takeOwnership(indexType, indexBuffer, indexCount);

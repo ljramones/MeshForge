@@ -239,13 +239,22 @@ public final class RuntimeMeshPacker {
     }
 
     public static void packIndexPayloadInto(RuntimePackPlan plan, RuntimePackWorkspace workspace) {
-        if (plan.indices == null) workspace.clearIndexPayload();
-        else IndexPacker.packIndicesInto(plan.indices, plan.indexPolicy, workspace);
+        writeIndices(plan.indices, plan.indexPolicy, workspace);
         workspace.setMeshlets(plan);
     }
 
     public static void packIndexPayloadInto(MeshData mesh, PackSpec spec, RuntimePackWorkspace workspace) {
-        packIndexPayloadInto(prepare(mesh, spec, workspace, false, null), workspace);
+        if (spec.meshletsEnabled()) {
+            packIndexPayloadInto(prepare(mesh, spec, workspace, false, null), workspace);
+        } else {
+            writeIndices(mesh.indicesOrNull(), spec.indexPolicy(), workspace);
+            workspace.clearMeshlets();
+        }
+    }
+
+    private static void writeIndices(int[] indices, PackSpec.IndexPolicy policy, RuntimePackWorkspace workspace) {
+        if (indices == null) workspace.clearIndexPayload();
+        else IndexPacker.packIndicesInto(indices, policy, workspace);
     }
 
     public static void captureSubmeshMetadata(RuntimePackPlan plan, RuntimePackWorkspace workspace) {
