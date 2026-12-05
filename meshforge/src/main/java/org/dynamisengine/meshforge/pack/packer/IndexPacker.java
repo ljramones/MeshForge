@@ -4,48 +4,13 @@ import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
 
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 
 /**
- * Index buffer packing for both offline and runtime paths.
+ * Packs the logical index stream and zero-fills its four-byte upload padding.
  */
 final class IndexPacker {
 
     private IndexPacker() {
-    }
-
-    static PackedMesh.IndexBufferView packIndices(int[] indices, PackSpec.IndexPolicy policy) {
-        if (indices.length == Integer.MAX_VALUE) {
-            throw new IllegalStateException("indexCount exceeds supported limit: " + indices.length);
-        }
-        boolean canUse16 = canUse16Bit(indices);
-        if (policy == PackSpec.IndexPolicy.FORCE_32) {
-            canUse16 = false;
-        }
-
-        if (canUse16) {
-            final ByteBuffer data;
-            try {
-                data = ByteBuffer.allocateDirect(Math.multiplyExact(indices.length + (indices.length & 1), 2)).order(ByteOrder.LITTLE_ENDIAN);
-            } catch (ArithmeticException ex) {
-                throw new IllegalStateException("Index buffer size overflow for UINT16 with indexCount=" + indices.length, ex);
-            }
-            for (int value : indices) {
-                data.putShort((short) value);
-            }
-            if ((indices.length & 1) != 0) data.putShort((short) 0);
-            data.flip();
-            return new PackedMesh.IndexBufferView(PackedMesh.IndexType.UINT16, data, indices.length);
-        }
-
-        final ByteBuffer data;
-        try {
-            data = ByteBuffer.allocateDirect(Math.multiplyExact(indices.length, 4)).order(ByteOrder.LITTLE_ENDIAN);
-        } catch (ArithmeticException ex) {
-            throw new IllegalStateException("Index buffer size overflow for UINT32 with indexCount=" + indices.length, ex);
-        }
-        data.asIntBuffer().put(indices);
-        return new PackedMesh.IndexBufferView(PackedMesh.IndexType.UINT32, data, indices.length);
     }
 
     static void packIndicesInto(int[] indices, PackSpec.IndexPolicy policy, RuntimePackWorkspace workspace) {
@@ -53,7 +18,7 @@ final class IndexPacker {
             throw new IllegalStateException("indexCount exceeds supported limit: " + indices.length);
         }
         boolean canUse16 = canUse16Bit(indices);
-        if (policy == PackSpec.IndexPolicy.FORCE_32) {
+        if (indices.length > 0 && policy == PackSpec.IndexPolicy.FORCE_32) {
             canUse16 = false;
         }
 

@@ -5,7 +5,7 @@ import org.dynamisengine.meshforge.api.Pipelines;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
 import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.mgi.MgiMeshDataCodec;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
@@ -116,10 +116,10 @@ public final class PayloadCopyFloorFixtureTiming {
         RuntimePackWorkspace workspace = new RuntimePackWorkspace();
         RuntimeMeshPacker.packPlannedInto(plan, workspace);
 
-        RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromRuntimeWorkspace(plan.layout(), workspace);
+        PackedMeshView payload = workspace.view();
         GpuGeometryUploadPlan uploadPlan = MeshForgeGpuBridge.buildUploadPlan(payload);
 
-        ByteBuffer vertexSrcTemplate = payload.vertexBytes().asReadOnlyBuffer();
+        ByteBuffer vertexSrcTemplate = payload.vertexBuffer().asReadOnlyBuffer();
         vertexSrcTemplate.position(0);
         ByteBuffer indexSrcTemplate = payload.indexBytes() == null ? null : payload.indexBytes().asReadOnlyBuffer();
         if (indexSrcTemplate != null) {

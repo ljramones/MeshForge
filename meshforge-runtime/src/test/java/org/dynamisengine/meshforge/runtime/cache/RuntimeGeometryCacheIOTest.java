@@ -7,8 +7,6 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
-import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -55,13 +53,13 @@ final class RuntimeGeometryCacheIOTest {
     }
 
     @Test
-    void readsReleasedV2AndWritesV4(@TempDir Path dir) throws Exception {
+    void readsReleasedV2AndWritesCurrentVersion(@TempDir Path dir) throws Exception {
         Path old = Path.of(getClass().getResource("/compatibility/cube-v2.mfgc").toURI());
         var payload = RuntimeGeometryCacheIO.read(old);
         assertEquals(36, payload.indexCount());
         Path current = dir.resolve("current.mfgc");
         RuntimeGeometryCacheIO.write(current, payload);
-        assertEquals(5, ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
+        assertEquals(6, ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
     }
 
     @Test
@@ -74,7 +72,7 @@ final class RuntimeGeometryCacheIOTest {
         var path = dir.resolve("triangle.mfgc");
         RuntimeGeometryCacheIO.write(path, legacy);
         var upgraded = RuntimeGeometryCacheIO.read(path);
-        assertEquals(legacy.vertexBytes(), upgraded.vertexBytes());
+        assertEquals(legacy.vertexBuffer(), upgraded.vertexBuffer());
         assertEquals(legacy.submeshes(), upgraded.submeshes());
         assertEquals(8, upgraded.indexBytes().remaining());
         assertEquals(legacy.indexBytes(), upgraded.indexBytes().slice(0, 6));
@@ -83,7 +81,7 @@ final class RuntimeGeometryCacheIOTest {
 
     @Test
     void rejectsSubmeshCountBeyondPayload(@TempDir Path dir) throws Exception {
-        var payload = MeshForgeGpuBridge.payloadFromPackedMesh(MeshPacker.pack(Meshes.cube(1), Packers.realtime()));
+        var payload = MeshPacker.pack(Meshes.cube(1), Packers.realtime());
         Path path = dir.resolve("cube.mfgc");
         RuntimeGeometryCacheIO.write(path, payload);
         // The v2 prefix is shared with v3 and v4. Locate the submesh table by walking its lengths.
@@ -118,7 +116,7 @@ final class RuntimeGeometryCacheIOTest {
     void cacheIsReadableByOtherUsers(@TempDir Path dir) throws Exception {
         Assumptions.assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
         Path path = dir.resolve("mesh.mfgc");
-        var payload = MeshForgeGpuBridge.payloadFromPackedMesh(MeshPacker.pack(Meshes.cube(1), Packers.realtime()));
+        var payload = MeshPacker.pack(Meshes.cube(1), Packers.realtime());
         RuntimeGeometryCacheIO.write(path, payload);
         var permissions = Files.getPosixFilePermissions(path);
         Path control = Files.createFile(dir.resolve("permissions-control"),
@@ -130,29 +128,29 @@ final class RuntimeGeometryCacheIOTest {
     void roundTripsPayload() throws Exception {
         MeshData mesh = Meshes.cube(1.0f);
         PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
-        RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromPackedMesh(packed);
+        PackedMesh payload = packed;
 
         Path tmp = Files.createTempFile("meshforge-runtime-geo-", ".mfgc");
         RuntimeGeometryCacheIO.write(tmp, payload);
-        RuntimeGeometryPayload loaded = RuntimeGeometryCacheIO.read(tmp);
+        PackedMesh loaded = RuntimeGeometryCacheIO.read(tmp);
 
         assertEquals(payload.vertexCount(), loaded.vertexCount());
         assertEquals(payload.indexCount(), loaded.indexCount());
         assertEquals(payload.layout().strideBytes(), loaded.layout().strideBytes());
         assertEquals(payload.submeshes().size(), loaded.submeshes().size());
-        assertNotNull(loaded.vertexBytes());
+        assertNotNull(loaded.vertexBuffer());
     }
 
     @Test
     void preservesIntegerMaterialSlotsAndByteOrderOnCacheHits(@TempDir Path dir) throws Exception {
         MeshData mesh = Meshes.cube(1);
         mesh.setSubmeshes(List.of(new Submesh(0, 18, 1), new Submesh(18, 18, 0)));
-        var payload = MeshForgeGpuBridge.payloadFromPackedMesh(MeshPacker.pack(mesh, Packers.realtime()));
+        var payload = MeshPacker.pack(mesh, Packers.realtime());
         Path path = dir.resolve("slots.mfgc");
         RuntimeGeometryCacheIO.write(path, payload);
         var cached = RuntimeGeometryCacheIO.read(path);
         assertEquals(payload.submeshes(), cached.submeshes());
-        assertEquals(ByteOrder.LITTLE_ENDIAN, cached.vertexBytes().order());
+        assertEquals(ByteOrder.LITTLE_ENDIAN, cached.vertexBuffer().order());
         assertEquals(ByteOrder.LITTLE_ENDIAN, cached.indexBytes().order());
     }
 
@@ -160,7 +158,7 @@ final class RuntimeGeometryCacheIOTest {
     void rejectsUnsupportedVersion() throws Exception {
         MeshData mesh = Meshes.cube(1.0f);
         PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
-        RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromPackedMesh(packed);
+        PackedMesh payload = packed;
         Path tmp = Files.createTempFile("meshforge-runtime-geo-version-", ".mfgc");
         RuntimeGeometryCacheIO.write(tmp, payload);
 
@@ -176,7 +174,7 @@ final class RuntimeGeometryCacheIOTest {
     void rejectsUnsupportedFlags() throws Exception {
         MeshData mesh = Meshes.cube(1.0f);
         PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
-        RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromPackedMesh(packed);
+        PackedMesh payload = packed;
         Path tmp = Files.createTempFile("meshforge-runtime-geo-flags-", ".mfgc");
         RuntimeGeometryCacheIO.write(tmp, payload);
 
@@ -192,7 +190,7 @@ final class RuntimeGeometryCacheIOTest {
     void rejectsLayoutHashMismatch() throws Exception {
         MeshData mesh = Meshes.cube(1.0f);
         PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
-        RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromPackedMesh(packed);
+        PackedMesh payload = packed;
         Path tmp = Files.createTempFile("meshforge-runtime-geo-lhash-", ".mfgc");
         RuntimeGeometryCacheIO.write(tmp, payload);
 
@@ -208,7 +206,7 @@ final class RuntimeGeometryCacheIOTest {
     void rejectsTruncatedPayload() throws Exception {
         MeshData mesh = Meshes.cube(1.0f);
         PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
-        RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromPackedMesh(packed);
+        PackedMesh payload = packed;
         Path tmp = Files.createTempFile("meshforge-runtime-geo-trunc-", ".mfgc");
         RuntimeGeometryCacheIO.write(tmp, payload);
 

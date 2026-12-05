@@ -1,6 +1,6 @@
 package org.dynamisengine.meshforge.demo;
 
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.runtime.cache.RuntimeGeometryLoader;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
@@ -22,7 +22,7 @@ public final class RuntimeGeometryCacheLifecycle {
         REBUILT
     }
 
-    public record Result(RuntimeGeometryPayload payload, Source source) {
+    public record Result(PackedMeshView payload, Source source) {
     }
 
     public static Result loadOrBuild(

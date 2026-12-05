@@ -422,7 +422,7 @@ Canonical loader usage:
 RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
 RuntimeGeometryLoader.Result loaded = loader.load(assetPath);
 RuntimeGeometryLoader.PrebuildResult prebuilt = loader.prebuild(assetPath);
-RuntimeGeometryPayload payload = loaded.payload();
+PackedMesh payload = loaded.payload();
 ```
 
 Runtime flow references:

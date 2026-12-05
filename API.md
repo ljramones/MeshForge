@@ -1,8 +1,8 @@
 # MeshForge API Guide
 
-Last updated December 3, 2026
+Last updated December 4, 2026
 
-This document is the top-level API reference for MeshForge v1.
+This guide describes the API on the main branch.
 
 ## Layered Model
 
@@ -62,7 +62,8 @@ Both operations duplicate authored attributes and morph deltas when splitting a 
 
 - `PackSpec`: pack contract (layout, index policy, target formats, meshlet options)
 - `MeshPacker.pack(mesh, spec)`: authoring-to-runtime transform
-- `PackedMesh`: immutable packed output buffers + layout metadata
+- `PackedMesh` owns its packed buffers and layout metadata.
+- `PackedMeshView` exposes those streams from an owned mesh or a reusable packing workspace.
 - `VertexLayout`: packed vertex layout metadata
 
 Current behavior notes:
@@ -93,8 +94,9 @@ index buffer. Standalone callers can obtain that buffer from `MeshletClusters.pa
 `MeshData.meshletPartitionOrNull()` returns the stored partition after clustering.
 `MeshPacker.pack` with meshlets reuses a compatible partition, including smaller clusters built
 with stricter limits. Replacing draw ranges or editing indices or positions invalidates it.
-`MeshletVisibilityUploadPrep.fromMeshlets` prepares sphere and cone data for GPU visibility.
-[GPU buffer layouts](docs/meshforge-phase2-gpu-meshlet-visibility-foundation.md#clustered-meshlet-layout)
+The packed view exposes meshlet descriptors, including sphere and cone bounds, through
+`meshletDescriptorBufferOrNull()`. Use `meshletDescriptorStrideBytes()` for spacing.
+`MeshletBuffers.packVertices` and `packTriangles` encode the remap and local triangle streams.
 
 ## Loader Surface (`meshforge-loader`)
 
@@ -152,8 +154,8 @@ Call `Ops.validate()` on the input to diagnose non-orthogonal authored frames be
 
 The optional `org.dynamisengine:meshforge-runtime:1.3.0` module provides runtime payloads and cache I/O. [1.3.0 upgrade notes](docs/releases/1.3.0.md)
 
-On current main, `RuntimeGeometryLoader` writes cache v5 next to the complete source filename
-(for example `mesh.obj.mfgc`). The current bake version is 9. A change in source or external buffer size or timestamp,
+On current main, `RuntimeGeometryLoader` writes cache v6 next to the complete source filename
+(for example `mesh.obj.mfgc`). The current bake version is 12. A change in source or external buffer size or timestamp,
 registry identity, prep operations or pack spec triggers a rebuild. `load` returns usable
 geometry even if persistence fails. `prebuild` reports the write failure. [Cache lifecycle](docs/runtime-geometry-cache-lifecycle.md)
 
@@ -166,3 +168,19 @@ color and material identity. [MGI wire format](docs/meshforge-mgi-v1-design.md#i
 The default alignment and built-in pack specifications use four-byte vertex alignment. Read the stride from the packed layout. The realtime position/normal/UV layout is 20 bytes when both UV components lie in [0, 1]. The runtime sidecar loader uses `Pipelines.realtime` to bake geometry.
 
 `Meshlet.vertexView()` and `triangleView()` expose read-only local topology. `MorphTarget.positionView()`, `normalView()` and `tangentView()` expose read-only float streams. Each call returns an independent buffer cursor. The optional normal and tangent streams return null when absent.
+
+### Owned and borrowed packing results
+
+`MeshPacker.pack(mesh, spec)` returns an owned `PackedMesh`. For repeated uploads,
+`RuntimeMeshPacker.packInto(mesh, spec, workspace)` and `packPlannedInto(plan, workspace)`
+return a read-only `PackedMeshView`. The next pack into that workspace replaces the view's
+contents. Call `view.copy()` before retaining it, crossing threads, or reusing the workspace
+while an upload is pending. A prepared plan snapshots the source at plan creation.
+
+Every preset, including meshlets, uses this packing path. A null index array selects a non-indexed
+draw. An empty array produces a UINT16 binding with zero indices. Index byte buffers include
+padding to a multiple of four bytes, and draw counts exclude that padding.
+
+The legacy runtime loader returns an owned `PackedMesh`. A meshlet-enabled load packs from source.
+Standalone cache writes and prebuilds reject meshlet payloads because the legacy sidecar has no
+meshlet streams.

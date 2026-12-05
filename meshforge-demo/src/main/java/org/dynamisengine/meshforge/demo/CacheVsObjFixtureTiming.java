@@ -5,7 +5,7 @@ import org.dynamisengine.meshforge.api.Pipelines;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
 import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.runtime.cache.RuntimeGeometryCachePolicy;
 import org.dynamisengine.meshforge.runtime.cache.RuntimeGeometryLoader;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
@@ -110,9 +110,9 @@ public final class CacheVsObjFixtureTiming {
                 RuntimePackPlan warmPlan = RuntimeMeshPacker.buildRuntimePlan(warmProcessed, spec);
                 RuntimePackWorkspace warmWs = new RuntimePackWorkspace();
                 RuntimeMeshPacker.packPlannedInto(warmPlan, warmWs);
-                RuntimeGeometryPayload warmPayload = MeshForgeGpuBridge.payloadFromRuntimeWorkspace(warmPlan.layout(), warmWs);
+                PackedMeshView warmPayload = warmWs.view();
                 MeshForgeGpuBridge.buildUploadPlan(warmPayload);
-                RuntimeGeometryPayload warmCachePayload =
+                PackedMeshView warmCachePayload =
                     runtimeLoader.load(fixture, cacheFile, false).payload();
                 MeshForgeGpuBridge.buildUploadPlan(warmCachePayload);
             }
@@ -126,7 +126,7 @@ public final class CacheVsObjFixtureTiming {
                 RuntimePackPlan objPlan = RuntimeMeshPacker.buildRuntimePlan(objProcessed, spec);
                 RuntimePackWorkspace objWs = new RuntimePackWorkspace();
                 RuntimeMeshPacker.packPlannedInto(objPlan, objWs);
-                RuntimeGeometryPayload objPayload = MeshForgeGpuBridge.payloadFromRuntimeWorkspace(objPlan.layout(), objWs);
+                PackedMeshView objPayload = objWs.view();
                 GpuGeometryUploadPlan objGpuPlan = MeshForgeGpuBridge.buildUploadPlan(objPayload);
                 if (objGpuPlan.vertexBinding().byteSize() <= 0) {
                     throw new IllegalStateException("Invalid obj-path upload plan");
@@ -134,7 +134,7 @@ public final class CacheVsObjFixtureTiming {
                 objNs += (System.nanoTime() - objStart);
 
                 long cacheStart = System.nanoTime();
-                RuntimeGeometryPayload cachePayload =
+                PackedMeshView cachePayload =
                     runtimeLoader.load(fixture, cacheFile, false).payload();
                 GpuGeometryUploadPlan cacheGpuPlan = MeshForgeGpuBridge.buildUploadPlan(cachePayload);
                 if (cacheGpuPlan.vertexBinding().byteSize() <= 0) {

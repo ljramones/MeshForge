@@ -11,7 +11,7 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
 import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.mgi.MgiMeshDataCodec;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
@@ -251,8 +251,8 @@ public final class PrepQueueTransferTtfuFixtureTiming {
                 RuntimeMeshPacker.packPlannedIntoProfiled(runtimePlan, workspace, packProfile);
                 long tPack = System.nanoTime();
 
-                RuntimeGeometryPayload payload =
-                    MeshForgeGpuBridge.payloadFromRuntimeWorkspace(runtimePlan.layout(), workspace);
+                PackedMeshView payload =
+                    workspace.view();
                 GpuGeometryUploadPlan uploadPlan = MeshForgeGpuBridge.buildUploadPlan(payload);
                 long t1 = System.nanoTime();
 
@@ -379,8 +379,8 @@ public final class PrepQueueTransferTtfuFixtureTiming {
         }
     }
 
-    private static int simulateTransfer(RuntimeGeometryPayload payload, GpuGeometryUploadPlan plan) {
-        ByteBuffer vertexSrc = payload.vertexBytes().asReadOnlyBuffer();
+    private static int simulateTransfer(PackedMeshView payload, GpuGeometryUploadPlan plan) {
+        ByteBuffer vertexSrc = payload.vertexBuffer().asReadOnlyBuffer();
         vertexSrc.position(0);
         ByteBuffer vertexDst = ByteBuffer.allocateDirect(plan.vertexBinding().byteSize());
         vertexDst.put(vertexSrc);
@@ -555,7 +555,7 @@ public final class PrepQueueTransferTtfuFixtureTiming {
         }
 
         private PendingTransfer submit(
-            RuntimeGeometryPayload payload,
+            PackedMeshView payload,
             GpuGeometryUploadPlan plan,
             long t0,
             long t1

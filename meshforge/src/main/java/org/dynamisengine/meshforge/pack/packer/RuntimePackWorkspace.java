@@ -8,14 +8,18 @@ import org.dynamisengine.meshforge.pack.spec.PackSpec;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.AbstractList;
 import java.util.List;
+import org.dynamisengine.meshforge.pack.buffer.MeshletBufferView;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 
 /**
  * Reusable destination/scratch for allocation-disciplined runtime pack paths.
  */
 public final class RuntimePackWorkspace {
-    private ByteBuffer vertexBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN);
-    private ByteBuffer indexBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN);
+    private static final ByteBuffer EMPTY = ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN);
+    private ByteBuffer vertexBuffer = EMPTY.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+    private ByteBuffer indexBuffer = EMPTY.duplicate().order(ByteOrder.LITTLE_ENDIAN);
     private PackedMesh.IndexType indexType;
     private int indexCount;
     private VertexLayout cachedLayout;
@@ -28,12 +32,63 @@ public final class RuntimePackWorkspace {
     private Object[] submeshMaterial = new Object[0];
     private int submeshSize;
 
+    private VertexLayout packedLayout;
+    private MeshletBufferView meshlets;
+    private ByteBuffer descriptors;
+    private int descriptorStride;
+
+    private final List<PackedMesh.SubmeshRange> ranges = new AbstractList<>() {
+        @Override public int size() { return submeshSize; }
+        @Override public PackedMesh.SubmeshRange get(int i) {
+            return new PackedMesh.SubmeshRange(submeshFirstIndex(i), submeshIndexCount(i), submeshMaterialId(i));
+        }
+    };
+
+    private final PackedMeshView view = new PackedMeshView() {
+        public VertexLayout layout() { return packedLayout; }
+        public ByteBuffer vertexBuffer() { return readOnly(RuntimePackWorkspace.this.vertexBuffer); }
+        public PackedMesh.IndexType indexType() { return indexType; }
+        public int indexCount() { return indexCount; }
+        public ByteBuffer indexBytes() { return indexBufferOrNull(); }
+        public List<PackedMesh.SubmeshRange> submeshes() { return ranges; }
+        public MeshletBufferView meshletsOrNull() { return meshlets; }
+        public ByteBuffer meshletDescriptorBufferOrNull() { return readOnly(descriptors); }
+        public int meshletDescriptorStrideBytes() { return descriptorStride; }
+    };
+
+    /** Borrows the result of the most recent complete pack. */
+    public PackedMeshView view() { return view; }
+
+    void setLayout(VertexLayout layout) { packedLayout = layout; }
+
+    void setMeshlets(RuntimePackPlan plan) {
+        meshlets = plan.meshlets;
+        descriptors = plan.descriptors;
+        descriptorStride = plan.descriptorStride;
+    }
+
+    void clearMeshlets() {
+        meshlets = null;
+        descriptors = null;
+        descriptorStride = 0;
+    }
+
+    // Used exclusively with a new, unshared workspace for the owned entry point.
+    PackedMesh takeOwnership() {
+        var indices = indexType == null ? null : PackedMesh.IndexBufferView.takeOwnership(indexType, indexBuffer, indexCount);
+        return PackedMesh.takeOwnership(packedLayout, vertexBuffer, indices, ranges, meshlets, descriptors, descriptorStride);
+    }
+
+    private static ByteBuffer readOnly(ByteBuffer buffer) {
+        return buffer == null ? null : buffer.asReadOnlyBuffer().order(buffer.order());
+    }
+
     public ByteBuffer vertexBuffer() {
-        return vertexBuffer;
+        return readOnly(vertexBuffer);
     }
 
     public ByteBuffer indexBufferOrNull() {
-        return indexCount == 0 ? null : indexBuffer;
+        return indexType == null ? null : readOnly(indexBuffer);
     }
 
     public PackedMesh.IndexType indexTypeOrNull() {
