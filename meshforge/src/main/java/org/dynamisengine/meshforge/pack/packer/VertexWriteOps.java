@@ -1,6 +1,5 @@
 package org.dynamisengine.meshforge.pack.packer;
 
-import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.pack.layout.VertexLayout;
 import org.dynamisengine.vectrix.gpu.Half;
@@ -14,7 +13,6 @@ import java.nio.ByteBuffer;
  * All methods are static, stateless, and designed for hot-path usage.
  */
 final class VertexWriteOps {
-
 
     private VertexWriteOps() {
     }
@@ -68,11 +66,10 @@ final class VertexWriteOps {
         return first | ((second - first) << 8) | ((third - second) << 16) | ((255 - third) << 24);
     }
 
-    static void writeJoints(ByteBuffer out, int base, VertexLayout.Entry entry, int[] data,
-                            VertexAttributeView view, int vertex) {
+    private static void writeJoints(ByteBuffer out, int base, VertexLayout.Entry entry, int[] data, int vertex) {
         int offset = base + entry.offsetBytes();
         for (int c = 0; c < 4; c++) {
-            int joint = data == null ? view.getInt(vertex, c) : data[vertex * 4 + c];
+            int joint = data[vertex * 4 + c];
             switch (entry.format()) {
                 case I32x4 -> out.putInt(offset + 4 * c, joint);
                 case U16x4 -> {
@@ -166,7 +163,7 @@ final class VertexWriteOps {
                 }
             }
             if (p.jointsEntry != null) {
-                writeJoints(out, base, p.jointsEntry, p.jointsData, null, i);
+                writeJoints(out, base, p.jointsEntry, p.jointsData, i);
                 if (sample) {
                     long end = System.nanoTime();
                     profile.setSkinPackNs(profile.skinPackNs() + end - mark);
