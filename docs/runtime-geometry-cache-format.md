@@ -31,14 +31,14 @@ An earlier sidecar rebuilds on first use. The v5 wire layout, four-byte vertex a
 color encoding carry forward. The pipeline key includes welding, conditional crease normals,
 authored tangent repair or UV-based tangent generation, vertex-cache optimization and bounds.
 
-## Binary Layout (v5)
+## Binary Layout (v6)
 
 Header fields, counts and material slots use Java data-stream big-endian order. The packed vertex and index payloads use little-endian order.
 
 Header:
 
 - `magic` (`MFGC`, 4 bytes)
-- `version` (`uint32`, currently `5`)
+- `version` (`uint32`, currently `6`)
 - `endianness` (`uint8`, currently `1` = little-endian)
 - `flags` (`uint32`)
 - `layoutHash` (`uint64`, FNV-1a over stride + layout entries)
@@ -75,7 +75,7 @@ Submeshes:
   - `indexCount` (`uint32`)
   - material tag (one byte) with values 0 for absent, 1 for a modified UTF string, or 2 for a 32-bit integer glTF material slot
 
-After the submeshes, v5 stores a 32-bit external-buffer count. Each entry has a modified UTF
+After the submeshes, versions 5 and 6 store a 32-bit external-buffer count. Each entry has a modified UTF
 relative URI, signed 64-bit file size and modification time in epoch seconds (64 bits) plus
 nanoseconds (32 bits). A 32-bit byte length follows the table and includes the count. The
 reader can locate the table from the end of the file and check freshness without parsing glTF.
@@ -88,7 +88,7 @@ written by `RuntimeGeometryCacheIO.write`.
 
 ## Versioning
 
-- Direct payload reads accept v1 through v5. The index byte count in v1–v3 excludes padding. In v4 it includes padding while the draw count stays in index elements. Runtime loads rebuild older versions and standalone payloads.
+- Direct payload reads accept v1 through v6. The index byte count in v1–v3 excludes padding. In v4 it includes padding while the draw count stays in index elements. Runtime loads rebuild older versions and standalone payloads.
 - Any incompatible layout change increments version.
 - Reader should fail fast for unknown versions.
 

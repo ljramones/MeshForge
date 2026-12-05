@@ -6,7 +6,7 @@ import org.dynamisengine.meshforge.pack.spec.PackSpec;
 import java.nio.ByteBuffer;
 
 /**
- * Index buffer packing for both offline and runtime paths.
+ * Packs the logical index stream and zero-fills its four-byte upload padding.
  */
 final class IndexPacker {
 
