@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TangentUvScaleTest {
     @ParameterizedTest(name = "U × 2^{0}, V × {2} × 2^{1}")
-    @CsvSource({"-36,-36,1", "-36,-36,-1", "36,36,1", "36,36,-1", "-30,30,1", "-30,30,-1", "0,0,1"})
+    @CsvSource({"-36,-36,1", "-36,-36,-1", "36,36,1", "36,36,-1", "-30,30,1", "-30,30,-1", "0,0,1", "-140,-140,1", "120,120,1"})
     void wellConditionedFaceKeepsItsFrameNextToASliver(int uExponent, int vExponent, int orientation) {
         var mesh = mesh(new float[]{0,0,0, 1,0,0, 0,1,0, -1,0,0, 0,-1,0}, 0,1,2, 0,3,4);
         float u = Math.scalb(1f, uExponent);
