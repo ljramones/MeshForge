@@ -1,8 +1,8 @@
 # MeshForge API Guide
 
-Last updated December 3, 2026
+Last updated December 4, 2026
 
-This document is the top-level API reference for MeshForge v1.
+This guide describes the API on the main branch.
 
 ## Layered Model
 
@@ -62,7 +62,8 @@ Both operations duplicate authored attributes and morph deltas when splitting a 
 
 - `PackSpec`: pack contract (layout, index policy, target formats, meshlet options)
 - `MeshPacker.pack(mesh, spec)`: authoring-to-runtime transform
-- `PackedMesh`: immutable packed output buffers + layout metadata
+- `PackedMesh` owns its packed buffers and layout metadata.
+- `PackedMeshView` exposes those streams from an owned mesh or a reusable packing workspace.
 - `VertexLayout`: packed vertex layout metadata
 
 Current behavior notes:
@@ -93,8 +94,9 @@ index buffer. Standalone callers can obtain that buffer from `MeshletClusters.pa
 `MeshData.meshletPartitionOrNull()` returns the stored partition after clustering.
 `MeshPacker.pack` with meshlets reuses a compatible partition, including smaller clusters built
 with stricter limits. Replacing draw ranges or editing indices or positions invalidates it.
-`MeshletVisibilityUploadPrep.fromMeshlets` prepares sphere and cone data for GPU visibility.
-[GPU buffer layouts](docs/meshforge-phase2-gpu-meshlet-visibility-foundation.md#clustered-meshlet-layout)
+The packed view exposes meshlet descriptors, including sphere and cone bounds, through
+`meshletDescriptorBufferOrNull()`. Use `meshletDescriptorStrideBytes()` for spacing.
+`MeshletBuffers.packVertices` and `packTriangles` encode the remap and local triangle streams.
 
 ## Loader Surface (`meshforge-loader`)
 
