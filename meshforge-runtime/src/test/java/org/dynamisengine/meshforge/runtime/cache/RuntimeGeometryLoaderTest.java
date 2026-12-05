@@ -55,7 +55,7 @@ final class RuntimeGeometryLoaderTest {
         assertTrue(RuntimeGeometryCachePolicy.shouldRebuild(file, RuntimeGeometryCachePolicy.sidecarPathFor(file), false));
         var next = loader.load(file);
         assertEquals(RuntimeGeometryLoader.Source.REBUILT, next.source());
-        org.junit.jupiter.api.Assertions.assertNotEquals(baked.payload().vertexBytes(), next.payload().vertexBytes());
+        org.junit.jupiter.api.Assertions.assertNotEquals(baked.payload().vertexBuffer(), next.payload().vertexBuffer());
         assertEquals(RuntimeGeometryLoader.Source.CACHE, loader.load(file).source());
         org.junit.jupiter.api.Assertions.assertFalse(RuntimeGeometryCachePolicy.shouldRebuild(file, RuntimeGeometryCachePolicy.sidecarPathFor(file), false));
         Files.delete(bin);

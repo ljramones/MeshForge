@@ -92,63 +92,104 @@ final class VertexWriteOps {
         }
     }
 
-    static void writeFusedPass(
-        ByteBuffer out,
-        int vertexCount,
-        int stride,
-        float[] positionData,
-        int posOff,
-        float[] normalData,
-        boolean hasNormal,
-        int normalOff,
-        VertexFormat normalFormat,
-        float[] tangentData,
-        VertexLayout.Entry tangentEntry,
-        float[] uvData,
-        VertexLayout.Entry uvEntry,
-        float[] colorData,
-        VertexLayout.Entry colorEntry,
-        int[] jointsData,
-        VertexAttributeView jointsView,
-        VertexLayout.Entry jointsEntry,
-        float[] weightsData,
-        VertexLayout.Entry weightsEntry
-    ) {
-        int used = posOff < 0 ? 0 : posOff + 12;
-        if (hasNormal) used = normalOff + normalFormat.bytesPerVertex();
-        if (tangentEntry != null) used = end(tangentEntry);
-        if (uvEntry != null) used = end(uvEntry);
-        if (colorEntry != null) used = end(colorEntry);
-        if (jointsEntry != null) used = end(jointsEntry);
-        if (weightsEntry != null) used = end(weightsEntry);
-        for (int i = 0; i < vertexCount; i++) {
-            int base = i * stride;
-            for (int offset = used; offset < stride; offset++) out.put(base + offset, (byte) 0);
-            if (posOff >= 0) {
+    static void writeFusedPass(ByteBuffer out, RuntimePackPlan p, PackProfile profile) {
+        int used = p.posOff < 0 ? 0 : p.posOff + 12;
+        if (p.hasNormal) used = p.normalOff + p.normalFormat.bytesPerVertex();
+        if (p.tangentEntry != null) used = end(p.tangentEntry);
+        if (p.uvEntry != null) used = end(p.uvEntry);
+        if (p.colorEntry != null) used = end(p.colorEntry);
+        if (p.jointsEntry != null) used = end(p.jointsEntry);
+        if (p.weightsEntry != null) used = end(p.weightsEntry);
+        // Contiguous position streams and the common 16-byte position/normal layout avoid
+        // per-attribute dispatch. All entry points use the same specializations.
+        if (profile == null && used == 12 && p.stride == 12 && p.posOff == 0) {
+            out.asFloatBuffer().put(p.positionData, 0, p.vertexCount * 3);
+            return;
+        }
+        if (profile == null && p.hasNormal && p.normalOff == 12 && p.posOff == 0 && p.stride == 16) {
+            for (int i = 0, v = 0; i < p.vertexCount; i++, v += 3) {
+                int base = i * 16;
+                out.putFloat(base, p.positionData[v]);
+                out.putFloat(base + 4, p.positionData[v + 1]);
+                out.putFloat(base + 8, p.positionData[v + 2]);
+                out.putInt(base + 12, packNormalToInt(p.normalFormat, p.normalData[v], p.normalData[v + 1], p.normalData[v + 2]));
+            }
+            return;
+        }
+        for (int i = 0; i < p.vertexCount; i++) {
+            int base = i * p.stride;
+            for (int offset = used; offset < p.stride; offset++) out.put(base + offset, (byte) 0);
+            boolean sample = profile != null && (i & 1023) == 0;
+            long mark = sample ? System.nanoTime() : 0;
+            if (p.posOff >= 0) {
                 int src = i * 3;
-                out.putFloat(base + posOff, positionData[src]);
-                out.putFloat(base + posOff + 4, positionData[src + 1]);
-                out.putFloat(base + posOff + 8, positionData[src + 2]);
+                out.putFloat(base + p.posOff, p.positionData[src]);
+                out.putFloat(base + p.posOff + 4, p.positionData[src + 1]);
+                out.putFloat(base + p.posOff + 8, p.positionData[src + 2]);
+                if (sample) {
+                    long end = System.nanoTime();
+                    profile.setPositionWriteNs(profile.positionWriteNs() + end - mark);
+                    mark = end;
+                }
             }
-            if (hasNormal) {
+            if (p.hasNormal) {
                 int src = i * 3;
-                writeNormal(out, base + normalOff, normalFormat, normalData[src], normalData[src + 1], normalData[src + 2]);
+                writeNormal(out, base + p.normalOff, p.normalFormat, p.normalData[src], p.normalData[src + 1], p.normalData[src + 2]);
+                if (sample) {
+                    long end = System.nanoTime();
+                    profile.setNormalPackNs(profile.normalPackNs() + end - mark);
+                    mark = end;
+                }
             }
-            if (tangentEntry != null) {
-                writeVector4(out, base, tangentEntry, tangentData, i);
+            if (p.tangentEntry != null) {
+                writeVector4(out, base, p.tangentEntry, p.tangentData, i);
+                if (sample) {
+                    long end = System.nanoTime();
+                    profile.setTangentPackNs(profile.tangentPackNs() + end - mark);
+                    mark = end;
+                }
             }
-            if (uvEntry != null) {
-                writeUv(out, base, uvEntry, uvData, i);
+            if (p.uvEntry != null) {
+                writeUv(out, base, p.uvEntry, p.uvData, i);
+                if (sample) {
+                    long end = System.nanoTime();
+                    profile.setUvPackNs(profile.uvPackNs() + end - mark);
+                    mark = end;
+                }
             }
-            if (colorEntry != null) {
-                writeVector4(out, base, colorEntry, colorData, i);
+            if (p.colorEntry != null) {
+                writeVector4(out, base, p.colorEntry, p.colorData, i);
+                if (sample) {
+                    long end = System.nanoTime();
+                    profile.setColorPackNs(profile.colorPackNs() + end - mark);
+                    mark = end;
+                }
             }
-            if (jointsEntry != null) {
-                writeJoints(out, base, jointsEntry, jointsData, jointsView, i);
+            if (p.jointsEntry != null) {
+                writeJoints(out, base, p.jointsEntry, p.jointsData, null, i);
+                if (sample) {
+                    long end = System.nanoTime();
+                    profile.setSkinPackNs(profile.skinPackNs() + end - mark);
+                    mark = end;
+                }
             }
-            if (weightsEntry != null) {
-                writeVector4(out, base, weightsEntry, weightsData, i);
+            if (p.weightsEntry != null) {
+                writeVector4(out, base, p.weightsEntry, p.weightsData, i);
+                if (sample) {
+                    long end = System.nanoTime();
+                    profile.setSkinPackNs(profile.skinPackNs() + end - mark);
+                    mark = end;
+                }
             }
+        }
+        if (profile != null && p.vertexCount > 0) {
+            long samples = (p.vertexCount + 1023L) / 1024;
+            profile.setPositionWriteNs(scaleSampledNs(profile.positionWriteNs(), samples, p.vertexCount));
+            profile.setNormalPackNs(scaleSampledNs(profile.normalPackNs(), samples, p.vertexCount));
+            profile.setTangentPackNs(scaleSampledNs(profile.tangentPackNs(), samples, p.vertexCount));
+            profile.setUvPackNs(scaleSampledNs(profile.uvPackNs(), samples, p.vertexCount));
+            profile.setColorPackNs(scaleSampledNs(profile.colorPackNs(), samples, p.vertexCount));
+            profile.setSkinPackNs(scaleSampledNs(profile.skinPackNs(), samples, p.vertexCount));
         }
     }
 

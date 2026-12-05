@@ -7,12 +7,18 @@ import org.dynamisengine.meshforge.pack.layout.VertexLayout;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
 
 import java.util.List;
+import java.nio.ByteBuffer;
+import org.dynamisengine.meshforge.pack.buffer.MeshletBufferView;
+import org.dynamisengine.meshforge.pack.buffer.MeshletBuffers;
 
 /**
  * Independent snapshot of the geometry and layout at plan creation.
  * This removes repeated per-call attribute/layout/index/submesh resolution.
  */
 public final class RuntimePackPlan {
+    final MeshletBufferView meshlets;
+    final ByteBuffer descriptors;
+    final int descriptorStride;
     final VertexLayout layout;
     final int vertexCount;
     final int stride;
@@ -59,27 +65,33 @@ public final class RuntimePackPlan {
         VertexLayout.Entry weightsEntry,
         int[] indices,
         PackSpec.IndexPolicy indexPolicy,
-        List<Submesh> submeshes
+        List<Submesh> submeshes,
+        MeshletBufferView meshlets,
+        int alignment,
+        boolean snapshot
     ) {
+        this.meshlets = meshlets;
+        this.descriptors = meshlets == null ? null : MeshletBuffers.packDescriptors(meshlets, alignment);
+        this.descriptorStride = meshlets == null ? 0 : MeshletBuffers.descriptorStrideBytes(alignment);
         this.layout = layout;
         this.vertexCount = vertexCount;
         this.stride = stride;
-        this.positionData = positionData == null ? null : positionData.clone();
+        this.positionData = snapshot && positionData != null ? positionData.clone() : positionData;
         this.posOff = posOff;
-        this.normalData = normalData == null ? null : normalData.clone();
+        this.normalData = snapshot && normalData != null ? normalData.clone() : normalData;
         this.hasNormal = hasNormal;
         this.normalOff = normalOff;
         this.normalFormat = normalFormat;
-        this.tangentData = tangentData == null ? null : tangentData.clone();
+        this.tangentData = snapshot && tangentData != null ? tangentData.clone() : tangentData;
         this.tangentEntry = tangentEntry;
-        this.uvData = uvData == null ? null : uvData.clone();
+        this.uvData = snapshot && uvData != null ? uvData.clone() : uvData;
         this.uvEntry = uvEntry;
-        this.colorData = colorData == null ? null : colorData.clone();
+        this.colorData = snapshot && colorData != null ? colorData.clone() : colorData;
         this.colorEntry = colorEntry;
         if (jointsEntry == null) {
             this.jointsData = null;
         } else if (jointsData != null) {
-            this.jointsData = jointsData.clone();
+            this.jointsData = snapshot ? jointsData.clone() : jointsData;
         } else {
             this.jointsData = new int[Math.multiplyExact(vertexCount, 4)];
             for (int i = 0; i < vertexCount; i++) {
@@ -87,9 +99,9 @@ public final class RuntimePackPlan {
             }
         }
         this.jointsEntry = jointsEntry;
-        this.weightsData = weightsData == null ? null : weightsData.clone();
+        this.weightsData = snapshot && weightsData != null ? weightsData.clone() : weightsData;
         this.weightsEntry = weightsEntry;
-        this.indices = indices == null ? null : indices.clone();
+        this.indices = snapshot && indices != null ? indices.clone() : indices;
         this.indexPolicy = indexPolicy;
         this.submeshes = List.copyOf(submeshes);
     }

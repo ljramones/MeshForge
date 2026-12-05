@@ -6,7 +6,7 @@ import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.layout.VertexLayout;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -59,11 +59,11 @@ public final class RuntimeGeometryCacheIO {
     private RuntimeGeometryCacheIO() {
     }
 
-    public static void write(Path path, RuntimeGeometryPayload payload) throws IOException {
+    public static void write(Path path, PackedMeshView payload) throws IOException {
         write(path, payload, null, null, java.util.Map.of());
     }
 
-    static void write(Path path, RuntimeGeometryPayload payload, Long packSpecHash, BakeKey key,
+    static void write(Path path, PackedMeshView payload, Long packSpecHash, BakeKey key,
                       java.util.Map<String, RuntimeGeometryCachePolicy.SourceStamp> dependencies) throws IOException {
         if (path == null) {
             throw new NullPointerException("path");
@@ -71,6 +71,7 @@ public final class RuntimeGeometryCacheIO {
         if (payload == null) {
             throw new NullPointerException("payload");
         }
+        if (payload.hasMeshlets()) throw new IOException("The legacy .mfgc sidecar cannot store meshlets");
         Path directory = path.toAbsolutePath().getParent();
         Files.createDirectories(directory);
         Path pending = Files.getFileStore(directory).supportsFileAttributeView("posix")
@@ -105,7 +106,7 @@ public final class RuntimeGeometryCacheIO {
         }
     }
 
-    private static void writePayload(DataOutputStream out, RuntimeGeometryPayload payload, Long packSpecHash) throws IOException {
+    private static void writePayload(DataOutputStream out, PackedMeshView payload, Long packSpecHash) throws IOException {
         int flags = computeFlags(payload);
         long layoutHash = computeLayoutHash(payload.layout());
 
@@ -131,7 +132,7 @@ public final class RuntimeGeometryCacheIO {
             out.writeInt(entry.offsetBytes());
         }
 
-        byte[] vertexBytes = toArray(payload.vertexBytes());
+        byte[] vertexBytes = toArray(payload.vertexBuffer());
         out.writeInt(vertexBytes.length);
         out.write(vertexBytes);
 
@@ -157,7 +158,7 @@ public final class RuntimeGeometryCacheIO {
         }
     }
 
-    public static RuntimeGeometryPayload read(Path path) throws IOException {
+    public static PackedMesh read(Path path) throws IOException {
         return read(path, null, null, null);
     }
 
@@ -204,7 +205,7 @@ public final class RuntimeGeometryCacheIO {
         return new BakeKey(source, in.readInt(), in.readLong());
     }
 
-    static RuntimeGeometryPayload read(Path path, Long expectedSpecHash, BakeKey expectedKey, Path source) throws IOException {
+    static PackedMesh read(Path path, Long expectedSpecHash, BakeKey expectedKey, Path source) throws IOException {
         if (path == null) {
             throw new NullPointerException("path");
         }
@@ -292,7 +293,7 @@ public final class RuntimeGeometryCacheIO {
             PackedMesh.IndexType indexType =
                 indexTypeOrdinal < 0 ? null : PackedMesh.IndexType.values()[indexTypeOrdinal];
             ByteBuffer vertexBuffer = ByteBuffer.wrap(vertexBytes).asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN);
-            ByteBuffer indexBuffer = indexBytesRaw.length == 0
+            ByteBuffer indexBuffer = indexType == null
                 ? null
                 : ByteBuffer.wrap(indexBytesRaw).asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN);
             for (int i = 0; i < indexCount; i++) {
@@ -329,15 +330,8 @@ public final class RuntimeGeometryCacheIO {
                 throw new IOException("Cache flags do not match payload");
             }
 
-            return new RuntimeGeometryPayload(
-                layout,
-                vertexCount,
-                vertexBuffer,
-                indexType,
-                indexCount,
-                indexBuffer,
-                submeshes
-            );
+            var indexView = indexType == null ? null : PackedMesh.IndexBufferView.takeOwnership(indexType, indexBuffer, indexCount);
+            return PackedMesh.takeOwnership(layout, vertexBuffer, indexView, submeshes, null, null, 0);
         } catch (IllegalArgumentException | IndexOutOfBoundsException ex) {
             throw new IOException("Invalid geometry cache field", ex);
         }
@@ -378,7 +372,7 @@ public final class RuntimeGeometryCacheIO {
         return bytes;
     }
 
-    private static int computeFlags(RuntimeGeometryPayload payload) {
+    private static int computeFlags(PackedMeshView payload) {
         int flags = 0;
         if (payload.indexType() != null && payload.indexCount() > 0 && payload.indexBytes() != null) {
             flags |= FLAG_INDEXED;

@@ -3,12 +3,9 @@ package org.dynamisengine.meshforge.runtime.cache;
 import org.dynamisengine.meshforge.api.Pipelines;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
-import org.dynamisengine.meshforge.pack.packer.RuntimeMeshPacker;
-import org.dynamisengine.meshforge.pack.packer.RuntimePackPlan;
-import org.dynamisengine.meshforge.pack.packer.RuntimePackWorkspace;
+import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
-import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,7 +27,7 @@ public final class RuntimeGeometryLoader {
     private final long pipelineHash;
     @FunctionalInterface
     interface CacheReader {
-        RuntimeGeometryPayload read(Path path, Long specHash, RuntimeGeometryCacheIO.BakeKey key, Path source) throws IOException;
+        PackedMesh read(Path path, Long specHash, RuntimeGeometryCacheIO.BakeKey key, Path source) throws IOException;
     }
 
     private final CacheReader cacheReader;
@@ -60,7 +57,7 @@ public final class RuntimeGeometryLoader {
         BUILT
     }
 
-    public record Result(RuntimeGeometryPayload payload, Source source) {
+    public record Result(PackedMesh payload, Source source) {
         public Result {
             Objects.requireNonNull(payload, "payload");
             Objects.requireNonNull(source, "source");
@@ -109,7 +106,10 @@ public final class RuntimeGeometryLoader {
 
         var stamp = RuntimeGeometryCachePolicy.SourceStamp.read(sourceMesh);
         var key = new RuntimeGeometryCacheIO.BakeKey(stamp, BAKE_VERSION, pipelineHash);
-        if (!forceRebuild && Files.isRegularFile(cacheFile)) {
+        if (requireWrite && packSpec.meshletsEnabled()) {
+            throw new IOException("The legacy .mfgc sidecar cannot store meshlets");
+        }
+        if (!packSpec.meshletsEnabled() && !forceRebuild && Files.isRegularFile(cacheFile)) {
             try {
                 return new Prepared(cacheReader.read(cacheFile, packSpecHash, key, sourceMesh), Source.CACHE);
             } catch (IOException | RuntimeException invalidCache) {
@@ -126,10 +126,8 @@ public final class RuntimeGeometryLoader {
             }).build();
         MeshData loaded = loaders.load(sourceMesh, options);
         MeshData processed = Pipelines.realtime(loaded);
-        RuntimePackPlan plan = RuntimeMeshPacker.buildRuntimePlan(processed, packSpec);
-        RuntimePackWorkspace workspace = new RuntimePackWorkspace();
-        RuntimeMeshPacker.packPlannedInto(plan, workspace);
-        RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromRuntimeWorkspace(plan.layout(), workspace);
+        PackedMesh payload = MeshPacker.pack(processed, packSpec);
+        if (packSpec.meshletsEnabled()) return new Prepared(payload, Source.REBUILT);
         try {
             if (!stamp.equals(RuntimeGeometryCachePolicy.SourceStamp.read(sourceMesh))) {
                 throw new IOException("Source changed while baking " + sourceMesh);
@@ -147,6 +145,6 @@ public final class RuntimeGeometryLoader {
         return new Prepared(payload, Source.REBUILT);
     }
 
-    private record Prepared(RuntimeGeometryPayload payload, Source source) {
+    private record Prepared(PackedMesh payload, Source source) {
     }
 }

@@ -11,7 +11,7 @@ import java.util.List;
  * The object contains packed vertex/index data, submesh index ranges, and
  * optional meshlet streams/descriptor metadata.
  */
-public final class PackedMesh {
+public final class PackedMesh implements PackedMeshView {
     private final VertexLayout layout;
     private final ByteBuffer vertexBuffer;
     private final IndexBufferView indexBuffer;
@@ -169,6 +169,26 @@ public final class PackedMesh {
         return meshletDescriptorStrideBytes;
     }
 
+    @Override
+    public IndexType indexType() {
+        return indexBuffer == null ? null : indexBuffer.type();
+    }
+
+    @Override
+    public ByteBuffer indexBytes() {
+        return indexBuffer == null ? null : indexBuffer.buffer();
+    }
+
+    @Override
+    public int indexCount() {
+        return indexBuffer == null ? 0 : indexBuffer.indexCount();
+    }
+
+    @Override
+    public PackedMesh copy() {
+        return this;
+    }
+
     private static ByteBuffer snapshot(ByteBuffer source) {
         ByteBuffer copy = source.isDirect()
             ? ByteBuffer.allocateDirect(source.remaining())
@@ -208,14 +228,28 @@ public final class PackedMesh {
      * @param buffer underlying index buffer
      * @param indexCount number of indices in the buffer
      */
-    public record IndexBufferView(IndexType type, ByteBuffer buffer, int indexCount) {
-        public IndexBufferView {
-            buffer = snapshot(buffer);
+    public static final class IndexBufferView {
+        private final IndexType type;
+        private final ByteBuffer bytes;
+        private final int count;
+
+        public IndexBufferView(IndexType type, ByteBuffer buffer, int indexCount) {
+            this(snapshot(buffer), type, indexCount);
         }
 
-        @Override
-        public ByteBuffer buffer() {
-            return readOnlyView(buffer);
+        private IndexBufferView(ByteBuffer bytes, IndexType type, int count) {
+            this.bytes = bytes.slice().asReadOnlyBuffer().order(bytes.order());
+            this.type = type;
+            this.count = count;
         }
+
+        /** Adopts exclusive ownership of freshly allocated index bytes. */
+        public static IndexBufferView takeOwnership(IndexType type, ByteBuffer bytes, int count) {
+            return new IndexBufferView(bytes, type, count);
+        }
+
+        public IndexType type() { return type; }
+        public int indexCount() { return count; }
+        public ByteBuffer buffer() { return readOnlyView(bytes); }
     }
 }

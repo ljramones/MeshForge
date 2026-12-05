@@ -38,7 +38,7 @@ class AuthoredTangentBakeTest {
         assertTrue(baked.payload().indexCount() > 0);
         var cached = loader.load(source);
         assertEquals(RuntimeGeometryLoader.Source.CACHE, cached.source());
-        assertEquals(baked.payload().vertexBytes(), cached.payload().vertexBytes());
+        assertEquals(baked.payload().vertexBuffer(), cached.payload().vertexBuffer());
     }
 
     @Test

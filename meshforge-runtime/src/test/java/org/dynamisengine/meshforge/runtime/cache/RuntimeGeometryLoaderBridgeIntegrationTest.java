@@ -3,7 +3,7 @@ package org.dynamisengine.meshforge.runtime.cache;
 import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
 import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,13 +29,13 @@ final class RuntimeGeometryLoaderBridgeIntegrationTest {
         assertEquals(RuntimeGeometryLoader.Source.REBUILT, first.source());
         assertEquals(RuntimeGeometryLoader.Source.CACHE, second.source());
 
-        RuntimeGeometryPayload payload = second.payload();
+        PackedMesh payload = second.payload();
         GpuGeometryUploadPlan plan = MeshForgeGpuBridge.buildUploadPlan(payload);
 
         assertEquals(payload.layout(), plan.vertexBinding().layout());
         assertEquals(payload.vertexCount(), plan.vertexBinding().vertexCount());
         assertEquals(payload.layout().strideBytes(), plan.vertexBinding().strideBytes());
-        assertEquals(payload.vertexBytes().remaining(), plan.vertexBinding().byteSize());
+        assertEquals(payload.vertexBuffer().remaining(), plan.vertexBinding().byteSize());
         assertEquals(payload.submeshes().size(), plan.submeshes().size());
         assertTrue(payload.vertexCount() > 0);
 

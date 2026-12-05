@@ -3,7 +3,7 @@ package org.dynamisengine.meshforge.demo;
 import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
 import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.runtime.cache.RuntimeGeometryCachePolicy;
 import org.dynamisengine.meshforge.runtime.cache.RuntimeGeometryLoader;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
@@ -88,7 +88,7 @@ public final class LoaderBridgeFixtureTiming {
             : cacheDir.resolve(fixture.getFileName().toString() + ".mfgc");
 
         RuntimeGeometryLoader.Result seeded = runtimeLoader.load(fixture, cacheFile, forceRebuild);
-        RuntimeGeometryPayload seededPayload = seeded.payload();
+        PackedMeshView seededPayload = seeded.payload();
         int triangles = seededPayload.indexCount() / 3;
 
         double[] loadPass = new double[3];
@@ -97,7 +97,7 @@ public final class LoaderBridgeFixtureTiming {
 
         for (int pass = 0; pass < 3; pass++) {
             for (int i = 0; i < WARMUP; i++) {
-                RuntimeGeometryPayload warmPayload = runtimeLoader.load(fixture, cacheFile, false).payload();
+                PackedMeshView warmPayload = runtimeLoader.load(fixture, cacheFile, false).payload();
                 GpuGeometryUploadPlan warmPlan = MeshForgeGpuBridge.buildUploadPlan(warmPayload);
                 assertUploadPlanConsistency(warmPayload, warmPlan);
             }
@@ -136,9 +136,9 @@ public final class LoaderBridgeFixtureTiming {
         );
     }
 
-    private static void assertUploadPlanConsistency(RuntimeGeometryPayload payload, GpuGeometryUploadPlan uploadPlan) {
+    private static void assertUploadPlanConsistency(PackedMeshView payload, GpuGeometryUploadPlan uploadPlan) {
         GpuGeometryUploadPlan.VertexBinding vb = uploadPlan.vertexBinding();
-        if (vb.byteSize() != payload.vertexBytes().remaining()) {
+        if (vb.byteSize() != payload.vertexBuffer().remaining()) {
             throw new IllegalStateException("Vertex byte mismatch");
         }
         if (vb.vertexCount() != payload.vertexCount()) {

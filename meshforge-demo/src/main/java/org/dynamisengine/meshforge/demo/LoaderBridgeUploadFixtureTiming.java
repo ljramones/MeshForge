@@ -3,7 +3,7 @@ package org.dynamisengine.meshforge.demo;
 import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
 import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.runtime.cache.RuntimeGeometryCachePolicy;
 import org.dynamisengine.meshforge.runtime.cache.RuntimeGeometryLoader;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
@@ -98,7 +98,7 @@ public final class LoaderBridgeUploadFixtureTiming {
 
         for (int pass = 0; pass < 3; pass++) {
             for (int i = 0; i < WARMUP; i++) {
-                RuntimeGeometryPayload warmPayload = runtimeLoader.load(fixture, cacheFile, false).payload();
+                PackedMeshView warmPayload = runtimeLoader.load(fixture, cacheFile, false).payload();
                 GpuGeometryUploadPlan warmPlan = MeshForgeGpuBridge.buildUploadPlan(warmPayload);
                 simulateUpload(warmPayload, warmPlan);
             }
@@ -146,8 +146,8 @@ public final class LoaderBridgeUploadFixtureTiming {
         );
     }
 
-    private static int simulateUpload(RuntimeGeometryPayload payload, GpuGeometryUploadPlan plan) {
-        ByteBuffer vertexSrc = payload.vertexBytes().asReadOnlyBuffer();
+    private static int simulateUpload(PackedMeshView payload, GpuGeometryUploadPlan plan) {
+        ByteBuffer vertexSrc = payload.vertexBuffer().asReadOnlyBuffer();
         vertexSrc.position(0);
         ByteBuffer vertexDst = ByteBuffer.allocateDirect(plan.vertexBinding().byteSize());
         vertexDst.put(vertexSrc);

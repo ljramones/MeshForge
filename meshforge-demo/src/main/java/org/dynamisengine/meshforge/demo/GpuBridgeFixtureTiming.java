@@ -5,7 +5,7 @@ import org.dynamisengine.meshforge.api.Pipelines;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
 import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.dynamisengine.meshforge.pack.packer.RuntimeMeshPacker;
@@ -84,7 +84,7 @@ public final class GpuBridgeFixtureTiming {
                 RuntimePackPlan p = RuntimeMeshPacker.buildRuntimePlan(processed, spec);
                 RuntimePackWorkspace ws = new RuntimePackWorkspace();
                 RuntimeMeshPacker.packPlannedInto(p, ws);
-                RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromRuntimeWorkspace(p.layout(), ws);
+                PackedMeshView payload = ws.view();
                 MeshForgeGpuBridge.buildUploadPlan(payload);
             }
 
@@ -106,7 +106,7 @@ public final class GpuBridgeFixtureTiming {
                 RuntimePackWorkspace workspace = new RuntimePackWorkspace();
                 RuntimeMeshPacker.packPlannedInto(plan, workspace);
                 long t2 = System.nanoTime();
-                RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromRuntimeWorkspace(plan.layout(), workspace);
+                PackedMeshView payload = workspace.view();
                 GpuGeometryUploadPlan gpuPlan = MeshForgeGpuBridge.buildUploadPlan(payload);
                 long t3 = System.nanoTime();
 

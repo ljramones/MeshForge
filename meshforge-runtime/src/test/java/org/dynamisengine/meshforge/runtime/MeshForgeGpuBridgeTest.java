@@ -16,7 +16,7 @@ final class MeshForgeGpuBridgeTest {
         MeshData mesh = Meshes.cube(1.0f);
         PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
 
-        RuntimeGeometryPayload payload = MeshForgeGpuBridge.payloadFromPackedMesh(packed);
+        PackedMesh payload = packed;
         GpuGeometryUploadPlan plan = MeshForgeGpuBridge.buildUploadPlan(payload);
 
         assertNotNull(plan.vertexBinding());
