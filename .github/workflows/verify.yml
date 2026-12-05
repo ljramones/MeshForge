@@ -26,7 +26,7 @@ jobs:
             https://github.com/ljramones/dynamis-parent/releases/download/v1.0.1/dynamis-parent-1.0.1-maven.zip
           echo '255cb2855ca4829ac965c10b99d61c046fd1b9b4b0f46ddaaade1c54ed761bff  dynamis-parent.zip' | sha256sum --check
           unzip -q dynamis-parent.zip
-          sh dynamis-parent-1.0.1/install.sh
+          cp -R dynamis-parent-1.0.1/repository/. "$MAVEN_REPOSITORY/"
       - name: Install Vectrix 4.1.0
         working-directory: ${{ runner.temp }}
         run: |
@@ -34,7 +34,7 @@ jobs:
             https://github.com/ljramones/vectrix/releases/download/v4.1.0/vectrix-4.1.0-maven.zip
           echo 'ec7321e0e8c98859a84167aec7307f6880d1246f1b096841cee627be6c47abc8  vectrix.zip' | sha256sum --check
           unzip -q vectrix.zip
-          sh vectrix-4.1.0/install.sh
+          cp -R vectrix-4.1.0/repository/. "$MAVEN_REPOSITORY/"
       - name: Build and test the reactor
         run: mvn -B -ntp clean install
       - name: Install ripgrep for the source import check
