@@ -134,6 +134,10 @@ G0 tasks the owner finished and which remain. [Execution table](dynamis-restruct
 - Undefined frames retain MeshForge's unit fallbacks. A collinear triangle receives +Y normals
   (Vectrix returned zero). With a +Z normal and constant UVs, MeshForge returns tangent
   `(0, 1, 0, 1)`; Vectrix chose +X.
+- Open contract regression: on a unit XY triangle, uniformly scaling nondegenerate UVs by
+  2⁻³⁶ makes MeshForge 1.3.0 take the constant-UV fallback. Increasing U still points along
+  +X, while the generated tangent points along +Y. The independent normal and mirrored
+  test cases are in [Phase 9 PR #21](https://github.com/ljramones/MeshForge/pull/21).
 
 **Cleanup:**
 - Delete SceneGraph `scene-runtime`.
