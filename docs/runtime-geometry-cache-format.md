@@ -1,10 +1,12 @@
 # Runtime Geometry Cache Format
 
-## Purpose
+**Superseded by Phase 12.** AssetPipeline cooks meshes to MGI 2.0. Content verifies and loads the packed mesh, and DynamisGPU uploads it. See [Cooked geometry](../API.md#cooked-geometry) and [Phase 12](dynamis-restructure-work-order.md#phase-12-one-cooked-geometry-format-audit-b5).
+
+## Historical purpose
 
 Define a MeshForge-native binary cache for runtime-ready geometry so cold loads can bypass text parsing and most prep work.
 
-Current target flow:
+Original MFGC flow:
 
 ```text
 OBJ/other source -> realtime prep -> planned pack -> PackedMesh -> cache file
