@@ -166,3 +166,19 @@ color and material identity. [MGI wire format](docs/meshforge-mgi-v1-design.md#i
 The default alignment and built-in pack specifications use four-byte vertex alignment. Read the stride from the packed layout. The realtime position/normal/UV layout is 20 bytes when both UV components lie in [0, 1]. The runtime sidecar loader uses `Pipelines.realtime` to bake geometry.
 
 `Meshlet.vertexView()` and `triangleView()` expose read-only local topology. `MorphTarget.positionView()`, `normalView()` and `tangentView()` expose read-only float streams. Each call returns an independent buffer cursor. The optional normal and tangent streams return null when absent.
+
+### Owned and borrowed packing results
+
+`MeshPacker.pack(mesh, spec)` returns an owned `PackedMesh`. For repeated uploads,
+`RuntimeMeshPacker.packInto(mesh, spec, workspace)` and `packPlannedInto(plan, workspace)`
+return a read-only `PackedMeshView`. The next pack into that workspace replaces the view's
+contents. Call `view.copy()` before retaining it, crossing threads, or reusing the workspace
+while an upload is pending. A prepared plan snapshots the source at plan creation.
+
+Every preset, including meshlets, uses this packing path. A null index array selects a non-indexed
+draw. An empty array produces a UINT16 binding with zero indices. Index byte buffers include
+padding to a multiple of four bytes, and draw counts exclude that padding.
+
+The legacy runtime loader returns an owned `PackedMesh`. A meshlet-enabled load packs from source.
+Standalone cache writes and prebuilds reject meshlet payloads because the legacy sidecar has no
+meshlet streams.

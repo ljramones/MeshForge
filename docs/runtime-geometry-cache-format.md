@@ -7,13 +7,13 @@ Define a MeshForge-native binary cache for runtime-ready geometry so cold loads 
 Current target flow:
 
 ```text
-OBJ/other source -> realtime prep -> planned pack -> RuntimeGeometryPayload -> cache file
-cache file -> RuntimeGeometryPayload -> GpuGeometryUploadPlan
+OBJ/other source -> realtime prep -> planned pack -> PackedMesh -> cache file
+cache file -> PackedMesh -> GpuGeometryUploadPlan
 ```
 
 ## Scope (Phase E2 prototype)
 
-The prototype caches `RuntimeGeometryPayload` fields needed by `meshforge-runtime`:
+The prototype caches `PackedMesh` fields needed by `meshforge-runtime`:
 
 - vertex payload bytes
 - index payload bytes

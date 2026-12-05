@@ -62,12 +62,10 @@ public class Pack {
         System.out.println("B. same mesh, reused vs fresh workspace: differing bytes = " + diff(fromReuse, fromFresh)
             + " ; fresh vs MeshPacker = " + diff(fromFresh, fromOffline)
             + " ; padding bytes of vertex0 (reused) = " + Arrays.toString(Arrays.copyOfRange(fromReuse, 20, 32)));
-        RuntimeGeometryPayload p1 = MeshForgeGpuBridge.payloadFromRuntimeWorkspace(
-            RuntimeMeshPacker.buildRuntimePlan(small, PackSpec.realtime()).layout(), reuse);
+        var p1 = reuse.view();
         Path cdir = Files.createTempDirectory(Path.of(args[0]), "cache");
         RuntimeGeometryCacheIO.write(cdir.resolve("a.mfgc"), p1);
-        RuntimeGeometryCacheIO.write(cdir.resolve("b.mfgc"), MeshForgeGpuBridge.payloadFromRuntimeWorkspace(
-            RuntimeMeshPacker.buildRuntimePlan(small, PackSpec.realtime()).layout(), fresh));
+        RuntimeGeometryCacheIO.write(cdir.resolve("b.mfgc"), fresh.view());
         System.out.println("   cache files for identical mesh+spec identical? " + Arrays.equals(Files.readAllBytes(cdir.resolve("a.mfgc")), Files.readAllBytes(cdir.resolve("b.mfgc"))));
 
         // C. strides
@@ -81,7 +79,7 @@ public class Pack {
         System.out.println("D. max index 65535 -> " + pk.indexBuffer().type() + ", stored value=" + pk.indexBuffer().buffer().getInt(8));
         m65536.setIndices(new int[]{0, 1, 65534});
         var smallIndices = MeshPacker.pack(m65536, PackSpec.realtime());
-        GpuGeometryUploadPlan plan = MeshForgeGpuBridge.buildUploadPlan(MeshForgeGpuBridge.payloadFromPackedMesh(smallIndices));
+        GpuGeometryUploadPlan plan = MeshForgeGpuBridge.buildUploadPlan(smallIndices);
         System.out.println("   upload size for 3 " + smallIndices.indexBuffer().type() + " indices = " + plan.indexBinding().byteSize());
 
         // E. empty index array: MeshPacker vs RuntimeMeshPacker disagree on indexed-ness

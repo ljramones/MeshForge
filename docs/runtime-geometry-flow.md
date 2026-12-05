@@ -2,37 +2,35 @@
 
 ## Standalone MeshForge
 
-Depend on `org.dynamisengine:meshforge:1.3.0` for mesh creation, processing and packing. The
+Depend on `org.dynamisengine:meshforge:2.0.0-alpha.1` for mesh creation, processing and packing. The
 `meshforge-loader` module adds importers. The `meshforge-runtime` module provides
 `RuntimeGeometryLoader`, the geometry cache, and backend-neutral payloads. Each works without
 DynamisGPU or a graphics device.
 
 ```java
 var loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
-RuntimeGeometryPayload payload = loader.load(assetPath).payload();
+PackedMesh payload = loader.load(assetPath).payload();
 ```
 
 `load(assetPath)` reads the sidecar `.mfgc` if compatible, or imports, packs and caches the
-source mesh. Tooling can call `prebuild(assetPath)` ahead of time. For an existing
-`PackedMesh`, obtain the same payload type with `MeshForgeGpuBridge.payloadFromPackedMesh(packed)`.
+source mesh. Tooling can call `prebuild(assetPath)` ahead of time. The loader and
+`MeshPacker.pack` return owned `PackedMesh` instances.
 `MeshForgeGpuBridge.buildUploadPlan(payload)` reports buffer sizes, bindings and draw ranges.
 
 ## Upload with DynamisGPU
 
 MeshForge produces the same packed geometry for native Metal and Vulkan. DynamisGPU owns the single MeshForge connector and both upload executors. The application selects its device and backend. On Apple Silicon, select native Metal for the direct Apple path. Select Vulkan explicitly to exercise the Vulkan shaders and driver.
 
-Install the Vectrix 4.1.0 and MeshForge 1.3.0 Maven bundles. Use a DynamisGPU connector
-built against MeshForge 1.3.0 that maps `UNORM16x2` to `UNORM16X2` and draws the logical
-index count from four-byte-aligned index buffers. The published
-DynamisGPU 1.16.0 connector predates that mapping. Select a matching DynamisGPU backend.
-[Bundle installation and upgrade notes](releases/1.3.0.md)
+For the preview API, install the verified MeshForge 2.0.0-alpha.1 and Vectrix 4.1.0 bundles,
+and build the Phase 11 DynamisGPU connector. Released applications on MeshForge 1.3.0 use
+DynamisGPU 1.17.x. [MeshForge 1.3.0 upgrade notes](releases/1.3.0.md)
 
 | Execution path | Application dependency alongside `dynamis-gpu-meshforge` | Runtime |
 |---|---|---|
 | Native Metal | `dynamis-gpu-metal` | Apple Silicon, with the arm64 Metal bridge included in the released JAR |
 | Vulkan | `dynamis-gpu-vulkan` | A Vulkan device and loader. On macOS this path uses MoltenVK. |
 
-For CPU-only geometry, use the standalone dependencies above. For GPU uploads, the connector brings in `meshforge-runtime` and the DynamisGPU API transitively. This example selects native Metal.
+For CPU-only geometry, use the standalone dependencies above. For GPU uploads, the connector brings in `meshforge` and the DynamisGPU API transitively. This example selects native Metal.
 
 ```xml
 <dependency>
@@ -47,7 +45,7 @@ For CPU-only geometry, use the standalone dependencies above. For GPU uploads, t
 </dependency>
 ```
 
-Given a `RuntimeGeometryPayload` and the renderer's `GpuUploadExecutor`, submit the payload through
+Given a `PackedMeshView` and the renderer's `GpuUploadExecutor`, submit the payload through
 the connector. Use `new MetalGpuUploadExecutor(device)` on the owner thread of an open native
 Metal `GpuDevice`, or the existing `VulkanGpuUploadExecutor` on a Vulkan device. Metal uses a
 pooled native buffer. Reuse the Metal executor across uploads. It retains staging and at most
@@ -60,12 +58,12 @@ completes. Both backends use the same MeshForge plan adapter.
 import org.dynamisengine.gpu.api.error.GpuException;
 import org.dynamisengine.gpu.api.resource.GpuMeshResource;
 import org.dynamisengine.gpu.api.upload.GpuUploadExecutor;
-import org.dynamisengine.gpu.meshforge.MeshForgeRuntimePlanAdapter;
-import org.dynamisengine.meshforge.runtime.RuntimeGeometryPayload;
+import org.dynamisengine.gpu.meshforge.PackedMeshUploads;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 
-static GpuMeshResource upload(RuntimeGeometryPayload payload, GpuUploadExecutor executor)
+static GpuMeshResource upload(PackedMeshView payload, GpuUploadExecutor executor)
         throws GpuException {
-    return executor.upload(MeshForgeRuntimePlanAdapter.borrowPlan(payload));
+    return executor.upload(PackedMeshUploads.borrowPlan(payload));
 }
 ```
 

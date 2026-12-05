@@ -224,9 +224,6 @@ public final class PackedMesh implements PackedMeshView {
     /**
      * Immutable view of index buffer bytes and metadata.
      *
-     * @param type index element width
-     * @param buffer underlying index buffer
-     * @param indexCount number of indices in the buffer
      */
     public static final class IndexBufferView {
         private final IndexType type;
