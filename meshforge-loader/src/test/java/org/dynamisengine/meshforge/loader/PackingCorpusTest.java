@@ -13,6 +13,7 @@ import org.dynamisengine.meshforge.pack.spec.PackSpec;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Goldens from the owned packer on 9ca29ec, including descriptor, remap and triangle streams. */
 class PackingCorpusTest {
@@ -24,9 +25,14 @@ class PackingCorpusTest {
             3047767870L, 348098104L, 500668456L, 1741646302L, 2384836864L);
         check(Path.of("../fixtures/khronos/SimpleSkin/SimpleSkin.gltf"),
             2480133578L, 3198314135L, 1369600714L, 3198314135L, 503240854L);
-        // The Poser-licensed BrainStem model is supplied externally for release verification.
+    }
+
+    @Test
+    void externalBrainStemMatchesTheReference() throws Exception {
         String brainStem = System.getProperty("meshforge.test.brainStem");
-        if (brainStem != null) check(Path.of(brainStem),
+        assumeTrue(brainStem != null && !brainStem.isBlank(),
+            "Supply the licensed BrainStem fixture with -Dmeshforge.test.brainStem=<path>");
+        check(Path.of(brainStem),
             2014168657L, 3053203572L, 2676687232L, 3129040956L, 2107071109L);
     }
 
