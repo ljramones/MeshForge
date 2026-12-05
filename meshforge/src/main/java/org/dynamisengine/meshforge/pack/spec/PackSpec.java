@@ -5,6 +5,7 @@ import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -16,6 +17,36 @@ import java.util.Objects;
  * formats, optional meshlet generation, and validation behavior.
  */
 public final class PackSpec {
+    /** Deterministic hash of every packing option, independent of target insertion order. */
+    public long stableHash() {
+        long hash = 1469598103934665603L;
+        hash = fnvMix(hash, layoutMode().ordinal());
+        hash = fnvMix(hash, alignmentBytes());
+        hash = fnvMix(hash, indexPolicy().ordinal());
+        hash = fnvMix(hash, normalPacking().ordinal());
+        hash = fnvMix(hash, dropUnknownAttributes() ? 1 : 0);
+        hash = fnvMix(hash, computeBoundsIfMissing() ? 1 : 0);
+        hash = fnvMix(hash, failIfMissingNormals() ? 1 : 0);
+        hash = fnvMix(hash, failIfMissingTangents() ? 1 : 0);
+        hash = fnvMix(hash, meshletsEnabled() ? 1 : 0);
+        hash = fnvMix(hash, maxMeshletVertices());
+        hash = fnvMix(hash, maxMeshletTriangles());
+        var byKey = Comparator.comparing(AttributeKey::semantic).thenComparingInt(AttributeKey::setIndex);
+        for (var entry : targetFormats().entrySet().stream().sorted(Map.Entry.comparingByKey(byKey)).toList()) {
+            hash = fnvMix(hash, entry.getKey().semantic().ordinal());
+            hash = fnvMix(hash, entry.getKey().setIndex());
+            hash = fnvMix(hash, entry.getValue().ordinal());
+        }
+        return hash;
+    }
+
+    private static long fnvMix(long hash, int value) {
+        long v = value & 0xffffffffL;
+        hash ^= v;
+        hash *= 1099511628211L;
+        return hash;
+    }
+
     private static final PackSpec DEBUG_PRESET = builder()
         .layout(LayoutMode.INTERLEAVED)
         .alignment(4)

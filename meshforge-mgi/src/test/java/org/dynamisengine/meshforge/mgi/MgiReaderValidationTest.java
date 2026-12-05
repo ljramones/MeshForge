@@ -120,7 +120,7 @@ class MgiReaderValidationTest {
     void rejectsUnsupportedVersionOnRead() throws Exception {
         byte[] bytes = validBytes();
         // major version at byte offset 4.
-        bytes[4] = 0x02;
+        bytes[4] = 0x03;
         bytes[5] = 0x00;
         bytes[6] = 0x00;
         bytes[7] = 0x00;

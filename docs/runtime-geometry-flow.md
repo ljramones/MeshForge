@@ -2,27 +2,23 @@
 
 ## Standalone MeshForge
 
-Depend on `org.dynamisengine:meshforge:2.0.0-alpha.1` for mesh creation, processing and packing. The
-`meshforge-loader` module adds importers. The `meshforge-runtime` module provides
-`RuntimeGeometryLoader`, the geometry cache, and backend-neutral payloads. Each works without
-DynamisGPU or a graphics device.
+Use `meshforge` for geometry operations, `meshforge-loader` for importing source files, and `meshforge-mgi` for cooked geometry. These modules work on the CPU.
 
 ```java
-var loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
-PackedMesh payload = loader.load(assetPath).payload();
+var prepared = Pipelines.realtime(MeshLoaders.defaults().load(source));
+var packed = MeshPacker.pack(prepared, Packers.realtimeWithMeshlets());
+Files.write(cookedFile, MgiPackedMeshCodec.write(packed, prepared.boundsOrNull().aabb()));
+var decoded = MgiPackedMeshCodec.read(Files.readAllBytes(cookedFile));
+PackedMesh payload = decoded.mesh();
 ```
 
-`load(assetPath)` reads the sidecar `.mfgc` if compatible, or imports, packs and caches the
-source mesh. Tooling can call `prebuild(assetPath)` ahead of time. The loader and
-`MeshPacker.pack` return owned `PackedMesh` instances.
-`MeshForgeGpuBridge.buildUploadPlan(payload)` reports buffer sizes, bindings and draw ranges.
+The packed bytes, meshlets and model-space bounds travel together. The MGI reader returns independent owned storage. DynamisAssetPipeline owns incremental cooking.
 
 ## Upload with DynamisGPU
 
 MeshForge produces the same packed geometry for native Metal and Vulkan. DynamisGPU owns the single MeshForge connector and both upload executors. The application selects its device and backend. On Apple Silicon, select native Metal for the direct Apple path. Select Vulkan explicitly to exercise the Vulkan shaders and driver.
 
-For the preview API, install the verified MeshForge 2.0.0-alpha.1 and Vectrix 4.1.0 bundles,
-and build the Phase 11 DynamisGPU connector. Released applications on MeshForge 1.3.0 use
+Use matching MeshForge preview and DynamisGPU connector bundles for the packed-view API. Released applications on MeshForge 1.3.0 use
 DynamisGPU 1.17.x. [MeshForge 1.3.0 upgrade notes](releases/1.3.0.md)
 
 | Execution path | Application dependency alongside `dynamis-gpu-meshforge` | Runtime |

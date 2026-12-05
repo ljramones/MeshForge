@@ -2,7 +2,6 @@ package org.dynamisengine.meshforge.mgi;
 
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -10,7 +9,6 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.zip.CRC32C;
 
 /**
  * Package-private writer for MGI v1 static mesh geometry payloads.
@@ -60,23 +58,9 @@ final class MgiStaticMeshWriter {
             chunks.put(MgiChunkType.MESHLET_TRIANGLES, encodeLocalTriangles(meshlets));
             chunks.put(MgiChunkType.MESHLET_BOUNDS, encodeMeshletBounds(meshlets.bounds()));
         }
-        var header = new MgiHeader(MgiConstants.MAGIC, meshlets == null ? MgiVersion.V1_1 : MgiVersion.V1_2, MgiConstants.FLAG_LITTLE_ENDIAN,
-            chunks.size(), MgiConstants.HEADER_SIZE_BYTES, 1);
-        long offset = header.chunkDirectoryOffsetBytes() + (long) chunks.size() * MgiConstants.CHUNK_ENTRY_SIZE_BYTES;
-        var entries = new ArrayList<MgiChunkEntry>(chunks.size());
-        var crc = new CRC32C();
-        for (var chunk : chunks.entrySet()) {
-            crc.reset();
-            crc.update(chunk.getValue());
-            entries.add(new MgiChunkEntry(chunk.getKey().id(), offset, chunk.getValue().length, 0, (int) crc.getValue()));
-            offset += chunk.getValue().length;
-        }
-        var out = new ByteArrayOutputStream(Math.toIntExact(offset));
-        var writer = new MgiWriter();
-        writer.writeHeader(out, header);
-        writer.writeChunkDirectory(out, entries);
-        for (byte[] payload : chunks.values()) out.writeBytes(payload);
-        return out.toByteArray();
+        var buffers = new LinkedHashMap<MgiChunkType, ByteBuffer>();
+        chunks.forEach((type, bytes) -> buffers.put(type, ByteBuffer.wrap(bytes)));
+        return MgiWriter.writeChunks(meshlets == null ? MgiVersion.V1_1 : MgiVersion.V1_2, buffers);
     }
 
     static byte[] encodeMeshTable(MgiStaticMesh mesh) {

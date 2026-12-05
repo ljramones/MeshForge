@@ -32,11 +32,6 @@
         </dependency>
         <dependency>
             <groupId>org.dynamisengine</groupId>
-            <artifactId>meshforge-runtime</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.dynamisengine</groupId>
             <artifactId>meshforge-mgi</artifactId>
             <version>${project.version}</version>
         </dependency>

@@ -1,6 +1,6 @@
 # MeshForge
 
-MeshForge core is a pure Java runtime geometry subsystem for Dynamis, focused on authoring, processing, packing, cache-backed loading, and GPU upload-plan handoff.
+MeshForge core is a pure Java runtime geometry subsystem for Dynamis, focused on authoring, processing, packing, cooked MGI loading, and packed buffer handoff.
 
 It provides a clear, layered workflow:
 
@@ -396,7 +396,7 @@ Perf gate:
 ./scripts/perf-gate.sh
 ```
 
-## End-to-End Runtime Geometry Baseline
+## Historical 1.x runtime geometry baseline
 
 | Fixture | Old Total ms | New OBJ Total ms | Cache Total ms | Cache Speedup vs Old Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -408,7 +408,7 @@ Interpretation:
 
 - Cold OBJ path is roughly in line with prior totals.
 - The dominant cold-load cost is source parse/import.
-- Cache path bypasses import/prep/pack and is now the preferred runtime load path.
+- The 1.x cache timings include reading prepacked geometry.
 
 ## Runtime Geometry Doctrine
 
@@ -416,20 +416,15 @@ Interpretation:
 - `packInto(...)`: runtime workspace path
 - `packPlannedInto(...)`: preferred repeated-runtime path
 
-Canonical loader usage:
+Load cooked geometry with `meshforge-mgi`:
 
 ```java
-RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
-RuntimeGeometryLoader.Result loaded = loader.load(assetPath);
-RuntimeGeometryLoader.PrebuildResult prebuilt = loader.prebuild(assetPath);
-PackedMesh payload = loaded.payload();
+var cooked = MgiPackedMeshCodec.read(Files.readAllBytes(assetPath));
+PackedMesh packed = cooked.mesh();
+Aabbf bounds = cooked.bounds();
 ```
 
-Runtime flow references:
-
-- `docs/runtime-geometry-flow.md`
-- `docs/runtime-geometry-cache-lifecycle.md`
-- `docs/meshforge-v1-architecture.md`
+See [the packing and cooked geometry API](API.md#cooked-geometry).
 
 v2 planning references:
 
@@ -439,16 +434,11 @@ v2 planning references:
 
 ---
 
-# Current Scope (v1)
+# Current scope
 
 - Editable mesh model (`MeshData`)
 - Core processing ops (weld, normals, tangents, bounds, topology cleanup)
 - Packing tiers (`pack`, `packInto`, `packPlannedInto`)
-- Runtime geometry cache (`.mfgc`) with validation + load-or-build lifecycle
-- Canonical runtime loader + prebuild support
+- Cooked MGI with owned vertex, index and meshlet streams
 - Backend-neutral packed buffers and draw ranges for downstream upload
-- Multi-module structure (`meshforge`, `meshforge-loader`, `meshforge-runtime`, `meshforge-demo`)
-
-## Status
-
-MeshForge v1 runtime geometry infrastructure is complete and stable.
+- Multi-module structure (`meshforge`, `meshforge-loader`, `meshforge-mgi`, `meshforge-demo`)

@@ -14,6 +14,9 @@ import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
 
 /** Realtime preparation presets. Each preset returns independently editable geometry. */
 public final class Pipelines {
+    /** Revision of the preparation and packing algorithms used in cooked asset stamps. */
+    public static final int BAKE_VERSION = 12;
+
     private Pipelines() {}
 
     enum Condition {
@@ -55,6 +58,11 @@ public final class Pipelines {
     /** Includes the ordered conditions and configured identities of the actual realtime operations. */
     public static String realtimeIdentity() {
         return REALTIME.stream().map(Step::identity).collect(Collectors.joining(";"));
+    }
+
+    /** Identity of the ordered operations in the ordinary fast preparation preset. */
+    public static String realtimeFastIdentity() {
+        return FAST.stream().map(Step::identity).collect(Collectors.joining(";"));
     }
 
     /** Import-time preparation, including weld and vertex-cache optimization. */

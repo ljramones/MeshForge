@@ -7,6 +7,9 @@ import org.dynamisengine.meshforge.core.bounds.Aabbf;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.junit.jupiter.api.Test;
+import org.dynamisengine.meshforge.pack.spec.PackSpec;
+import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
+import org.dynamisengine.meshforge.core.attr.VertexFormat;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -19,7 +22,11 @@ class MgiPackedMeshCodecTest {
 
     @Test void cookedBytesRoundTripDirectPackingAndOwnTheirStorage() throws Exception {
         var mesh = Pipelines.realtime(Meshes.cube(1));
-        for (var spec : List.of(Packers.debug(), Packers.realtime(), Packers.realtimeWithMeshlets())) {
+        mesh.setSubmeshes(List.of(new org.dynamisengine.meshforge.core.mesh.Submesh(0, 18, "oak"),
+            new org.dynamisengine.meshforge.core.mesh.Submesh(18, 18, 2)));
+        for (var spec : List.of(Packers.debug(), Packers.realtime(), Packers.realtimeWithMeshlets(),
+                PackSpec.builder().target(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
+                    .indexPolicy(PackSpec.IndexPolicy.FORCE_32).build())) {
             var original = MeshPacker.pack(mesh, spec);
             byte[] bytes = MgiPackedMeshCodec.write(original, bounds);
             assertEquals(new MgiVersion(2, 0), new MgiReader().read(bytes).header().version());
@@ -53,5 +60,31 @@ class MgiPackedMeshCodecTest {
             assertEquals(packed.submeshes(), result.submeshes());
         }
     }
-}
+    @Test
+    void emptyMeshPreservesAbsentBounds() throws Exception {
+        var template = MeshPacker.pack(Pipelines.realtime(Meshes.cube(1)), Packers.realtime());
+        var empty = new PackedMesh(template.layout(), ByteBuffer.allocate(0), null, List.of());
+        var decoded = MgiPackedMeshCodec.read(MgiPackedMeshCodec.write(empty, null));
+        assertNull(decoded.bounds());
+        assertEquals(0, decoded.mesh().vertexCount());
+    }
 
+    @Test
+    void detectsDamagedCookedStream() throws Exception {
+        var packed = MeshPacker.pack(Pipelines.realtime(Meshes.cube(1)), Packers.realtime());
+        var file = MgiPackedMeshCodec.write(packed, bounds);
+        file[file.length - 1] ^= 1;
+        assertThrows(MgiValidationException.class, () -> MgiPackedMeshCodec.read(file));
+    }
+
+    @Test
+    void cookingIdentitiesIncludeOperationsAndTargetFormats() {
+        assertNotEquals(Pipelines.realtimeIdentity(), Pipelines.realtimeFastIdentity());
+        var a = PackSpec.builder().target(AttributeSemantic.POSITION, 0, VertexFormat.F32x3)
+            .target(AttributeSemantic.UV, 0, VertexFormat.F32x2).build();
+        var b = PackSpec.builder().target(AttributeSemantic.UV, 0, VertexFormat.F32x2)
+            .target(AttributeSemantic.POSITION, 0, VertexFormat.F32x3).build();
+        assertEquals(a.stableHash(), b.stableHash());
+        assertNotEquals(a.stableHash(), Packers.realtimeWithMeshlets().stableHash());
+    }
+}

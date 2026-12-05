@@ -33,7 +33,7 @@ Last updated 2026-12-04
 
 - `docs/loader-roadmap.md` - implemented vs placeholder loader formats
 - `docs/mesh-fixtures.md` - fixture sources and repository layout
-- `docs/runtime-geometry-cache-lifecycle.md` - `.mfgc` placement, validation, and rebuild policy
+- `docs/runtime-geometry-cache-lifecycle.md` - historical 1.x sidecar placement, validation and rebuild policy
 - `docs/runtime-geometry-flow.md` - canonical loader -> payload -> upload-plan engine flow
 - `docs/stress-guarantees.md` - stress/fuzz guardrails and failure contract
 

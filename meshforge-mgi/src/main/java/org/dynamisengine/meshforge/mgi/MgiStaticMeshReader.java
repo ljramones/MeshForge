@@ -33,6 +33,7 @@ final class MgiStaticMeshReader {
 
         MgiReader reader = new MgiReader();
         MgiFile file = reader.read(bytes);
+        if (file.header().version().major() != 1) throw new MgiValidationException("Expected MGI authoring streams");
 
         if (file.header().meshCount() != 1) throw new MgiValidationException("Expected one static mesh");
         Map<MgiChunkType, MgiChunkEntry> byType = new EnumMap<>(MgiChunkType.class);

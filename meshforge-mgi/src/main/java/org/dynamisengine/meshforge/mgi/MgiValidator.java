@@ -24,7 +24,7 @@ public final class MgiValidator {
         if (header.chunkCount() != chunks.size()) {
             throw new MgiValidationException("chunkCount/header mismatch");
         }
-        if (!header.version().isCompatibleWith(MgiConstants.MIN_SUPPORTED_VERSION, MgiConstants.MAX_SUPPORTED_VERSION)) {
+        if (!header.version().equals(MgiVersion.V2_0) && !header.version().isCompatibleWith(MgiVersion.V1_0, MgiVersion.V1_2)) {
             throw new MgiValidationException(
                 "unsupported version: " + header.version().major() + "." + header.version().minor()
             );
@@ -69,7 +69,8 @@ public final class MgiValidator {
         }
 
         for (MgiChunkType required : MgiChunkType.values()) {
-            if (required.required() && !seenKnown.contains(required)) {
+            boolean needsBounds = header.version().equals(MgiVersion.V2_0) && required == MgiChunkType.BOUNDS;
+            if ((required.required() || needsBounds) && !seenKnown.contains(required)) {
                 throw new MgiValidationException("missing required chunk: " + required);
             }
         }

@@ -104,7 +104,7 @@ MeshForge texture coordinates use a **top-left image origin**. U increases to th
 increases downward. glTF and GLB already use this convention. The OBJ loader converts `vt`,
 the PLY loader converts the selected UV pair, and OFF variants with the `ST` prefix convert
 their texture coordinates to `(u, 1 - v)`. Coordinates outside [0, 1] retain their tiling.
-Supply top-left UVs when creating `MeshData` directly. Packing, MGI and runtime caches preserve
+Supply top-left UVs when creating `MeshData` directly. Packing and MGI preserve
 that orientation for Vulkan and Metal.
 
 Reconstruct the bitangent with glTF’s rule, `B = cross(N, T.xyz) * T.w`. Generated
@@ -152,12 +152,9 @@ Call `Ops.validate()` on the input to diagnose non-orthogonal authored frames be
 - `docs/meshforge-architecture.md`
 - `docs/stress-guarantees.md`
 
-The optional `org.dynamisengine:meshforge-runtime:1.3.0` module provides runtime payloads and cache I/O. [1.3.0 upgrade notes](docs/releases/1.3.0.md)
+### Cooked geometry
 
-On current main, `RuntimeGeometryLoader` writes cache v6 next to the complete source filename
-(for example `mesh.obj.mfgc`). The current bake version is 12. A change in source or external buffer size or timestamp,
-registry identity, prep operations or pack spec triggers a rebuild. `load` returns usable
-geometry even if persistence fails. `prebuild` reports the write failure. [Cache lifecycle](docs/runtime-geometry-cache-lifecycle.md)
+`MgiPackedMeshCodec.write(packed, bounds)` writes MGI 2.0 from a packed view, including its layout, aligned GPU streams, typed material ranges, model-space AABB and optional meshlets. `MgiPackedMeshCodec.read(bytes)` returns an owned `PackedMesh` and its bounds. The manifest type is `mesh.mgi.v2`. Use `Pipelines.BAKE_VERSION`, the selected preset's operation identity and `PackSpec.stableHash()` when tracking cooked assets.
 
 `MgiMeshDataCodec` writes MGI 1.2 for meshlets and 1.1 for ordinary geometry, and reads 1.0 through 1.2. Invalid binary input raises
 `MgiValidationException`, a `RuntimeException`. Version 1.1 preserves skinning, tangents,
@@ -165,7 +162,7 @@ color and material identity. [MGI wire format](docs/meshforge-mgi-v1-design.md#i
 
 ## Realtime packing and immutable streams
 
-The default alignment and built-in pack specifications use four-byte vertex alignment. Read the stride from the packed layout. The realtime position/normal/UV layout is 20 bytes when both UV components lie in [0, 1]. The runtime sidecar loader uses `Pipelines.realtime` to bake geometry.
+The default alignment and built-in pack specifications use four-byte vertex alignment. Read the stride from the packed layout. The realtime position/normal/UV layout is 20 bytes when both UV components lie in [0, 1].
 
 `Meshlet.vertexView()` and `triangleView()` expose read-only local topology. `MorphTarget.positionView()`, `normalView()` and `tangentView()` expose read-only float streams. Each call returns an independent buffer cursor. The optional normal and tangent streams return null when absent.
 
@@ -180,7 +177,3 @@ while an upload is pending. A prepared plan snapshots the source at plan creatio
 Every preset, including meshlets, uses this packing path. A null index array selects a non-indexed
 draw. An empty array produces a UINT16 binding with zero indices. Index byte buffers include
 padding to a multiple of four bytes, and draw counts exclude that padding.
-
-The legacy runtime loader returns an owned `PackedMesh`. A meshlet-enabled load packs from source.
-Standalone cache writes and prebuilds reject meshlet payloads because the legacy sidecar has no
-meshlet streams.

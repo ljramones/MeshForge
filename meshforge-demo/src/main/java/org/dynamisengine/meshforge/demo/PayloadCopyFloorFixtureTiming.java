@@ -3,8 +3,6 @@ package org.dynamisengine.meshforge.demo;
 import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.api.Pipelines;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
-import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
-import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
 import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.mgi.MgiMeshDataCodec;
@@ -117,7 +115,6 @@ public final class PayloadCopyFloorFixtureTiming {
         RuntimeMeshPacker.packPlannedInto(plan, workspace);
 
         PackedMeshView payload = workspace.view();
-        GpuGeometryUploadPlan uploadPlan = MeshForgeGpuBridge.buildUploadPlan(payload);
 
         ByteBuffer vertexSrcTemplate = payload.vertexBuffer().asReadOnlyBuffer();
         vertexSrcTemplate.position(0);
@@ -126,8 +123,8 @@ public final class PayloadCopyFloorFixtureTiming {
             indexSrcTemplate.position(0);
         }
 
-        int vertexBytes = uploadPlan.vertexBinding().byteSize();
-        int indexBytes = uploadPlan.indexBinding() == null ? 0 : uploadPlan.indexBinding().byteSize();
+        int vertexBytes = payload.vertexBuffer().remaining();
+        int indexBytes = payload.indexType() == null ? 0 : payload.indexBytes().remaining();
         int totalBytes = vertexBytes + indexBytes;
 
         ByteBuffer vertexDst = ByteBuffer.allocateDirect(vertexBytes);

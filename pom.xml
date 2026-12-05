@@ -45,7 +45,6 @@
         <module>meshforge</module>
         <module>meshforge-loader</module>
         <module>meshforge-mgi</module>
-        <module>meshforge-runtime</module>
         <module>meshforge-demo</module>
     </modules>
 
