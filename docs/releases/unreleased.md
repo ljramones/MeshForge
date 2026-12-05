@@ -6,3 +6,19 @@ Bake 10 regenerates tangents with a UV-scale-relative cutoff. Independent change
 units preserve the degeneracy test. A near-collinear UV face no longer contaminates a shared
 vertex's tangent, and constant-U and collinear UVs keep their perpendicular fallback. Existing
 runtime caches rebuild on first load. Regenerate cooked assets that need these corrected frames.
+
+Bake 11 uses a bounds-relative weld tolerance in the full realtime preset. Its cache key
+includes the operation identities and conditions from the executable plan. The unchanged
+golden OBJ has CRC32C 2227128858. Pipelines return independent geometry. Callers handing
+over editable input can use `MeshPipeline.runOwned`. Use `RealtimeOptions.builder()` for
+the trusted fast preset and `MeshLoaders.defaults()` for built-in loaders. Custom registries
+supply a stable identity to `build(String)`.
+
+For the same source files, the full realtime weld produces these vertex counts.
+
+| Asset | Loaded | Bake 10 after weld | Bake 11 after weld | Bake 10 final | Bake 11 final |
+|---|---:|---:|---:|---:|---:|
+| Sponza | 192,856 | 192,856 | 192,856 | 192,332 | 192,332 |
+| RevitHouse | 1,242,180 | 249,283 | 248,384 | 326,052 | 325,341 |
+| xyzrgb_dragon | 125,066 | 125,066 | 125,066 | 130,574 | 130,574 |
+| BrainStem | 34,159 | 32,561 | 32,561 | 32,561 | 32,561 |

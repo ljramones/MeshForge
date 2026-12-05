@@ -67,7 +67,7 @@ public final class PayloadCopyFloorFixtureTiming {
             return;
         }
 
-        MeshLoaders loaders = MeshLoaders.defaultsFast();
+        MeshLoaders loaders = MeshLoaders.defaults();
         MgiMeshDataCodec codec = new MgiMeshDataCodec();
         PackSpec spec = Packers.realtime();
 

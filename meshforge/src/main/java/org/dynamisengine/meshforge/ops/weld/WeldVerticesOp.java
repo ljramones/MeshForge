@@ -19,7 +19,8 @@ import java.util.List;
  * Only surviving representatives participate in later distance comparisons.
  */
 public final class WeldVerticesOp implements MeshOp {
-    private final float epsilon;
+    private final float tolerance;
+    private final boolean relativeToBounds;
     private static final ThreadLocal<java.lang.ref.WeakReference<WeldWorkBuffers>> WORK_BUFFERS = new ThreadLocal<>();
 
     /**
@@ -27,10 +28,25 @@ public final class WeldVerticesOp implements MeshOp {
      * @param epsilon parameter value
      */
     public WeldVerticesOp(float epsilon) {
+        this(epsilon, false);
+    }
+
+    /** Uses the factor times max(1, the finite XYZ bounds diagonal) as the positional tolerance. */
+    public static WeldVerticesOp relativeToBounds(float factor) {
+        return new WeldVerticesOp(factor, true);
+    }
+
+    private WeldVerticesOp(float epsilon, boolean relativeToBounds) {
         if (!(epsilon > 0) || !Float.isFinite(epsilon)) {
             throw new IllegalArgumentException("epsilon must be > 0");
         }
-        this.epsilon = epsilon;
+        this.tolerance = epsilon;
+        this.relativeToBounds = relativeToBounds;
+    }
+
+    @Override
+    public String identity() {
+        return MeshOp.super.identity() + "(" + (relativeToBounds ? "relative=" : "absolute=") + tolerance + ")";
     }
 
     @Override
@@ -43,6 +59,7 @@ public final class WeldVerticesOp implements MeshOp {
     public MeshData apply(MeshData mesh, MeshContext context) {
         int[] indices = mesh.indicesOrNull();
         if (indices == null || indices.length == 0) {
+            publishIdentity(context, new int[mesh.vertexCount()]);
             return mesh;
         }
 
@@ -54,7 +71,8 @@ public final class WeldVerticesOp implements MeshOp {
         }
 
         int vertexCount = mesh.vertexCount();
-        double epsilonSquared = (double) epsilon * epsilon;
+        double epsilon = relativeToBounds ? tolerance * Math.max(1.0, diagonal(pos, posComps)) : tolerance;
+        double epsilonSquared = epsilon * epsilon;
         double maxCoordinate = 0;
         for (int i = 0; i < pos.length; i += posComps) {
             if (!Float.isFinite(pos[i]) || !Float.isFinite(pos[i + 1]) || !Float.isFinite(pos[i + 2])) continue;
@@ -62,7 +80,9 @@ public final class WeldVerticesOp implements MeshOp {
                 maxCoordinate = Math.max(maxCoordinate, Math.abs(pos[i + axis]));
             }
         }
-        double width = Math.max(epsilon, Math.scalb(maxCoordinate, -20));
+        // A bounds-relative epsilon is one millionth of the mesh extent. Wider cells
+        // keep isolated vertices away from cell borders, reducing empty neighbor probes.
+        double width = Math.max(relativeToBounds ? 16 * epsilon : epsilon, Math.scalb(maxCoordinate, -20));
         int capacity = tableCapacityFor(Math.multiplyExact(vertexCount, 2));
         int mask = capacity - 1;
         var cached = WORK_BUFFERS.get();
@@ -125,6 +145,7 @@ public final class WeldVerticesOp implements MeshOp {
             }
         }
         if (!changed) {
+            publishIdentity(context, representative);
             return mesh;
         }
 
@@ -146,7 +167,31 @@ public final class WeldVerticesOp implements MeshOp {
         }
         MeshData compacted = CompactVerticesOp.reorderAndCompact(mesh, remapped, oldToNew, kept);
         compacted.setBounds(null);
+        for (int vertex = 0; vertex < vertexCount; vertex++) {
+            representative[vertex] = oldToNew[representative[vertex]];
+        }
+        context.put("weld.vertexRemap", representative);
         return RemoveDegeneratesOp.removeCollapsed(compacted);
+    }
+
+    private static void publishIdentity(MeshContext context, int[] remap) {
+        java.util.Arrays.setAll(remap, i -> i);
+        context.put("weld.vertexRemap", remap);
+    }
+
+    private static double diagonal(float[] positions, int stride) {
+        float minX = Float.POSITIVE_INFINITY, minY = minX, minZ = minX;
+        float maxX = Float.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
+        for (int i = 0; i < positions.length; i += stride) {
+            float x = positions[i], y = positions[i + 1], z = positions[i + 2];
+            if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)) continue;
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+            minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+        }
+        if (minX > maxX) return 0;
+        double dx = (double) maxX - minX, dy = (double) maxY - minY, dz = (double) maxZ - minZ;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     private static int tableCapacityFor(int minEntries) {

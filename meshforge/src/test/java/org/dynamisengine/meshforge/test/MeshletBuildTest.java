@@ -48,7 +48,7 @@ class MeshletBuildTest {
     @Test
     void packRetainsCompatibleOpPartition() {
         var m = mesh(4, new int[]{0,1,2, 2,1,3}, VertexFormat.F32x3, List.of());
-        MeshPipeline.run(m, Ops.clusterizeMeshlets(3, 1));
+        m = MeshPipeline.run(m, Ops.clusterizeMeshlets(3, 1));
         assertEquals(2, MeshPacker.pack(m, PackSpec.realtimeWithMeshlets()).meshletsOrNull().meshletCount());
     }
 
@@ -72,7 +72,7 @@ class MeshletBuildTest {
     @Test
     void mortonOrderingMovesWholeStoredClusters() {
         var m = mesh(4, new int[]{0,1,2, 2,1,3}, VertexFormat.F32x3, List.of());
-        MeshPipeline.run(m, Ops.clusterizeMeshlets(3,1), Ops.optimizeMeshletOrder());
+        m = MeshPipeline.run(m, Ops.clusterizeMeshlets(3,1), Ops.optimizeMeshletOrder());
         assertNotNull(m.meshletPartitionOrNull());
         assertEquals(2, MeshPacker.pack(m, PackSpec.realtimeWithMeshlets()).meshletsOrNull().meshletCount());
     }

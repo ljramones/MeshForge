@@ -55,7 +55,7 @@ public final class GpuBridgeFixtureTiming {
             return;
         }
 
-        MeshLoaders loaders = MeshLoaders.defaultsFast();
+        MeshLoaders loaders = MeshLoaders.defaults();
         PackSpec spec = Packers.realtime();
 
         System.out.println("| Fixture | Plan Build ms | Planned Pack ms | Upload Plan ms | End-to-End ms | Triangles |");

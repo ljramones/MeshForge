@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class GridTangentGoldenTest {
     @Test
     void preservesEveryBitOfTheRichBenchmarkGrid() {
-        var mesh = MeshPipeline.run(BenchmarkFixtures.createRichGrid(256, 256), Ops.tangents());
+        var mesh = MeshPipeline.runOwned(BenchmarkFixtures.createRichGrid(256, 256), Ops.tangents());
         var crc = new CRC32C();
         var indices = mesh.indicesOrNull();
         var words = ByteBuffer.allocate(indices.length * Integer.BYTES);

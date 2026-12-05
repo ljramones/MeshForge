@@ -47,7 +47,7 @@ public final class VertexSchema {
      * @return resulting value
      */
     public Set<Map.Entry<AttributeKey, VertexFormat>> entries() {
-        return Collections.unmodifiableSet(formats.entrySet());
+        return Collections.unmodifiableMap(formats).entrySet();
     }
 
     /**

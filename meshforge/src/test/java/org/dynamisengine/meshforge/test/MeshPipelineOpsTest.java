@@ -297,7 +297,7 @@ class MeshPipelineOpsTest {
             List.of(new Submesh(0, 3, "m"))
         );
 
-        MeshData out = MeshPipeline.run(mesh, Ops.triangulate());
+        MeshData out = MeshPipeline.runOwned(mesh, Ops.triangulate());
         assertSame(mesh, out);
         assertArrayEquals(new int[] {0, 1, 2}, out.indicesOrNull());
         assertEquals(1, out.submeshes().size());

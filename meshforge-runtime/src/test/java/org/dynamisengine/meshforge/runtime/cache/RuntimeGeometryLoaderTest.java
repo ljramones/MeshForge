@@ -66,9 +66,9 @@ final class RuntimeGeometryLoaderTest {
     void equivalentCustomRegistriesReusePersistedBake(@TempDir Path dir) throws Exception {
         var file = writeMinimalObj(dir.resolve("asset.obj"));
         var first = MeshLoaders.builder().register("obj", org.dynamisengine.meshforge.loader.MeshLoaderFactory.obj())
-            .register("gltf", new org.dynamisengine.meshforge.loader.GltfMeshLoader()).build();
+            .register("gltf", new org.dynamisengine.meshforge.loader.GltfMeshLoader()).build("custom/1");
         var reopened = MeshLoaders.builder().register("gltf", new org.dynamisengine.meshforge.loader.GltfMeshLoader())
-            .register("obj", org.dynamisengine.meshforge.loader.MeshLoaderFactory.obj()).build();
+            .register("obj", org.dynamisengine.meshforge.loader.MeshLoaderFactory.obj()).build("custom/1");
         assertEquals(RuntimeGeometryLoader.Source.REBUILT, new RuntimeGeometryLoader(first, Packers.realtimeFast()).load(file).source());
         assertEquals(RuntimeGeometryLoader.Source.CACHE, new RuntimeGeometryLoader(reopened, Packers.realtimeFast()).load(file).source());
     }
@@ -97,7 +97,7 @@ final class RuntimeGeometryLoaderTest {
     @Test
     void loadOrBuildUsesCacheOnSecondCall(@TempDir Path dir) throws Exception {
         Path source = writeMinimalObj(dir.resolve("triangle.obj"));
-        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtimeFast());
+        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtimeFast());
 
         RuntimeGeometryLoader.Result first = loader.load(source);
         RuntimeGeometryLoader.Result second = loader.load(source);
@@ -110,7 +110,7 @@ final class RuntimeGeometryLoaderTest {
     @Test
     void loadOrBuildRebuildsWhenSourceIsNewer(@TempDir Path dir) throws Exception {
         Path source = writeMinimalObj(dir.resolve("triangle.obj"));
-        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtimeFast());
+        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtimeFast());
 
         loader.load(source);
         Files.setLastModifiedTime(source, FileTime.from(Instant.now().plusSeconds(2)));
@@ -122,7 +122,7 @@ final class RuntimeGeometryLoaderTest {
     @Test
     void loadOrBuildHonorsForceRebuild(@TempDir Path dir) throws Exception {
         Path source = writeMinimalObj(dir.resolve("triangle.obj"));
-        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtimeFast());
+        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtimeFast());
 
         loader.load(source);
         RuntimeGeometryLoader.Result forced = loader.load(source, true);
@@ -133,7 +133,7 @@ final class RuntimeGeometryLoaderTest {
     @Test
     void prebuildCreatesThenReusesCache(@TempDir Path dir) throws Exception {
         Path source = writeMinimalObj(dir.resolve("triangle.obj"));
-        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtimeFast());
+        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtimeFast());
 
         RuntimeGeometryLoader.PrebuildResult first = loader.prebuild(source);
         RuntimeGeometryLoader.PrebuildResult second = loader.prebuild(source);
@@ -146,7 +146,7 @@ final class RuntimeGeometryLoaderTest {
     @Test
     void prebuildRebuildsWhenSourceIsNewer(@TempDir Path dir) throws Exception {
         Path source = writeMinimalObj(dir.resolve("triangle.obj"));
-        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtimeFast());
+        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtimeFast());
 
         loader.prebuild(source);
         Files.setLastModifiedTime(source, FileTime.from(Instant.now().plusSeconds(2)));

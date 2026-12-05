@@ -9,10 +9,17 @@ import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
 /** Area-weighted normals, shared across exact position matches within the angle threshold. */
 public final class RecalculateNormalsOp implements MeshOp {
+    private final float angle;
     private final double cosine;
 
     public RecalculateNormalsOp(float angleThresholdDeg) {
-        cosine = Math.cos(Math.toRadians(Math.clamp(angleThresholdDeg, 0, 180)));
+        angle = Math.clamp(angleThresholdDeg, 0, 180);
+        cosine = Math.cos(Math.toRadians(angle));
+    }
+
+    @Override
+    public String identity() {
+        return MeshOp.super.identity() + "(degrees=" + angle + ")";
     }
 
     @Override

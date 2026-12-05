@@ -2,6 +2,8 @@ package org.dynamisengine.meshforge.demo;
 
 import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.api.Pipelines;
+import org.dynamisengine.meshforge.api.RealtimeOptions;
+import org.dynamisengine.meshforge.api.RuntimeStageProfile;
 import org.dynamisengine.meshforge.core.attr.AttributeKey;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
@@ -85,7 +87,7 @@ public final class PrepQueueTransferTtfuFixtureTiming {
             return;
         }
 
-        MeshLoaders loaders = MeshLoaders.defaultsFast();
+        MeshLoaders loaders = MeshLoaders.defaults();
         PackSpec spec = Packers.realtime();
 
         List<Row> rows = new ArrayList<>();
@@ -226,16 +228,15 @@ public final class PrepQueueTransferTtfuFixtureTiming {
                 }
                 long tLoadOrClone = System.nanoTime();
 
-                Pipelines.RuntimeStageProfile pipelineProfile = new Pipelines.RuntimeStageProfile();
+                RuntimeStageProfile pipelineProfile = new RuntimeStageProfile();
                 MeshData processed;
                 if (mode == Mode.MGI_TRUSTED_FAST && runtimeDecoded != null) {
                     processed = Pipelines.realtimeFastProfiled(
                         loaded,
                         pipelineProfile,
-                        true,
-                        runtimeDecoded.trustedCanonical(),
-                        runtimeDecoded.degenerateFree(),
-                        runtimeDecoded.hasPrebakedBounds()
+                        RealtimeOptions.builder().trustPreprocessed(true)
+                            .trustedCanonical(runtimeDecoded.trustedCanonical()).degenerateFree(runtimeDecoded.degenerateFree())
+                            .hasPrebakedBounds(runtimeDecoded.hasPrebakedBounds()).build()
                     );
                 } else {
                     processed = Pipelines.realtimeFastProfiled(loaded, pipelineProfile);

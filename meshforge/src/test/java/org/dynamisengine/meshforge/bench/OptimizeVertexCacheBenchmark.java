@@ -46,7 +46,7 @@ public class OptimizeVertexCacheBenchmark {
 
     @Benchmark
     public double optimizeAndMeasureAcmr(BenchState state) {
-        MeshData optimized = MeshPipeline.run(state.working, Ops.optimizeVertexCache());
+        MeshData optimized = MeshPipeline.runOwned(state.working, Ops.optimizeVertexCache());
         return CacheMetrics.acmr(optimized.indicesOrNull(), 32);
     }
 }

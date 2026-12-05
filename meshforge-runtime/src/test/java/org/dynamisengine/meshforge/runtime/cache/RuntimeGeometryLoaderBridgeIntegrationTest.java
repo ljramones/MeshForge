@@ -21,7 +21,7 @@ final class RuntimeGeometryLoaderBridgeIntegrationTest {
     @Test
     void cacheHitPayloadBuildsConsistentUploadPlan(@TempDir Path dir) throws Exception {
         Path source = writeMinimalObj(dir.resolve("triangle.obj"));
-        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtimeFast());
+        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtimeFast());
 
         RuntimeGeometryLoader.Result first = loader.load(source);
         RuntimeGeometryLoader.Result second = loader.load(source);

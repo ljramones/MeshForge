@@ -35,18 +35,18 @@ class FixturePerformanceTest {
         uv.set2f(1, 1, 0);
         uv.set2f(2, 0, 1);
         var op = Ops.tangents();
-        MeshPipeline.run(m, op);
+        MeshPipeline.runOwned(m, op);
         long start = allocated();
-        MeshPipeline.run(m, op);
+        MeshPipeline.runOwned(m, op);
         long bytes = allocated() - start;
         assertTrue(bytes < 8192, () -> "Allocated " + bytes + " bytes on a warmed three-vertex mesh");
     }
 
     @Test
     void cacheOptimizationUsesLinearWorkspace() throws Exception {
-        var dragon = MeshLoaders.defaultsFast().load(Path.of("../fixtures/baseline/xyzrgb_dragon.obj"));
+        var dragon = MeshLoaders.defaults().load(Path.of("../fixtures/baseline/xyzrgb_dragon.obj"));
         long before = allocated();
-        var result = MeshPipeline.run(dragon, Ops.optimizeVertexCache());
+        var result = MeshPipeline.runOwned(dragon, Ops.optimizeVertexCache());
         long bytes = allocated() - before;
         assertEquals(dragon.indicesOrNull().length, result.indicesOrNull().length);
         assertTrue(bytes < 45L * dragon.indicesOrNull().length, "Allocated " + bytes);
@@ -54,9 +54,9 @@ class FixturePerformanceTest {
 
     @Test
     void smoothNormalsUseFlatWorkspace() throws Exception {
-        var dragon = MeshLoaders.defaultsFast().load(Path.of("../fixtures/baseline/xyzrgb_dragon.obj"));
+        var dragon = MeshLoaders.defaults().load(Path.of("../fixtures/baseline/xyzrgb_dragon.obj"));
         long before = allocated();
-        var result = MeshPipeline.run(dragon, Ops.normals(180));
+        var result = MeshPipeline.runOwned(dragon, Ops.normals(180));
         long bytes = allocated() - before;
         assertEquals(dragon.vertexCount(), result.vertexCount());
         assertTrue(bytes < 100L * dragon.vertexCount(), "Allocated " + bytes);

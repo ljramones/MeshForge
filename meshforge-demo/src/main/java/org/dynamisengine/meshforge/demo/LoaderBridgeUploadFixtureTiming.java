@@ -59,7 +59,7 @@ public final class LoaderBridgeUploadFixtureTiming {
             return;
         }
 
-        MeshLoaders loaders = MeshLoaders.defaultsFast();
+        MeshLoaders loaders = MeshLoaders.defaults();
         PackSpec spec = Packers.realtime();
         RuntimeGeometryLoader runtimeLoader = new RuntimeGeometryLoader(loaders, spec);
         if (cacheDir != null) {

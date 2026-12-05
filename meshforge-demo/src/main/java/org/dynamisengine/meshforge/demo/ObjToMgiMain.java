@@ -61,7 +61,7 @@ public final class ObjToMgiMain {
             return;
         }
 
-        MeshLoaders loaders = MeshLoaders.defaultsFast();
+        MeshLoaders loaders = MeshLoaders.defaults();
         MgiMeshDataCodec codec = new MgiMeshDataCodec();
 
         int converted = 0;

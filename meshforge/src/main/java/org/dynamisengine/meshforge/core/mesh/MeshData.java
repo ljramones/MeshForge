@@ -121,6 +121,15 @@ public final class MeshData {
         }
     }
 
+    /** Copies all editable geometry. Immutable bounds, morph streams and meshlets may be shared. */
+    public MeshData copy() {
+        MeshData copy = new MeshData(topology, schema, vertexCount, indices, submeshes, morphTargets);
+        attributes.forEach((key, storage) -> storage.copyInto(copy.attributes.get(key)));
+        copy.bounds = bounds;
+        copy.meshletPartition = meshletPartition;
+        return copy;
+    }
+
     /**
      * Returns schema.
      * @return resulting value

@@ -133,7 +133,7 @@ public class Compare {
 
     public static void main(String[] args) throws Exception {
         for (String file : args) {
-            MeshData src = MeshLoaders.defaultsFast().load(Path.of(file));
+            MeshData src = MeshLoaders.defaults().load(Path.of(file));
             int[] idx = src.indicesOrNull();
             int vc = src.vertexCount();
             float[] pos = positions(src);
@@ -143,7 +143,7 @@ public class Compare {
 
             // MeshForge: full op (reorders triangles + vertices, computes its own metrics) and algorithm alone.
             MeshData[] mfHolder = new MeshData[1];
-            double mfOpMs = medianMs(() -> mfHolder[0] = MeshPipeline.run(src, Ops.optimizeVertexCache()));
+            double mfOpMs = medianMs(() -> mfHolder[0] = MeshPipeline.runOwned(src, Ops.optimizeVertexCache()));
             double mfAlgoMs = medianMs(() -> OptimizeVertexCacheOp.optimizeOrder(idx, vc, 32));
             MeshData mf = mfHolder[0];
             System.out.println("  MeshForge cache  : " + analyze(mf.indicesOrNull(), positions(mf), mf.vertexCount()));
@@ -157,7 +157,7 @@ public class Compare {
             System.out.printf("  time (ms, median): MeshForge op=%.1f (algorithm only=%.1f) | meshopt cache+fetch=%.1f | +overdraw=%.1f%n",
                 mfOpMs, mfAlgoMs, moMs, moOdMs);
 
-            double clusterMs = medianMs(() -> src.setIndices(idx), () -> MeshPipeline.run(src, Ops.clusterizeMeshlets(MAX_V, MAX_T)));
+            double clusterMs = medianMs(() -> src.setIndices(idx), () -> MeshPipeline.runOwned(src, Ops.clusterizeMeshlets(MAX_V, MAX_T)));
             System.out.printf("  MeshForge cluster op on original input: %d meshlets (%.1f ms)%n",
                 src.meshletPartitionOrNull().meshlets().size(), clusterMs);
             double mfMlMs = medianMs(() -> MeshletClusters.buildMeshlets(mf, mf.indicesOrNull(), MAX_V, MAX_T));

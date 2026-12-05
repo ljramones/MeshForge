@@ -30,7 +30,7 @@ public class ConeCompare {
     }
     public static void main(String[] args) throws Exception {
         for (String f : args) {
-            MeshData m = MeshPipeline.run(MeshLoaders.defaultsFast().load(Path.of(f)), Ops.optimizeVertexCache());
+            MeshData m = MeshPipeline.run(MeshLoaders.defaults().load(Path.of(f)), Ops.optimizeVertexCache());
             int[] ix = m.indicesOrNull(); int vc = m.vertexCount();
             var pv = m.attribute(AttributeSemantic.POSITION, 0); int comps = pv.format().components();
             float[] raw = pv.rawFloatArrayOrNull(); float[] pos = new float[vc * 3];

@@ -1,7 +1,6 @@
 # Mesh loader formats
 
-`MeshLoaders.defaults()` dispatches OBJ, STL, PLY, OFF, glTF and GLB. The compatibility methods
-`defaultsFast()`, `defaultsLegacy()` and `planned()` select the same registry.
+`MeshLoaders.defaults()` dispatches OBJ, STL, PLY, OFF, glTF and GLB. Custom registries supply their cache identity with `build(String)`.
 
 | Format | Geometry imported |
 |---|---|

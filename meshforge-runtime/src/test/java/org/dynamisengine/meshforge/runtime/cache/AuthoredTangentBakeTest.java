@@ -22,7 +22,7 @@ class AuthoredTangentBakeTest {
     void bakesAndReusesAuthoredFrames(String name, @TempDir Path dir) throws Exception {
         String filename = name + ".glb";
         Path source = Files.copy(Path.of("../fixtures/khronos", name, filename), dir.resolve(filename));
-        var loaders = MeshLoaders.defaultsFast();
+        var loaders = MeshLoaders.defaults();
         var authored = loaders.load(source);
         assertThrows(IllegalStateException.class, () -> MeshPipeline.run(authored, Ops.validate()));
         var prepared = Pipelines.realtimeFast(authored);

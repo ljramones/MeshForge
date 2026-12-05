@@ -26,8 +26,8 @@ public class RealMeshBenchmark {
     public void load() throws Exception {
         Path fixtures = Path.of("fixtures/baseline");
         if (!Files.isDirectory(fixtures)) fixtures = Path.of("../fixtures/baseline");
-        source = MeshLoaders.defaultsFast().load(fixtures.resolve(fixture + ".obj"));
-        if (fixture.equals("RevitHouse")) source = MeshPipeline.run(source, Ops.weld(1e-6f));
+        source = MeshLoaders.defaults().load(fixtures.resolve(fixture + ".obj"));
+        if (fixture.equals("RevitHouse")) source = MeshPipeline.runOwned(source, Ops.weld(1e-6f));
     }
 
     @Setup(Level.Invocation)
@@ -40,9 +40,9 @@ public class RealMeshBenchmark {
         }
     }
 
-    @Benchmark public MeshData vertexCache() { return MeshPipeline.run(input, Ops.optimizeVertexCache()); }
-    @Benchmark public MeshData normals60() { return MeshPipeline.run(input, Ops.normals(60)); }
-    @Benchmark public MeshData weld() { return MeshPipeline.run(input, Ops.weld(1e-6f)); }
-    @Benchmark public MeshData meshlets() { return MeshPipeline.run(input, Ops.clusterizeMeshlets(64, 124)); }
+    @Benchmark public MeshData vertexCache() { return MeshPipeline.runOwned(input, Ops.optimizeVertexCache()); }
+    @Benchmark public MeshData normals60() { return MeshPipeline.runOwned(input, Ops.normals(60)); }
+    @Benchmark public MeshData weld() { return MeshPipeline.runOwned(input, Ops.weld(1e-6f)); }
+    @Benchmark public MeshData meshlets() { return MeshPipeline.runOwned(input, Ops.clusterizeMeshlets(64, 124)); }
     @Benchmark public PackedMesh pack() { return MeshPacker.pack(input, Packers.realtime()); }
 }

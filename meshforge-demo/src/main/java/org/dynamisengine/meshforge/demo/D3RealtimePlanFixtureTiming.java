@@ -2,6 +2,7 @@ package org.dynamisengine.meshforge.demo;
 
 import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.api.Pipelines;
+import org.dynamisengine.meshforge.api.RealtimeFastPlan;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
@@ -56,7 +57,7 @@ public final class D3RealtimePlanFixtureTiming {
             return;
         }
 
-        MeshLoaders loaders = MeshLoaders.defaultsFast();
+        MeshLoaders loaders = MeshLoaders.defaults();
         PackSpec spec = Packers.realtime();
 
         System.out.println("D3 Realtime Plan Timing");
@@ -92,15 +93,15 @@ public final class D3RealtimePlanFixtureTiming {
 
         for (int pass = 0; pass < 3; pass++) {
             RuntimePackWorkspace warmRuntimeWs = new RuntimePackWorkspace();
-            Pipelines.RuntimeRealtimeWorkspace warmPlanWs = new Pipelines.RuntimeRealtimeWorkspace();
+            RuntimePackWorkspace warmPlanWs = new RuntimePackWorkspace();
             for (int i = 0; i < WARMUP; i++) {
                 MeshData warmMesh = loaders.load(fixture);
                 MeshData warmRuntimeProcessed = Pipelines.realtimeFast(warmMesh);
                 RuntimeMeshPacker.packInto(warmRuntimeProcessed, spec, warmRuntimeWs);
 
                 MeshData warmPlanMesh = loaders.load(fixture);
-                Pipelines.RuntimeRealtimePlan warmPlan = Pipelines.buildRealtimeFastPlan(warmPlanMesh, spec);
-                Pipelines.executeRealtimeFastPlanInto(warmPlanMesh, warmPlan, warmPlanWs);
+                RealtimeFastPlan warmPlan = new RealtimeFastPlan(warmPlanMesh, spec);
+                warmPlan.executeOwnedInto(warmPlanMesh, warmPlanWs);
             }
 
             double runtimeColdNs = 0.0;
@@ -111,8 +112,8 @@ public final class D3RealtimePlanFixtureTiming {
             double plannedReuseRepeatNs = 0.0;
 
             MeshData prototype = loaders.load(fixture);
-            Pipelines.RuntimeRealtimePlan reusedPlan = Pipelines.buildRealtimeFastPlan(prototype, spec);
-            Pipelines.RuntimeRealtimeWorkspace reuseWorkspace = new Pipelines.RuntimeRealtimeWorkspace();
+            RealtimeFastPlan reusedPlan = new RealtimeFastPlan(prototype, spec);
+            RuntimePackWorkspace reuseWorkspace = new RuntimePackWorkspace();
 
             for (int i = 0; i < ROUNDS; i++) {
                 RuntimePackWorkspace runtimeWs = new RuntimePackWorkspace();
@@ -127,15 +128,15 @@ public final class D3RealtimePlanFixtureTiming {
                 }
 
                 MeshData plannedBuildMesh = loaders.load(fixture);
-                Pipelines.RuntimeRealtimeWorkspace buildWorkspace = new Pipelines.RuntimeRealtimeWorkspace();
+                RuntimePackWorkspace buildWorkspace = new RuntimePackWorkspace();
                 long plannedBuildStart = System.nanoTime();
-                Pipelines.RuntimeRealtimePlan built = Pipelines.buildRealtimeFastPlan(plannedBuildMesh, spec);
-                Pipelines.executeRealtimeFastPlanInto(plannedBuildMesh, built, buildWorkspace);
+                RealtimeFastPlan built = new RealtimeFastPlan(plannedBuildMesh, spec);
+                built.executeOwnedInto(plannedBuildMesh, buildWorkspace);
                 plannedBuildColdNs += (System.nanoTime() - plannedBuildStart);
 
                 MeshData plannedReuseMesh = loaders.load(fixture);
                 long plannedReuseStart = System.nanoTime();
-                Pipelines.executeRealtimeFastPlanInto(plannedReuseMesh, reusedPlan, reuseWorkspace);
+                reusedPlan.executeOwnedInto(plannedReuseMesh, reuseWorkspace);
                 plannedReuseColdNs += (System.nanoTime() - plannedReuseStart);
 
                 runtimeRepeatNs += repeatLaneRuntime(loaders, fixture, spec, repeat);
@@ -180,10 +181,10 @@ public final class D3RealtimePlanFixtureTiming {
         long totalNs = 0L;
         for (int it = 0; it < repeat; it++) {
             MeshData mesh = loaders.load(fixture);
-            Pipelines.RuntimeRealtimeWorkspace ws = new Pipelines.RuntimeRealtimeWorkspace();
+            RuntimePackWorkspace ws = new RuntimePackWorkspace();
             long start = System.nanoTime();
-            Pipelines.RuntimeRealtimePlan built = Pipelines.buildRealtimeFastPlan(mesh, spec);
-            Pipelines.executeRealtimeFastPlanInto(mesh, built, ws);
+            RealtimeFastPlan built = new RealtimeFastPlan(mesh, spec);
+            built.executeOwnedInto(mesh, ws);
             totalNs += (System.nanoTime() - start);
         }
         return ((double) totalNs) / repeat;
@@ -192,15 +193,15 @@ public final class D3RealtimePlanFixtureTiming {
     private static double repeatLanePlannedReuse(
         MeshLoaders loaders,
         Path fixture,
-        Pipelines.RuntimeRealtimePlan plan,
-        Pipelines.RuntimeRealtimeWorkspace ws,
+        RealtimeFastPlan plan,
+        RuntimePackWorkspace ws,
         int repeat
     ) throws Exception {
         long totalNs = 0L;
         for (int it = 0; it < repeat; it++) {
             MeshData mesh = loaders.load(fixture);
             long start = System.nanoTime();
-            Pipelines.executeRealtimeFastPlanInto(mesh, plan, ws);
+            plan.executeOwnedInto(mesh, ws);
             totalNs += (System.nanoTime() - start);
         }
         return ((double) totalNs) / repeat;

@@ -53,13 +53,13 @@ public class MeshSizeScalingBenchmark {
 
     @Benchmark
     public void pipelineRealtime(BenchState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working, Pipelines.realtimeOps(state.working));
+        MeshData out = MeshPipeline.runOwned(state.working, Pipelines.realtimeOps(state.working));
         bh.consume(out.boundsOrNull());
     }
 
     @Benchmark
     public void pipelineRealtimeFast(BenchState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working, Pipelines.realtimeFastOps(state.working));
+        MeshData out = MeshPipeline.runOwned(state.working, Pipelines.realtimeFastOps(state.working));
         bh.consume(out.boundsOrNull());
     }
 

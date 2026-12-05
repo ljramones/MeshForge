@@ -9,8 +9,10 @@ sealed abstract class AttributeStorage permits FloatStorage, IntStorage, ShortSt
     final VertexFormat format;
     final int vertexCount;
     final int components;
+    private final Object data;
 
-    AttributeStorage(AttributeKey key, VertexFormat format, int vertexCount) {
+    AttributeStorage(AttributeKey key, VertexFormat format, int vertexCount, Object data) {
+        this.data = data;
         this.key = key;
         this.format = format;
         this.vertexCount = vertexCount;
@@ -18,6 +20,10 @@ sealed abstract class AttributeStorage permits FloatStorage, IntStorage, ShortSt
     }
 
     abstract VertexAttributeView view();
+
+    void copyInto(AttributeStorage target) {
+        System.arraycopy(data, 0, target.data, 0, Math.multiplyExact(vertexCount, components));
+    }
 
     static AttributeStorage allocate(AttributeKey key, VertexFormat format, int vertexCount) {
         int elements = Math.multiplyExact(vertexCount, format.components());
@@ -34,7 +40,7 @@ final class FloatStorage extends AttributeStorage {
     private final VertexAttributeView view;
 
     FloatStorage(AttributeKey key, VertexFormat format, int vertexCount, float[] data) {
-        super(key, format, vertexCount);
+        super(key, format, vertexCount, data);
         this.view = new FloatAttributeView(key, format, vertexCount, components, data);
     }
 
@@ -48,7 +54,7 @@ final class IntStorage extends AttributeStorage {
     private final VertexAttributeView view;
 
     IntStorage(AttributeKey key, VertexFormat format, int vertexCount, int[] data) {
-        super(key, format, vertexCount);
+        super(key, format, vertexCount, data);
         this.view = new IntAttributeView(key, format, vertexCount, components, data);
     }
 
@@ -62,7 +68,7 @@ final class ShortStorage extends AttributeStorage {
     private final VertexAttributeView view;
 
     ShortStorage(AttributeKey key, VertexFormat format, int vertexCount, short[] data) {
-        super(key, format, vertexCount);
+        super(key, format, vertexCount, data);
         this.view = new ShortAttributeView(key, format, vertexCount, components, data);
     }
 
@@ -76,7 +82,7 @@ final class ByteStorage extends AttributeStorage {
     private final VertexAttributeView view;
 
     ByteStorage(AttributeKey key, VertexFormat format, int vertexCount, byte[] data) {
-        super(key, format, vertexCount);
+        super(key, format, vertexCount, data);
         this.view = new ByteAttributeView(key, format, vertexCount, components, data);
     }
 

@@ -91,7 +91,7 @@ The Vulkan executor owns device allocation and transfer. [Dependencies and buffe
 
 ```java
 RuntimeGeometryLoader loader =
-    new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtime());
+    new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
 
 RuntimeGeometryLoader.Result loaded = loader.load(assetPath);
 RuntimeGeometryPayload payload = loaded.payload();

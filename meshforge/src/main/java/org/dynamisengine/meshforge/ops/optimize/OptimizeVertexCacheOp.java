@@ -33,6 +33,11 @@ public final class OptimizeVertexCacheOp implements MeshOp {
     }
 
     @Override
+    public String identity() {
+        return MeshOp.super.identity() + "(cacheSize=" + cacheSize + ")";
+    }
+
+    @Override
     /**
      * Executes apply.
      * @param mesh parameter value
@@ -42,6 +47,9 @@ public final class OptimizeVertexCacheOp implements MeshOp {
     public MeshData apply(MeshData mesh, MeshContext context) {
         int[] indices = mesh.indicesOrNull();
         if (indices == null || indices.length < 3) {
+            int[] identity = new int[mesh.vertexCount()];
+            Arrays.setAll(identity, i -> i);
+            context.put("optimizeVertexCache.vertexRemap", identity);
             return mesh;
         }
 

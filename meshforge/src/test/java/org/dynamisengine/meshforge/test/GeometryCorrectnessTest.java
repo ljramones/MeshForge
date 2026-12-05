@@ -35,8 +35,8 @@ class GeometryCorrectnessTest {
             assertEquals(middle, result.submeshes());
         }
         m.setIndices(new int[]{0, 1, 2, 1, 1, 2, 0, 2, 3});
-        MeshPipeline.run(m, Ops.removeDegenerates());
-        assertArrayEquals(new int[]{0, 1, 2, 0, 2, 3}, m.indicesOrNull());
+        var filtered = MeshPipeline.run(m, Ops.removeDegenerates());
+        assertArrayEquals(new int[]{0, 1, 2, 0, 2, 3}, filtered.indicesOrNull());
         m.setSubmeshes(List.of(new Submesh(0, 3, "a"), new Submesh(0, 3, "b")));
         assertTrue(assertThrows(IllegalStateException.class, () -> MeshPipeline.run(m, Ops.validate()))
             .getMessage().toLowerCase().contains("overlap"));

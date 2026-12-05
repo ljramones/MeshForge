@@ -111,7 +111,7 @@ public class VectrixHotPathBaselineBenchmark {
 
     @Benchmark
     public void recalculateTangents(TangentState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working, Ops.tangents());
+        MeshData out = MeshPipeline.runOwned(state.working, Ops.tangents());
         bh.consume(out.attributeFormats().size());
     }
 
@@ -169,7 +169,7 @@ public class VectrixHotPathBaselineBenchmark {
     public void recalculateTangentsBatch(TangentState state, Blackhole bh) {
         MeshData local = state.working;
         for (int i = 0; i < BATCH_SIZE; i++) {
-            local = MeshPipeline.run(local, Ops.tangents());
+            local = MeshPipeline.runOwned(local, Ops.tangents());
             bh.consume(local.vertexCount());
         }
     }

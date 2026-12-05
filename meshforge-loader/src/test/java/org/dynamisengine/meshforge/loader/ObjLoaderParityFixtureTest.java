@@ -31,7 +31,7 @@ class ObjLoaderParityFixtureTest {
 
         Assumptions.assumeTrue(!fixtures.isEmpty(), "No baseline OBJ fixtures found");
 
-        MeshLoaders fast = MeshLoaders.defaultsFast();
+        MeshLoaders fast = MeshLoaders.defaults();
         List<DynamicTest> tests = new ArrayList<>();
         for (Path fixture : fixtures) {
             tests.add(DynamicTest.dynamicTest("Parity " + fixture.getFileName(), () -> {

@@ -111,7 +111,7 @@ class LoaderStressFuzzTest {
 
     @Test
     void gltfStressCasesFailWithValidationErrors(@TempDir Path tempDir) throws Exception {
-        MeshLoaders loaders = MeshLoaders.planned();
+        MeshLoaders loaders = MeshLoaders.defaults();
         MeshLoadOptions options = MeshLoadOptions.defaults();
 
         Path malformed = writeGltf(tempDir, "malformed.gltf", "{ this is not json");
@@ -206,7 +206,7 @@ class LoaderStressFuzzTest {
 
     @Test
     void gltfFuzzOnlyThrowsAllowedExceptions(@TempDir Path tempDir) throws Exception {
-        MeshLoaders loaders = MeshLoaders.planned();
+        MeshLoaders loaders = MeshLoaders.defaults();
         MeshLoadOptions options = MeshLoadOptions.defaults();
         Random rnd = new Random(SEED ^ 0xA11CE);
         for (int i = 0; i < FUZZ_CASES; i++) {
