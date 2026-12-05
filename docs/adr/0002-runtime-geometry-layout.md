@@ -1,11 +1,13 @@
 # ADR-0002: Runtime Geometry Layout Strategy
 
-- Status: Accepted
+**Superseded by Phase 12.** AssetPipeline cooks meshes to MGI 2.0. Content verifies and loads the packed mesh, and DynamisGPU uploads it. See [Cooked geometry](../../API.md#cooked-geometry) and [Phase 12](../dynamis-restructure-work-order.md#phase-12-one-cooked-geometry-format-audit-b5).
+
+- Original status: Accepted
 - Date: 2026-03-08
 
 ## Context
 
-MeshForge runtime geometry now feeds:
+At the time of this decision, MeshForge runtime geometry fed:
 
 - runtime cache format (`.mfgc`)
 - MeshForge -> DynamisGPU seam (`RuntimeGeometryPayload -> GpuGeometryUploadPlan`)
