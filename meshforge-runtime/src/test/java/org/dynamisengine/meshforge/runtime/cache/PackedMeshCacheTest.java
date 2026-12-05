@@ -22,6 +22,7 @@ class PackedMeshCacheTest {
         var empty = new MeshData(cube.topology(), cube.schema(), cube.vertexCount(), new int[0], List.of());
         var path = dir.resolve("empty.mfgc");
         RuntimeGeometryCacheIO.write(path, MeshPacker.pack(empty, Packers.realtime()));
+        assertEquals(1, java.nio.ByteBuffer.wrap(Files.readAllBytes(path)).getInt(9) & 1);
         var saved = RuntimeGeometryCacheIO.read(path);
         assertEquals(PackedMesh.IndexType.UINT16, saved.indexType());
         assertEquals(0, saved.indexBytes().remaining());

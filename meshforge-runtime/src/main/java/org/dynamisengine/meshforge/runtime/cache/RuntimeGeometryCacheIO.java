@@ -38,7 +38,7 @@ import java.util.zip.CheckedOutputStream;
  */
 public final class RuntimeGeometryCacheIO {
     private static final int MAGIC = 0x4D464743; // MFGC
-    private static final int VERSION = 5;
+    private static final int VERSION = 6;
     private static final byte ENDIAN_LITTLE = 1;
     private static final int SUPPORTED_FLAGS = 0x3;
     private static final int FLAG_INDEXED = 1 << 0;
@@ -320,7 +320,7 @@ public final class RuntimeGeometryCacheIO {
                 throw new IOException("Cache layout hash mismatch");
             }
             int computedFlags = 0;
-            if (indexType != null && indexCount > 0) {
+            if (indexType != null && (version >= 6 || indexCount > 0)) {
                 computedFlags |= FLAG_INDEXED;
             }
             if (hasMaterialIds(submeshes)) {
@@ -374,7 +374,7 @@ public final class RuntimeGeometryCacheIO {
 
     private static int computeFlags(PackedMeshView payload) {
         int flags = 0;
-        if (payload.indexType() != null && payload.indexCount() > 0 && payload.indexBytes() != null) {
+        if (payload.indexType() != null) {
             flags |= FLAG_INDEXED;
         }
         if (hasMaterialIds(payload.submeshes())) {

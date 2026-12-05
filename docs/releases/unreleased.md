@@ -22,3 +22,5 @@ For the same source files, the full realtime weld produces these vertex counts.
 | RevitHouse | 1,242,180 | 249,283 | 248,384 | 326,052 | 325,341 |
 | xyzrgb_dragon | 125,066 | 125,066 | 125,066 | 130,574 | 130,574 |
 | BrainStem | 34,159 | 32,561 | 32,561 | 32,561 | 32,561 |
+
+Bake 12 preserves an empty index array as an indexed draw with zero elements. Sidecar version 6 records that binding. The golden OBJ CRC32C is 2227128858. All packing entry points return the same meshlet and vertex streams. Workspace results borrow their data until the next pack.

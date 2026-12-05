@@ -53,13 +53,13 @@ final class RuntimeGeometryCacheIOTest {
     }
 
     @Test
-    void readsReleasedV2AndWritesV4(@TempDir Path dir) throws Exception {
+    void readsReleasedV2AndWritesCurrentVersion(@TempDir Path dir) throws Exception {
         Path old = Path.of(getClass().getResource("/compatibility/cube-v2.mfgc").toURI());
         var payload = RuntimeGeometryCacheIO.read(old);
         assertEquals(36, payload.indexCount());
         Path current = dir.resolve("current.mfgc");
         RuntimeGeometryCacheIO.write(current, payload);
-        assertEquals(5, ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
+        assertEquals(6, ByteBuffer.wrap(Files.readAllBytes(current)).getInt(4));
     }
 
     @Test

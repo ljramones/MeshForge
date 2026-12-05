@@ -118,3 +118,5 @@ else:
 
 - add optional bounds block
 - add optional block compression
+
+In version 6, the indexed flag follows the presence of an index binding, including an empty UINT16 stream. The logical index count excludes alignment padding.

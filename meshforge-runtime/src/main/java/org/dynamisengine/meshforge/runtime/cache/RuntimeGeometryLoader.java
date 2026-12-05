@@ -19,10 +19,10 @@ import java.util.Objects;
  */
 public final class RuntimeGeometryLoader {
     /** Increment when the bake produces different packed bytes. */
-    public static final int BAKE_VERSION = 11;
+    public static final int BAKE_VERSION = 12;
     // Append one golden-bake CRC32C per version. GoldenBakeTest exercises the production loader.
     static final List<Long> GOLDEN_BAKE_CRC32C = List.of(742556901L, 1219283184L, 1219283184L,
-        2669296666L, 2669296666L, 3607498041L, 3607498041L, 3607498041L, 2227128858L, 2227128858L, 2227128858L);
+        2669296666L, 2669296666L, 3607498041L, 3607498041L, 3607498041L, 2227128858L, 2227128858L, 2227128858L, 2227128858L);
     private static final System.Logger LOG = System.getLogger(RuntimeGeometryLoader.class.getName());
     private final long pipelineHash;
     @FunctionalInterface
