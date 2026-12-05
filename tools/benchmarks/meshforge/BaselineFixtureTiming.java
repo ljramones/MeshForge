@@ -59,7 +59,7 @@ public final class BaselineFixtureTiming {
         }
 
         final String fixtureFilterValue = fixtureFilter;
-        MeshLoaders loaders = MeshLoaders.defaultsFast();
+        MeshLoaders loaders = MeshLoaders.defaults();
         List<Row> rows = new ArrayList<>();
         for (Path file : files.stream()
             .filter(p -> fixtureFilterValue == null || p.getFileName().toString().toLowerCase(Locale.ROOT).contains(fixtureFilterValue))

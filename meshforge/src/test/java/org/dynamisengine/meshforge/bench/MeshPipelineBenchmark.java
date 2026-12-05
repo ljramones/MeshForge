@@ -46,7 +46,7 @@ public class MeshPipelineBenchmark {
 
     @Benchmark
     public void realtimePipeline(BenchState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working,
+        MeshData out = MeshPipeline.runOwned(state.working,
             Ops.validate(),
             Ops.removeDegenerates(),
             Ops.weld(1.0e-6f),

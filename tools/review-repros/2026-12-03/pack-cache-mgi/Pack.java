@@ -104,7 +104,7 @@ public class Pack {
         Path src = cdir.resolve("tri.obj");
         Files.writeString(src, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
         try {
-            new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), PackSpec.realtimeWithMeshlets()).load(src);
+            new RuntimeGeometryLoader(MeshLoaders.defaults(), PackSpec.realtimeWithMeshlets()).load(src);
             System.out.println("G. meshlet spec load OK");
         } catch (Throwable t) {
             System.out.println("G. RuntimeGeometryLoader(realtimeWithMeshlets).load -> " + t);

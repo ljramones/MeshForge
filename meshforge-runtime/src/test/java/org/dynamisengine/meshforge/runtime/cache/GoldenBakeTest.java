@@ -20,7 +20,7 @@ class GoldenBakeTest {
     void runtimeBakeWeldsDuplicateVertices(@TempDir Path dir) throws Exception {
         var source = dir.resolve("duplicates.obj");
         Files.writeString(source, "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 0\nf 1 2 3\nf 4 2 3\n");
-        var loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtime());
+        var loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
         assertEquals(3, loader.load(source).payload().vertexCount());
     }
 
@@ -28,7 +28,7 @@ class GoldenBakeTest {
     void goldenObjMatchesBakeVersion(@TempDir Path dir) throws Exception {
         Path source = dir.resolve("golden-bake.obj");
         Files.copy(Path.of(getClass().getResource("/meshes/golden-bake.obj").toURI()), source);
-        var loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtime());
+        var loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
         var result = loader.load(source);
         assertEquals(RuntimeGeometryLoader.Source.REBUILT, result.source());
         assertEquals(RuntimeGeometryLoader.Source.CACHE, loader.load(source).source());

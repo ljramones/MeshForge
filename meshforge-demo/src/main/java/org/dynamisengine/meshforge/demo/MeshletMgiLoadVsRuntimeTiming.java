@@ -72,7 +72,7 @@ public final class MeshletMgiLoadVsRuntimeTiming {
             return;
         }
 
-        MeshLoaders loaders = MeshLoaders.defaultsFast();
+        MeshLoaders loaders = MeshLoaders.defaults();
         MgiMeshDataCodec codec = new MgiMeshDataCodec();
         List<Row> rows = new ArrayList<>();
 

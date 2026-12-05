@@ -29,6 +29,11 @@ public final class ValidateOp implements MeshOp {
     }
 
     @Override
+    public String identity() {
+        return MeshOp.super.identity() + "(checkTangentOrthogonality=" + checkTangentOrthogonality + ")";
+    }
+
+    @Override
     /**
      * Executes apply.
      * @param mesh parameter value

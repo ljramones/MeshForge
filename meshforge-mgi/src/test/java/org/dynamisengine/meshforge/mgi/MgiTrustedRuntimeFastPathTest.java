@@ -1,6 +1,8 @@
 package org.dynamisengine.meshforge.mgi;
 
 import org.dynamisengine.meshforge.api.Pipelines;
+import org.dynamisengine.meshforge.api.RealtimeOptions;
+import org.dynamisengine.meshforge.api.RuntimeStageProfile;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
@@ -39,14 +41,13 @@ class MgiTrustedRuntimeFastPathTest {
         byte[] bytes = codec.write(sampleTrustedMeshData());
         MgiMeshDataCodec.RuntimeDecodeResult decoded = codec.readForRuntime(bytes);
 
-        Pipelines.RuntimeStageProfile profile = new Pipelines.RuntimeStageProfile();
+        RuntimeStageProfile profile = new RuntimeStageProfile();
         MeshData out = Pipelines.realtimeFastProfiled(
             decoded.meshData(),
             profile,
-            true,
-            decoded.trustedCanonical(),
-            decoded.degenerateFree(),
-            decoded.hasPrebakedBounds()
+            RealtimeOptions.builder().trustPreprocessed(true)
+                .trustedCanonical(decoded.trustedCanonical()).degenerateFree(decoded.degenerateFree())
+                .hasPrebakedBounds(decoded.hasPrebakedBounds()).build()
         );
 
         assertTrue(decoded.metadataPresent());
@@ -73,14 +74,13 @@ class MgiTrustedRuntimeFastPathTest {
         MgiMeshDataCodec codec = new MgiMeshDataCodec();
         MgiMeshDataCodec.RuntimeDecodeResult decoded = codec.readForRuntime(staticCodec.write(mesh));
 
-        Pipelines.RuntimeStageProfile profile = new Pipelines.RuntimeStageProfile();
+        RuntimeStageProfile profile = new RuntimeStageProfile();
         Pipelines.realtimeFastProfiled(
             decoded.meshData(),
             profile,
-            true,
-            decoded.trustedCanonical(),
-            decoded.degenerateFree(),
-            decoded.hasPrebakedBounds()
+            RealtimeOptions.builder().trustPreprocessed(true)
+                .trustedCanonical(decoded.trustedCanonical()).degenerateFree(decoded.degenerateFree())
+                .hasPrebakedBounds(decoded.hasPrebakedBounds()).build()
         );
 
         assertFalse(decoded.metadataPresent());
@@ -109,14 +109,13 @@ class MgiTrustedRuntimeFastPathTest {
         MgiMeshDataCodec codec = new MgiMeshDataCodec();
         MgiMeshDataCodec.RuntimeDecodeResult decoded = codec.readForRuntime(staticCodec.write(mesh));
 
-        Pipelines.RuntimeStageProfile profile = new Pipelines.RuntimeStageProfile();
+        RuntimeStageProfile profile = new RuntimeStageProfile();
         Pipelines.realtimeFastProfiled(
             decoded.meshData(),
             profile,
-            true,
-            decoded.trustedCanonical(),
-            decoded.degenerateFree(),
-            decoded.hasPrebakedBounds()
+            RealtimeOptions.builder().trustPreprocessed(true)
+                .trustedCanonical(decoded.trustedCanonical()).degenerateFree(decoded.degenerateFree())
+                .hasPrebakedBounds(decoded.hasPrebakedBounds()).build()
         );
 
         assertTrue(decoded.metadataPresent());
@@ -132,14 +131,13 @@ class MgiTrustedRuntimeFastPathTest {
         byte[] bytes = codec.write(sampleTrustedMeshData());
         MgiMeshDataCodec.RuntimeDecodeResult decoded = codec.readForRuntime(bytes);
 
-        Pipelines.RuntimeStageProfile profile = new Pipelines.RuntimeStageProfile();
+        RuntimeStageProfile profile = new RuntimeStageProfile();
         Pipelines.realtimeFastProfiled(
             decoded.meshData(),
             profile,
-            false,
-            decoded.trustedCanonical(),
-            decoded.degenerateFree(),
-            decoded.hasPrebakedBounds()
+            RealtimeOptions.builder().trustPreprocessed(false)
+                .trustedCanonical(decoded.trustedCanonical()).degenerateFree(decoded.degenerateFree())
+                .hasPrebakedBounds(decoded.hasPrebakedBounds()).build()
         );
 
         assertFalse(profile.trustedFastPathUsed());

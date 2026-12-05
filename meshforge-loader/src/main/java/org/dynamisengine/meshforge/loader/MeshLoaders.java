@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * Registry-based format dispatcher for mesh file loaders.
@@ -34,14 +33,6 @@ public final class MeshLoaders {
     public static MeshLoaders defaults() {
         return Defaults.INSTANCE;
     }
-
-    /** Compatibility alias for the unified default registry. */
-    @Deprecated
-    public static MeshLoaders defaultsLegacy() { return defaults(); }
-
-    public static MeshLoaders defaultsFast() { return defaults(); }
-
-    public static MeshLoaders planned() { return defaults(); }
 
     private static final class Defaults {
         static final MeshLoaders INSTANCE = builtins();
@@ -135,41 +126,6 @@ public final class MeshLoaders {
             String key = extension.toLowerCase(Locale.ROOT).replace(".", "");
             loaders.put(key, loader);
             return this;
-        }
-
-        /**
-         * Derives a stable identity for named, stateless loaders. An unnamed lambda or a loader
-         * with instance configuration receives an isolated cache namespace.
-         * @deprecated Use {@link #build(String)} to identify and version custom configurations.
-         */
-        @Deprecated
-        public MeshLoaders build() {
-            StringBuilder identity = new StringBuilder("meshforge.registry/5");
-            for (var entry : new TreeMap<>(loaders).entrySet()) {
-                String name = stableName(entry.getValue());
-                if (name == null) return build(IsolatedIdentity.next());
-                String extension = entry.getKey();
-                identity.append('|').append(extension.length()).append(':').append(extension).append('=').append(name);
-            }
-            return build(identity.toString());
-        }
-
-        private static String stableName(MeshFileLoader loader) {
-            if (loader instanceof Enum<?> builtin) return builtin.getDeclaringClass().getName() + "." + builtin.name();
-            Class<?> type = loader.getClass();
-            if (type.isHidden()) return null;
-            for (Class<?> c = type; c != Object.class; c = c.getSuperclass()) {
-                for (var field : c.getDeclaredFields()) {
-                    if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) return null;
-                }
-            }
-            return type.getName();
-        }
-
-        private static final class IsolatedIdentity {
-            private static final String PROCESS = ProcessHandle.current().pid() + "-" + java.time.Instant.now();
-            private static final java.util.concurrent.atomic.AtomicLong sequence = new java.util.concurrent.atomic.AtomicLong();
-            static String next() { return "meshforge.isolated/" + PROCESS + "/" + sequence.incrementAndGet(); }
         }
 
         /** Supply a stable, versioned identity to share caches across equivalent custom registries. */

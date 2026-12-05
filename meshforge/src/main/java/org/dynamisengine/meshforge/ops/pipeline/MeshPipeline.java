@@ -9,25 +9,30 @@ public final class MeshPipeline {
     private MeshPipeline() {
     }
 
-    /**
-     * Applies operations left-to-right, feeding each result into the next op.
-     * Null op entries are skipped.
-     *
-     * @param mesh source mesh
-     * @param ops operation sequence
-     * @return processed mesh
-     */
+    /** Runs the operations on an independent copy of the caller's geometry. */
     public static MeshData run(MeshData mesh, MeshOp... ops) {
-        MeshContext context = new MeshContext();
+        return run(mesh, new MeshContext(), ops);
+    }
+
+    /** Runs the operations on a copy and publishes their results in the supplied context. */
+    public static MeshData run(MeshData mesh, MeshContext context, MeshOp... ops) {
+        return runOwned(mesh.copy(), context, ops);
+    }
+
+    /** Transfers ownership of the mesh to the pipeline and returns the last operation's result. */
+    public static MeshData runOwned(MeshData mesh, MeshOp... ops) {
+        return runOwned(mesh, new MeshContext(), ops);
+    }
+
+    /** Transfers ownership of the mesh and records operation results in the supplied context. */
+    public static MeshData runOwned(MeshData mesh, MeshContext context, MeshOp... ops) {
+        java.util.Objects.requireNonNull(mesh, "mesh");
+        java.util.Objects.requireNonNull(context, "context");
         MeshData current = mesh;
-        if (ops == null) {
-            return current;
-        }
-        for (MeshOp op : ops) {
-            if (op == null) {
-                continue;
+        if (ops != null) {
+            for (MeshOp op : ops) {
+                if (op != null) current = op.apply(current, context);
             }
-            current = op.apply(current, context);
         }
         return current;
     }

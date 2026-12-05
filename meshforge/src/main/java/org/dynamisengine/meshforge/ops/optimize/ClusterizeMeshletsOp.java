@@ -31,6 +31,11 @@ public final class ClusterizeMeshletsOp implements MeshOp {
     }
 
     @Override
+    public String identity() {
+        return MeshOp.super.identity() + "(maxVertices=" + maxVertices + ",maxTriangles=" + maxTriangles + ")";
+    }
+
+    @Override
     /**
      * Executes apply.
      * @param mesh parameter value

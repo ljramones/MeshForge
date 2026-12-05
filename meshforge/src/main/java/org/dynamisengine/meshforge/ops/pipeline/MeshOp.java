@@ -3,10 +3,16 @@ package org.dynamisengine.meshforge.ops.pipeline;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 
 /**
- * Single mesh processing operation in a pipeline chain.
+ * A processing step may modify its input or produce a new mesh. Always use the returned mesh.
  */
 @FunctionalInterface
 public interface MeshOp {
+    /** Stable name and parameter values used to identify a pipeline for persistent caching.
+     * Configurable operations must include every setting that affects their output. */
+    default String identity() {
+        return getClass().getName();
+    }
+
     /**
      * Applies this operation to a mesh.
      *

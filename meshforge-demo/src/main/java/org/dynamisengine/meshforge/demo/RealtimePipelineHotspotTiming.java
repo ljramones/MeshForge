@@ -65,7 +65,7 @@ public final class RealtimePipelineHotspotTiming {
             return;
         }
 
-        MeshLoaders loaders = MeshLoaders.defaultsFast();
+        MeshLoaders loaders = MeshLoaders.defaults();
         PackSpec spec = Packers.realtime();
 
         System.out.println("Realtime Pipeline Hotspots (median over timed runs)");

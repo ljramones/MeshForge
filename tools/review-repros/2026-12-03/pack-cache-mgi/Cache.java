@@ -15,7 +15,7 @@ public class Cache {
 
     public static void main(String[] a) throws Exception {
         Path root = Files.createTempDirectory(Path.of(a[0]), "cache");
-        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaultsFast(), Packers.realtime());
+        RuntimeGeometryLoader loader = new RuntimeGeometryLoader(MeshLoaders.defaults(), Packers.realtime());
 
         // 1. Sidecar collision: lucy.obj and lucy.off share lucy.mfgc
         Path obj = root.resolve("lucy.obj"), off = root.resolve("lucy.off");

@@ -72,7 +72,7 @@ class PerformanceContractsTest {
         }
         var mesh = builder.build();
         assertTimeoutPreemptively(java.time.Duration.ofSeconds(3), () ->
-            assertSame(mesh, org.dynamisengine.meshforge.ops.pipeline.MeshPipeline.run(mesh,
+            assertSame(mesh, org.dynamisengine.meshforge.ops.pipeline.MeshPipeline.runOwned(mesh,
                 org.dynamisengine.meshforge.api.Ops.weld(1e-6f))));
     }
 

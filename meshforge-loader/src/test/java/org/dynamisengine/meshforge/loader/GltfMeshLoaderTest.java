@@ -39,7 +39,7 @@ class GltfMeshLoaderTest {
               {"attributes":{"POSITION":0}, "indices":1, "targets":[{"POSITION":0}]}
             ]}
             """;
-        var mesh = MeshLoaders.planned().load(writePrimitiveFixture(dir, primitives));
+        var mesh = MeshLoaders.defaults().load(writePrimitiveFixture(dir, primitives));
         assertEquals(9, mesh.vertexCount());
         assertArrayEquals(new int[] {2,0,1, 3,4,5, 6,7,8}, mesh.indicesOrNull());
         assertEquals(List.of(new Submesh(0,3,1), new Submesh(3,3,0), new Submesh(6,3,"default")), mesh.submeshes());
@@ -251,7 +251,7 @@ class GltfMeshLoaderTest {
         Path file = tempDir.resolve("skinned.gltf");
         Files.writeString(file, gltf, StandardCharsets.UTF_8);
 
-        MeshData mesh = MeshLoaders.planned().load(file, MeshLoadOptions.defaults());
+        MeshData mesh = MeshLoaders.defaults().load(file, MeshLoadOptions.defaults());
         assertTrue(mesh.has(AttributeSemantic.JOINTS, 0));
         assertTrue(mesh.has(AttributeSemantic.WEIGHTS, 0));
 
@@ -310,7 +310,7 @@ class GltfMeshLoaderTest {
         Path file = tempDir.resolve("skinned-invalid.gltf");
         Files.writeString(file, gltf, StandardCharsets.UTF_8);
 
-        IOException ex = assertThrows(IOException.class, () -> MeshLoaders.planned().load(file, MeshLoadOptions.defaults()));
+        IOException ex = assertThrows(IOException.class, () -> MeshLoaders.defaults().load(file, MeshLoadOptions.defaults()));
         assertTrue(ex.getMessage().contains("JOINTS_0 value out of range"));
     }
 
@@ -355,7 +355,7 @@ class GltfMeshLoaderTest {
         Path file = tempDir.resolve("skin-ref-1.gltf");
         Files.writeString(file, gltf, StandardCharsets.UTF_8);
 
-        IOException ex = assertThrows(IOException.class, () -> MeshLoaders.planned().load(file, MeshLoadOptions.defaults()));
+        IOException ex = assertThrows(IOException.class, () -> MeshLoaders.defaults().load(file, MeshLoadOptions.defaults()));
         assertTrue(ex.getMessage().contains("JOINTS_0 value out of range"));
     }
 
@@ -396,7 +396,7 @@ class GltfMeshLoaderTest {
         Path file = tempDir.resolve("no-skin-ref.gltf");
         Files.writeString(file, gltf, StandardCharsets.UTF_8);
 
-        IOException ex = assertThrows(IOException.class, () -> MeshLoaders.planned().load(file, MeshLoadOptions.defaults()));
+        IOException ex = assertThrows(IOException.class, () -> MeshLoaders.defaults().load(file, MeshLoadOptions.defaults()));
         assertTrue(ex.getMessage().contains("no skin reference could be resolved"));
     }
 
@@ -453,7 +453,7 @@ class GltfMeshLoaderTest {
         Path file = tempDir.resolve("morphs.gltf");
         Files.writeString(file, gltf, StandardCharsets.UTF_8);
 
-        MeshData mesh = MeshLoaders.planned().load(file, MeshLoadOptions.defaults());
+        MeshData mesh = MeshLoaders.defaults().load(file, MeshLoadOptions.defaults());
         assertEquals(2, mesh.morphTargets().size());
 
         MorphTarget smile = mesh.morphTargets().get(0);
@@ -484,7 +484,7 @@ class GltfMeshLoaderTest {
         Path file = tempDir.resolve("no-morphs.gltf");
         Files.writeString(file, gltf, StandardCharsets.UTF_8);
 
-        MeshData mesh = MeshLoaders.planned().load(file, MeshLoadOptions.defaults());
+        MeshData mesh = MeshLoaders.defaults().load(file, MeshLoadOptions.defaults());
         assertTrue(mesh.morphTargets().isEmpty());
     }
 
@@ -519,7 +519,7 @@ class GltfMeshLoaderTest {
         Path file = tempDir.resolve("bad-morph.gltf");
         Files.writeString(file, gltf, StandardCharsets.UTF_8);
 
-        IOException ex = assertThrows(IOException.class, () -> MeshLoaders.planned().load(file, MeshLoadOptions.defaults()));
+        IOException ex = assertThrows(IOException.class, () -> MeshLoaders.defaults().load(file, MeshLoadOptions.defaults()));
         assertTrue(ex.getMessage().contains("must be VEC3/FLOAT"));
     }
 

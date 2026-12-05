@@ -70,7 +70,7 @@ public final class MeshletPrototypeFixtureTiming {
             return;
         }
 
-        MeshLoaders loaders = MeshLoaders.defaultsFast();
+        MeshLoaders loaders = MeshLoaders.defaults();
         List<Row> rows = new ArrayList<>();
 
         for (Path fixture : fixtures) {

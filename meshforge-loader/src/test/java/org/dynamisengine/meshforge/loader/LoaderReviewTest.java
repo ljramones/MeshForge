@@ -158,15 +158,12 @@ class LoaderReviewTest {
         }
     }
 
-    @Test void registryIdentityUsesVersionedSortedBindings() {
-        var a = MeshLoaders.builder().register("obj", MeshLoaderFactory.obj()).register("gltf", new GltfMeshLoader()).build();
-        var b = MeshLoaders.builder().register("gltf", new GltfMeshLoader()).register("obj", MeshLoaderFactory.objFast()).build();
+    @Test void registryIdentityRequiresTheCallerToVersionCustomBindings() {
+        var builder = MeshLoaders.builder().register("obj", MeshLoaderFactory.obj());
         assertEquals("meshforge.defaults/5", MeshLoaders.defaults().cacheIdentity());
-        assertTrue(a.cacheIdentity().startsWith("meshforge.registry/5|"));
-        assertEquals(a.cacheIdentity(), b.cacheIdentity());
-        var different = MeshLoaders.builder().register("obj", MeshLoaderFactory.stl()).register("gltf", new GltfMeshLoader()).build();
-        assertNotEquals(a.cacheIdentity(), different.cacheIdentity());
-        assertNotEquals(a.cacheIdentity(), MeshLoaders.defaults().cacheIdentity());
+        assertEquals("custom/1", builder.build("custom/1").cacheIdentity());
+        assertNotEquals(builder.build("custom/1").cacheIdentity(), builder.build("custom/2").cacheIdentity());
+        assertThrows(IllegalArgumentException.class, () -> builder.build(""));
     }
 
     @Test void dispatcherNamesFileOnLoaderFailure() {

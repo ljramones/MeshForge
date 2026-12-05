@@ -56,7 +56,7 @@ public class StageProfile {
     static void compareCreases(Path path) throws Exception {
         var source = MeshLoaders.defaults().load(path);
         if (path.getFileName().toString().equals("RevitHouse.obj")) {
-            source = MeshPipeline.run(source, Ops.weld(1e-6f));
+            source = MeshPipeline.runOwned(source, Ops.weld(1e-6f));
         }
         var ops = new MeshOp[]{Ops.normals(60), Ops.normals(180)};
         double[][] times = new double[2][31];
@@ -66,7 +66,7 @@ public class StageProfile {
                 int i = (run + order) & 1;
                 var mesh = copy(source);
                 long start = System.nanoTime();
-                var result = MeshPipeline.run(mesh, ops[i]);
+                var result = MeshPipeline.runOwned(mesh, ops[i]);
                 long elapsed = System.nanoTime() - start;
                 counts[i] = result.vertexCount();
                 if (run >= 0) times[i][run] = elapsed / 1e6;
@@ -84,7 +84,7 @@ public class StageProfile {
             return;
         }
         for (String file : args) {
-            var source = MeshLoaders.defaultsFast().load(Path.of(file));
+            var source = MeshLoaders.defaults().load(Path.of(file));
             System.out.println(file);
             profile("normals(180)", source, Ops.normals(180));
             profile("realtimeFast", source, Pipelines.realtimeFastOps(source));

@@ -22,10 +22,10 @@ import java.util.Objects;
  */
 public final class RuntimeGeometryLoader {
     /** Increment when the bake produces different packed bytes. */
-    public static final int BAKE_VERSION = 10;
+    public static final int BAKE_VERSION = 11;
     // Append one golden-bake CRC32C per version. GoldenBakeTest exercises the production loader.
     static final List<Long> GOLDEN_BAKE_CRC32C = List.of(742556901L, 1219283184L, 1219283184L,
-        2669296666L, 2669296666L, 3607498041L, 3607498041L, 3607498041L, 2227128858L, 2227128858L);
+        2669296666L, 2669296666L, 3607498041L, 3607498041L, 3607498041L, 2227128858L, 2227128858L, 2227128858L);
     private static final System.Logger LOG = System.getLogger(RuntimeGeometryLoader.class.getName());
     private final long pipelineHash;
     @FunctionalInterface
@@ -46,7 +46,7 @@ public final class RuntimeGeometryLoader {
         this.cacheReader = cacheReader;
         this.loaders = Objects.requireNonNull(loaders, "loaders");
         this.packSpec = Objects.requireNonNull(packSpec, "packSpec");
-        this.pipelineHash = RuntimeGeometryCacheIO.pipelineHash(loaders.cacheIdentity(), "validate;removeDegenerates;weld(1e-6);normalsIfMissing(60);repairAuthoredTangentsOrGenerateIfUV;optimizeVertexCache;bounds");
+        this.pipelineHash = RuntimeGeometryCacheIO.pipelineHash(loaders.cacheIdentity(), Pipelines.realtimeIdentity());
         this.packSpecHash = RuntimeGeometryCacheIO.packSpecHash(packSpec);
     }
 

@@ -17,10 +17,10 @@ public class Repro5 {
     public static void main(String[] a) {
         // submesh covers tris 0 and 1 (tri 1 degenerate); tri 2 (3,4,5) lies outside any submesh
         MeshData m = make(new int[] {0,1,2, 0,0,1, 3,4,5}, List.of(new Submesh(0, 6, "a")));
-        MeshPipeline.run(m, Ops.removeDegenerates());
+        m = MeshPipeline.run(m, Ops.removeDegenerates());
         System.out.println("[gap] removeDegenerates -> " + Arrays.toString(m.indicesOrNull()));
         MeshData m2 = make(new int[] {0,1,2, 3,4,5}, List.of(new Submesh(0, 3, "a")));
-        MeshPipeline.run(m2, Ops.optimizeMeshletOrder(64, 64));
+        m2 = MeshPipeline.run(m2, Ops.optimizeMeshletOrder(64, 64));
         System.out.println("[gap] optimizeMeshletOrder -> " + Arrays.toString(m2.indicesOrNull()));
     }
 }

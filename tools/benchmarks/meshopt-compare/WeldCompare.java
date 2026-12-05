@@ -24,16 +24,16 @@ public class WeldCompare {
     }
 
     public static void main(String[] args) throws Exception {
-        MeshData src = MeshLoaders.defaultsFast().load(Path.of(args[0]));
+        MeshData src = MeshLoaders.defaults().load(Path.of(args[0]));
         int vc = src.vertexCount();
         int[] idx = src.indicesOrNull();
         float[] pos = Arrays.copyOf(src.attribute(AttributeSemantic.POSITION, 0).rawFloatArrayOrNull(), vc * 3);
         System.out.printf("input verts=%,d tris=%,d%n", vc, idx.length / 3);
 
         MeshData[] welded = new MeshData[1];
-        double mfWeld = medianMs(() -> welded[0] = MeshPipeline.run(src, Ops.weld(1e-6f)), 2, 5);
+        double mfWeld = medianMs(() -> welded[0] = MeshPipeline.runOwned(src, Ops.weld(1e-6f)), 2, 5);
         MeshData[] cached = new MeshData[1];
-        double mfCache = medianMs(() -> cached[0] = MeshPipeline.run(welded[0], Ops.optimizeVertexCache()), 1, 3);
+        double mfCache = medianMs(() -> cached[0] = MeshPipeline.runOwned(welded[0], Ops.optimizeVertexCache()), 1, 3);
         System.out.printf("MeshForge weld(1e-6): verts=%,d  %.1f ms | then vertex cache: acmr(lru32)=%.3f  %.1f ms%n",
             welded[0].vertexCount(), mfWeld, CacheMetrics.acmr(cached[0].indicesOrNull(), 32), mfCache);
 

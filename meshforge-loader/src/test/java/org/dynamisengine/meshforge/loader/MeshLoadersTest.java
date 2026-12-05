@@ -25,14 +25,14 @@ class MeshLoadersTest {
     void allowsCustomRegistration() throws Exception {
         MeshLoaders loaders = MeshLoaders.builder()
             .register("foo", path -> null)
-            .build();
+            .build("foo/1");
 
         assertEquals(null, loaders.load(Path.of("mesh.foo")));
     }
 
     @Test
-    void plannedRegistryHasExplicitPlaceholderForKnownButUnimplementedFormat() {
-        MeshLoaders loaders = MeshLoaders.planned();
+    void defaultRegistryHasExplicitPlaceholderForKnownButUnimplementedFormat() {
+        MeshLoaders loaders = MeshLoaders.defaults();
         IOException ex = assertThrows(IOException.class, () -> loaders.load(Path.of("mesh.usd")));
         assertTrue(ex.getMessage().contains("not implemented yet"));
     }
@@ -46,7 +46,7 @@ class MeshLoadersTest {
             }
             """, StandardCharsets.UTF_8);
 
-        MeshLoaders loaders = MeshLoaders.planned();
+        MeshLoaders loaders = MeshLoaders.defaults();
         IOException ex = assertThrows(IOException.class, () -> loaders.load(file, MeshLoadOptions.defaults()));
         assertTrue(ex.getMessage().contains("accessors"));
     }
@@ -69,7 +69,7 @@ class MeshLoadersTest {
     }
 
     @Test
-    void defaultsFastDispatchesObjFastLoader(@TempDir Path tempDir) throws Exception {
+    void defaultsDispatchesObjLoader(@TempDir Path tempDir) throws Exception {
         Path file = tempDir.resolve("simple.obj");
         Files.writeString(file, """
             v 0 0 0
@@ -78,7 +78,7 @@ class MeshLoadersTest {
             f 1 2 3
             """, StandardCharsets.US_ASCII);
 
-        var mesh = MeshLoaders.defaultsFast().load(file);
+        var mesh = MeshLoaders.defaults().load(file);
         assertEquals(3, mesh.vertexCount());
         assertEquals(3, mesh.indicesOrNull().length);
     }

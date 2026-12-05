@@ -94,43 +94,43 @@ public class MeshOpsBenchmark {
 
     @Benchmark
     public void validate(PositionState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working, Ops.validate());
+        MeshData out = MeshPipeline.runOwned(state.working, Ops.validate());
         bh.consume(out.vertexCount());
     }
 
     @Benchmark
     public void removeDegenerates(DegenerateState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working, Ops.removeDegenerates());
+        MeshData out = MeshPipeline.runOwned(state.working, Ops.removeDegenerates());
         bh.consume(out.indicesOrNull().length);
     }
 
     @Benchmark
     public void weld(PositionState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working, Ops.weld(1.0e-6f));
+        MeshData out = MeshPipeline.runOwned(state.working, Ops.weld(1.0e-6f));
         bh.consume(out.vertexCount());
     }
 
     @Benchmark
     public void recalculateNormals(PositionState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working, Ops.normals(60f));
+        MeshData out = MeshPipeline.runOwned(state.working, Ops.normals(60f));
         bh.consume(out.attributeFormats().size());
     }
 
     @Benchmark
     public void recalculateTangents(RichState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working, Ops.tangents());
+        MeshData out = MeshPipeline.runOwned(state.working, Ops.tangents());
         bh.consume(out.attributeFormats().size());
     }
 
     @Benchmark
     public void optimizeVertexCache(CacheState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working, Ops.optimizeVertexCache());
+        MeshData out = MeshPipeline.runOwned(state.working, Ops.optimizeVertexCache());
         bh.consume(out.indicesOrNull().length);
     }
 
     @Benchmark
     public void computeBounds(PositionState state, Blackhole bh) {
-        MeshData out = MeshPipeline.run(state.working, Ops.bounds());
+        MeshData out = MeshPipeline.runOwned(state.working, Ops.bounds());
         bh.consume(out.boundsOrNull());
     }
 }

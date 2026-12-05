@@ -29,7 +29,9 @@ This document is the top-level API reference for MeshForge v1.
 ## Ops (`org.dynamisengine.meshforge.ops.*`)
 
 - `MeshOp`: operation interface
-- `MeshPipeline.run(mesh, ops...)`: deterministic left-to-right composition
+- `MeshPipeline.run(mesh, ops...)` takes one independent copy and applies operations left to right.
+- `MeshPipeline.run(mesh, context, ops...)` records results in the supplied context.
+- `MeshPipeline.runOwned(mesh, ops...)` transfers ownership and can edit the input.
 - `MeshContext`: operation-scoped context object
 
 Common op families:
@@ -42,6 +44,14 @@ Common op families:
 Triangle submeshes may leave gaps. Material-aware reorder operations preserve uncovered spans.
 Overlapping draw ranges fail validation. Welding compares each vertex to the first eligible
 representative and removes triangles that collapse during remapping.
+
+An individual `MeshOp.apply` may edit its input or return another mesh. The realtime presets
+copy the input once. Use `RealtimeOptions.builder()` for trusted canonical asset metadata.
+`Pipelines.realtimeIdentity()` describes the ordered, conditional full realtime plan for
+persistent cache keys. The preset welds within 1e-6 times the larger of 1 and the XYZ bounds
+diagonal. Explicit `Ops.weld(epsilon)` uses an absolute tolerance. The context entries
+`weld.vertexRemap` and `optimizeVertexCache.vertexRemap` each map input vertices to output
+indices for that operation, with −1 for discarded vertices. Compose them in operation order.
 
 Use the mesh returned by `MeshPipeline.run`. Normal generation shares area-weighted face
 normals across exact position matches, including UV seams. A sharp crease can split a shared
