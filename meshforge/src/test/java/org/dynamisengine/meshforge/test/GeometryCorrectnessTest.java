@@ -83,6 +83,57 @@ class GeometryCorrectnessTest {
     }
 
     @Test
+    void splitUvSeamPreservesTheSmoothAreaNormalOnBothCopies() {
+        var faces = mesh(new float[]{0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1},
+            0, 1, 2, 3, 4, 5);
+        var uv = faces.addAttribute(UV, 0, VertexFormat.F32x2);
+        uv.set2f(0, 0, 0);
+        uv.set2f(1, 1, 0);
+        uv.set2f(2, 0, 1);
+        uv.set2f(3, 0.25f, 0.25f);
+        uv.set2f(4, 0.75f, 0.25f);
+        uv.set2f(5, 0.25f, 0.75f);
+
+        var normals = MeshPipeline.run(faces, Ops.normals(180)).attribute(NORMAL, 0);
+        float x = (float) (1 / Math.sqrt(17));
+        float z = 4 * x;
+        assertArrayEquals(new float[]{x, 0, z, 0, 0, 1, x, 0, z, x, 0, z, x, 0, z, 1, 0, 0},
+            normals.rawFloatArrayOrNull(), 1e-6f);
+        var hard = MeshPipeline.run(faces, Ops.normals(60)).attribute(NORMAL, 0);
+        assertArrayEquals(new float[]{0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0},
+            hard.rawFloatArrayOrNull(), 1e-6f);
+    }
+
+    @Test
+    void nonMirroredSkewedUvsUseLengyelFaceDerivatives() {
+        var quad = mesh(new float[]{0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0}, 0, 1, 2, 0, 2, 3);
+        var uv = quad.addAttribute(UV, 0, VertexFormat.F32x2);
+        uv.set2f(0, 0, 0);
+        uv.set2f(1, 1, 0);
+        uv.set2f(2, 1, 0.75f);
+        uv.set2f(3, 0, 0.125f);
+        var result = MeshPipeline.run(quad, Ops.normals(180), Ops.tangents());
+        assertArrayEquals(new int[]{0, 1, 2, 0, 2, 3}, result.indicesOrNull());
+        assertArrayEquals(new float[]{
+            0.37139067f, -0.9284767f, 0, -1, 1, 0, 0, -1,
+            0.37139067f, -0.9284767f, 0, -1, 0.19611613f, -0.9805807f, 0, -1
+        }, result.attribute(TANGENT, 0).rawFloatArrayOrNull(), 1e-6f);
+    }
+
+    @Test
+    void undefinedFramesKeepMeshForgeUnitFallbacks() {
+        var line = mesh(new float[]{0, 0, 0, 1, 0, 0, 2, 0, 0}, 0, 1, 2);
+        var normals = MeshPipeline.run(line, Ops.normals(180)).attribute(NORMAL, 0);
+        assertArrayEquals(new float[]{0, 1, 0, 0, 1, 0, 0, 1, 0}, normals.rawFloatArrayOrNull(), 0f);
+
+        var triangle = mesh(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0}, 0, 1, 2);
+        triangle.addAttribute(UV, 0, VertexFormat.F32x2);
+        var frames = MeshPipeline.run(triangle, Ops.normals(180), Ops.tangents(), Ops.validate());
+        assertArrayEquals(new float[]{0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1},
+            frames.attribute(TANGENT, 0).rawFloatArrayOrNull(), 0f);
+    }
+
+    @Test
     void nonMirroredAffineUvsMatchTheVectrixTangentFrameAtEveryCorner() {
         var quad = mesh(new float[]{0, 0, 0, 4, 0, 0, 1, 1, 0, 0, 1, 0}, 0, 1, 2, 0, 2, 3);
         var uv = quad.addAttribute(UV, 0, VertexFormat.F32x2);

@@ -331,6 +331,8 @@ pages and decodes them on the GPU.
   existing normals and golden bake CRCs.
 
 **TAN-1: MikkTSpace (review M4).**
+- MikkTSpace’s normalized, angle-weighted accumulation supersedes the current Lengyel weighting
+  as the realtime default and receives its own bake version.
 - A Java port of the reference implementation, which is under a permissive zlib-style license;
   keep its attribution.
 - **Acceptance:**
