@@ -99,6 +99,11 @@ Reconstruct the bitangent with glTF’s rule, `B = cross(N, T.xyz) * T.w`. Gener
 tangents follow increasing U, and their sign orients B toward decreasing V. Mirroring UVs
 can reverse the sign. Authored glTF tangents use the same reconstruction in the shader.
 
+For generated tangents, a face contributes when its UV determinant exceeds
+`2⁻²⁰ × max(|Δu₁|, |Δu₂|) × max(|Δv₁|, |Δv₂|)` in absolute value. The deltas are
+the two UV edges from the first corner. This test is independent of the units on each UV
+axis. Vertices with no usable contribution receive a perpendicular fallback.
+
 - `MeshLoaders.defaults()` handles OBJ, STL, PLY, OFF, glTF and GLB. OBJ imports independent corner normals and UVs. Both binary PLY byte orders are supported.
 - For glTF, `load(path)` bakes world-space geometry from the default scene. `GltfMeshLoader.loadMeshes(path, options)` reads local mesh definitions in file order. Material bindings, sparse attributes, morphs and skinning data survive primitive assembly.
 - `MeshLoadOptions.builder()` configures vertex, index and byte budgets. For a persistent custom registry, use `MeshLoaders.Builder.build("name/version")`. [Formats and import limits](docs/loader-roadmap.md)

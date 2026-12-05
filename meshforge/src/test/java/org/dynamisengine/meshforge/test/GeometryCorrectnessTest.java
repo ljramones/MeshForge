@@ -59,6 +59,101 @@ class GeometryCorrectnessTest {
         assertTrue(normals.getFloat(0, 0) > 0);
     }
 
+    // Reference vectors recorded with the published Vectrix 4.1.0 geometry methods.
+    @Test
+    void smoothAreaNormalsMatchVectrixOnAnAsymmetricTetrahedron() {
+        var tetrahedron = mesh(new float[]{0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4},
+            0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3);
+        var result = MeshPipeline.run(tetrahedron, Ops.normals(180));
+        assertArrayEquals(new float[]{-0.76822126f, -0.5121475f, -0.38411063f, 1, 0, 0, 0, 1, 0, 0, 0, 1},
+            result.attribute(NORMAL, 0).rawFloatArrayOrNull(), 1e-6f);
+    }
+
+    @Test
+    void perpendicularFacesWithFourToOneAreaUseAreaWeighting() {
+        var faces = mesh(new float[]{0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0, 1}, 0, 1, 2, 0, 2, 3);
+        var normals = MeshPipeline.run(faces, Ops.normals(180)).attribute(NORMAL, 0);
+        // At vertex 0 the two 90-degree corners gave (0.70710677, 0, 0.70710677)
+        // in Vectrix angle-weighted mode. These values are its area-weighted output.
+        for (int vertex : new int[]{0, 2}) {
+            assertEquals(0.24253564f, normals.getFloat(vertex, 0), 1e-6f);
+            assertEquals(0f, normals.getFloat(vertex, 1), 1e-6f);
+            assertEquals(0.97014254f, normals.getFloat(vertex, 2), 1e-6f);
+        }
+    }
+
+    @Test
+    void splitUvSeamPreservesTheSmoothAreaNormalOnBothCopies() {
+        var faces = mesh(new float[]{0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1},
+            0, 1, 2, 3, 4, 5);
+        var uv = faces.addAttribute(UV, 0, VertexFormat.F32x2);
+        uv.set2f(0, 0, 0);
+        uv.set2f(1, 1, 0);
+        uv.set2f(2, 0, 1);
+        uv.set2f(3, 0.25f, 0.25f);
+        uv.set2f(4, 0.75f, 0.25f);
+        uv.set2f(5, 0.25f, 0.75f);
+
+        var normals = MeshPipeline.run(faces, Ops.normals(180)).attribute(NORMAL, 0);
+        float x = (float) (1 / Math.sqrt(17));
+        float z = 4 * x;
+        assertArrayEquals(new float[]{x, 0, z, 0, 0, 1, x, 0, z, x, 0, z, x, 0, z, 1, 0, 0},
+            normals.rawFloatArrayOrNull(), 1e-6f);
+        var hard = MeshPipeline.run(faces, Ops.normals(60)).attribute(NORMAL, 0);
+        assertArrayEquals(new float[]{0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0},
+            hard.rawFloatArrayOrNull(), 1e-6f);
+    }
+
+    @Test
+    void nonMirroredSkewedUvsUseLengyelFaceDerivatives() {
+        var quad = mesh(new float[]{0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0}, 0, 1, 2, 0, 2, 3);
+        var uv = quad.addAttribute(UV, 0, VertexFormat.F32x2);
+        uv.set2f(0, 0, 0);
+        uv.set2f(1, 1, 0);
+        uv.set2f(2, 1, 0.75f);
+        uv.set2f(3, 0, 0.125f);
+        var result = MeshPipeline.run(quad, Ops.normals(180), Ops.tangents());
+        assertArrayEquals(new int[]{0, 1, 2, 0, 2, 3}, result.indicesOrNull());
+        assertArrayEquals(new float[]{
+            0.37139067f, -0.9284767f, 0, -1, 1, 0, 0, -1,
+            0.37139067f, -0.9284767f, 0, -1, 0.19611613f, -0.9805807f, 0, -1
+        }, result.attribute(TANGENT, 0).rawFloatArrayOrNull(), 1e-6f);
+    }
+
+    @Test
+    void undefinedFramesKeepMeshForgeUnitFallbacks() {
+        var line = mesh(new float[]{0, 0, 0, 1, 0, 0, 2, 0, 0}, 0, 1, 2);
+        var normals = MeshPipeline.run(line, Ops.normals(180)).attribute(NORMAL, 0);
+        assertArrayEquals(new float[]{0, 1, 0, 0, 1, 0, 0, 1, 0}, normals.rawFloatArrayOrNull(), 0f);
+
+        var triangle = mesh(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0}, 0, 1, 2);
+        triangle.addAttribute(UV, 0, VertexFormat.F32x2);
+        var frames = MeshPipeline.run(triangle, Ops.normals(180), Ops.tangents(), Ops.validate());
+        assertArrayEquals(new float[]{0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1},
+            frames.attribute(TANGENT, 0).rawFloatArrayOrNull(), 0f);
+    }
+
+    @Test
+    void nonMirroredAffineUvsMatchTheVectrixTangentFrameAtEveryCorner() {
+        var quad = mesh(new float[]{0, 0, 0, 4, 0, 0, 1, 1, 0, 0, 1, 0}, 0, 1, 2, 0, 2, 3);
+        var uv = quad.addAttribute(UV, 0, VertexFormat.F32x2);
+        uv.set2f(0, 0, 0);
+        uv.set2f(1, 2, 1);
+        uv.set2f(2, 1, 1);
+        uv.set2f(3, 0.5f, 0.75f);
+        var result = MeshPipeline.run(quad, Ops.normals(180), Ops.tangents());
+        var tangents = result.attribute(TANGENT, 0);
+        assertEquals(4, result.vertexCount());
+        assertArrayEquals(new int[]{0, 1, 2, 0, 2, 3}, result.indicesOrNull());
+        // The Vectrix oracle uses (u, 1-v) for the same physical bitangent orientation.
+        for (int vertex : result.indicesOrNull()) {
+            assertEquals(0.9486833f, tangents.getFloat(vertex, 0), 1e-6f);
+            assertEquals(-0.31622776f, tangents.getFloat(vertex, 1), 1e-6f);
+            assertEquals(0f, tangents.getFloat(vertex, 2), 1e-6f);
+            assertEquals(-1f, tangents.getFloat(vertex, 3));
+        }
+    }
+
     @Test
     void splitsMirroredTangentsAndPreservesHandedness() {
         var m = mesh(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0, 0}, 0, 1, 2, 0, 2, 3);
@@ -70,6 +165,10 @@ class GeometryCorrectnessTest {
         uv.set2f(3, 1, 0);
         var result = MeshPipeline.run(m, Ops.tangents(), Ops.validate());
         assertEquals(6, result.vertexCount());
+        // Vectrix 4.1.0 reused indices 0 and 2 here, losing the second face's handedness.
+        int[] corners = result.indicesOrNull();
+        assertNotEquals(corners[0], corners[3]);
+        assertNotEquals(corners[2], corners[4]);
         for (int c = 0; c < 6; c++) {
             int i = result.indicesOrNull()[c];
             assertEquals(c < 3 ? 1f : -1f, result.attribute(TANGENT, 0).getFloat(i, 0), 1e-6f);

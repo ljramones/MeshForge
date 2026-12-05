@@ -11,10 +11,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Big-endian 32-bit words, in index and schema order. Scene tangents use top-left OBJ UVs. Crease normals retain the 223db1e goldens. */
+/** Big-endian 32-bit words, in index and schema order. Scene tangents use the bake 10 scale-relative UV test and double accumulation. Crease normals retain the 223db1e goldens. */
 class GeometryGoldenTest {
     @ParameterizedTest
-    @CsvSource({"sponza,2617240569", "holodeck,1044745770"})
+    @CsvSource({"sponza,4222306612", "holodeck,3229484851"})
     void sceneTangentOutput(String name, long expected) throws Exception {
         var input = MeshLoaders.defaults().load(Path.of("../fixtures", name, name + ".obj"));
         var mesh = MeshPipeline.run(input, Ops.tangents());

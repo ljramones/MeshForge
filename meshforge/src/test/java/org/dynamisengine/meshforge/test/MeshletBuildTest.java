@@ -11,7 +11,6 @@ import org.dynamisengine.meshforge.ops.optimize.MeshletClusters;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.dynamisengine.meshforge.pack.buffer.MeshletBuffers;
-import org.dynamisengine.meshforge.ops.cull.gpu.MeshletVisibilityUploadPrep;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
 import org.junit.jupiter.api.Test;
 
@@ -79,18 +78,16 @@ class MeshletBuildTest {
     }
 
     @Test
-    void localTopologyMatchesPackedDrawsAndVisibilityBuffers() {
+    void localTopologyMatchesPackedDraws() {
         var m = mesh(6, new int[]{0,1,2, 2,1,3, 3,4,5}, VertexFormat.F32x3,
             List.of(new Submesh(6,3,"last"), new Submesh(0,3,"first")));
         var positions = m.attribute(AttributeSemantic.POSITION, 0);
         for (int i = 0; i < 6; i++) positions.set3f(i, i % 3, i / 3, 0);
         var packed = MeshPacker.pack(m, PackSpec.realtimeWithMeshlets());
         var meshlets = packed.meshletsOrNull();
-        var visibility = MeshletVisibilityUploadPrep.fromMeshlets(meshlets);
-        assertEquals(17, visibility.boundsStrideFloats());
         var descriptors = packed.meshletDescriptorBufferOrNull();
-        var remap = MeshletBuffers.packVertices(visibility.meshlets()).asIntBuffer();
-        var local = MeshletBuffers.packTriangles(visibility.meshlets());
+        var remap = MeshletBuffers.packVertices(meshlets).asIntBuffer();
+        var local = MeshletBuffers.packTriangles(meshlets);
         var parent = packed.indexBuffer().buffer().asShortBuffer();
         assertEquals(2, meshlets.meshletCount());
         assertEquals(3, parent.get(5)); // uncovered triangle retains its original corners
@@ -103,8 +100,6 @@ class MeshletBuildTest {
                 assertEquals(Short.toUnsignedInt(parent.get(cluster.firstIndex()+j)),
                     remap.get(vertices + Byte.toUnsignedInt(local.get(triangles+j))));
             }
-            assertEquals(cluster.cullBounds().radius(), visibility.toBoundsFloatBuffer().get(i*17 + 9));
-            assertEquals(cluster.cullBounds().cutoff(), visibility.toBoundsFloatBuffer().get(i*17 + 16));
         }
     }
 

@@ -10,14 +10,6 @@ import org.dynamisengine.meshforge.core.bounds.Spheref;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.core.topology.Topology;
-import org.dynamisengine.meshforge.ops.lod.MeshletLodLevelMetadata;
-import org.dynamisengine.meshforge.ops.lod.MeshletLodMetadata;
-import org.dynamisengine.meshforge.ops.raytrace.RayTracingGeometryMetadata;
-import org.dynamisengine.meshforge.ops.raytrace.RayTracingGeometryRegionMetadata;
-import org.dynamisengine.meshforge.ops.streaming.MeshletStreamUnitMetadata;
-import org.dynamisengine.meshforge.ops.streaming.MeshletStreamingMetadata;
-import org.dynamisengine.meshforge.ops.tessellation.TessellationMetadata;
-import org.dynamisengine.meshforge.ops.tessellation.TessellationRegionMetadata;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -39,10 +31,6 @@ public final class MgiMeshDataCodec {
      * @param hasPrebakedBounds whether bounds chunk was present
      * @param metadataPresent whether canonical metadata was present
      * @param meshletDataOrNull optional decoded meshlet metadata payload
-     * @param meshletLodDataOrNull optional decoded meshlet LOD metadata payload
-     * @param meshletStreamingDataOrNull optional decoded meshlet streaming metadata payload
-     * @param rayTracingDataOrNull optional decoded RT metadata payload
-     * @param tessellationDataOrNull optional decoded tessellation metadata payload
      */
     public record RuntimeDecodeResult(
         MeshData meshData,
@@ -50,11 +38,7 @@ public final class MgiMeshDataCodec {
         boolean degenerateFree,
         boolean hasPrebakedBounds,
         boolean metadataPresent,
-        MgiMeshletData meshletDataOrNull,
-        MgiMeshletLodData meshletLodDataOrNull,
-        MgiMeshletStreamingData meshletStreamingDataOrNull,
-        MgiRayTracingData rayTracingDataOrNull,
-        MgiTessellationData tessellationDataOrNull
+        MgiMeshletData meshletDataOrNull
     ) {
         public RuntimeDecodeResult {
             if (meshData == null) {
@@ -70,83 +54,6 @@ public final class MgiMeshDataCodec {
             return meshletDataOrNull == null ? 0 : meshletDataOrNull.descriptors().size();
         }
 
-        public int meshletLodLevelCount() {
-            return meshletLodDataOrNull == null ? 0 : meshletLodDataOrNull.levels().size();
-        }
-
-        public MeshletLodMetadata meshletLodMetadataOrNull() {
-            if (meshletLodDataOrNull == null) {
-                return null;
-            }
-            ArrayList<MeshletLodLevelMetadata> levels = new ArrayList<>(meshletLodDataOrNull.levels().size());
-            for (MgiMeshletLodLevel level : meshletLodDataOrNull.levels()) {
-                levels.add(new MeshletLodLevelMetadata(
-                    level.lodLevel(),
-                    level.meshletStart(),
-                    level.meshletCount(),
-                    level.geometricError()
-                ));
-            }
-            return new MeshletLodMetadata(levels);
-        }
-
-        public int meshletStreamingUnitCount() {
-            return meshletStreamingDataOrNull == null ? 0 : meshletStreamingDataOrNull.units().size();
-        }
-
-        public MeshletStreamingMetadata meshletStreamingMetadataOrNull() {
-            if (meshletStreamingDataOrNull == null) {
-                return null;
-            }
-            ArrayList<MeshletStreamUnitMetadata> units = new ArrayList<>(meshletStreamingDataOrNull.units().size());
-            for (MgiMeshletStreamUnit unit : meshletStreamingDataOrNull.units()) {
-                units.add(new MeshletStreamUnitMetadata(
-                    unit.streamUnitId(),
-                    unit.meshletStart(),
-                    unit.meshletCount(),
-                    unit.payloadByteOffset(),
-                    unit.payloadByteSize()
-                ));
-            }
-            return new MeshletStreamingMetadata(units);
-        }
-
-        public RayTracingGeometryMetadata rayTracingMetadataOrNull() {
-            if (rayTracingDataOrNull == null) {
-                return null;
-            }
-            ArrayList<RayTracingGeometryRegionMetadata> regions =
-                new ArrayList<>(rayTracingDataOrNull.regions().size());
-            for (MgiRayTracingRegion region : rayTracingDataOrNull.regions()) {
-                regions.add(new RayTracingGeometryRegionMetadata(
-                    region.submeshIndex(),
-                    region.firstIndex(),
-                    region.indexCount(),
-                    region.materialSlot(),
-                    region.flags()
-                ));
-            }
-            return new RayTracingGeometryMetadata(regions);
-        }
-
-        public TessellationMetadata tessellationMetadataOrNull() {
-            if (tessellationDataOrNull == null) {
-                return null;
-            }
-            ArrayList<TessellationRegionMetadata> regions =
-                new ArrayList<>(tessellationDataOrNull.regions().size());
-            for (MgiTessellationRegion region : tessellationDataOrNull.regions()) {
-                regions.add(new TessellationRegionMetadata(
-                    region.submeshIndex(),
-                    region.firstIndex(),
-                    region.indexCount(),
-                    region.patchControlPoints(),
-                    region.tessLevel(),
-                    region.flags()
-                ));
-            }
-            return new TessellationMetadata(regions);
-        }
     }
 
     private final MgiStaticMeshCodec staticMeshCodec = new MgiStaticMeshCodec();
@@ -170,21 +77,13 @@ public final class MgiMeshDataCodec {
         MeshData meshData = toMeshData(staticMesh);
         MgiCanonicalMetadata metadata = staticMesh.canonicalMetadataOrNull();
         MgiMeshletData meshletData = staticMesh.meshletDataOrNull();
-        MgiMeshletLodData meshletLodData = staticMesh.meshletLodDataOrNull();
-        MgiMeshletStreamingData meshletStreamingData = staticMesh.meshletStreamingDataOrNull();
-        MgiRayTracingData rayTracingData = staticMesh.rayTracingDataOrNull();
-        MgiTessellationData tessellationData = staticMesh.tessellationDataOrNull();
         return new RuntimeDecodeResult(
             meshData,
             metadata != null && metadata.trustedCanonical(),
             metadata != null && metadata.degenerateFree(),
             staticMesh.boundsOrNull() != null,
             metadata != null,
-            meshletData,
-            meshletLodData,
-            meshletStreamingData,
-            rayTracingData,
-            tessellationData
+            meshletData
         );
     }
 
@@ -231,8 +130,6 @@ public final class MgiMeshDataCodec {
         List<MgiSubmeshRange> ranges = convertSubmeshes(meshData.submeshes(), indices.length, names);
         MgiAabb bounds = toMgiAabb(meshData);
         MgiCanonicalMetadata metadata = canonicalMetadata(meshData, packedPositions);
-        MgiRayTracingData rayTracingData = canonicalRayTracingData(ranges);
-        MgiTessellationData tessellationData = canonicalTessellationData(ranges);
         var partition = meshData.meshletPartitionOrNull();
         return new MgiStaticMesh(
             packedPositions,
@@ -241,10 +138,6 @@ public final class MgiMeshDataCodec {
             bounds,
             metadata,
             partition == null ? null : MgiMeshletData.from(partition.meshlets(), ranges),
-            null,
-            null,
-            rayTracingData,
-            tessellationData,
             indices,
             ranges, extra, names
         );
@@ -404,37 +297,6 @@ public final class MgiMeshDataCodec {
             flags |= MgiCanonicalMetadata.FLAG_TRUSTED_CANONICAL;
         }
         return new MgiCanonicalMetadata(vertexCount, indexCount, flags);
-    }
-
-    private static MgiRayTracingData canonicalRayTracingData(List<MgiSubmeshRange> ranges) {
-        ArrayList<MgiRayTracingRegion> regions = new ArrayList<>(ranges.size());
-        for (int i = 0; i < ranges.size(); i++) {
-            MgiSubmeshRange range = ranges.get(i);
-            regions.add(new MgiRayTracingRegion(
-                i,
-                range.firstIndex(),
-                range.indexCount(),
-                range.materialSlot(),
-                RayTracingGeometryRegionMetadata.FLAG_OPAQUE
-            ));
-        }
-        return new MgiRayTracingData(regions);
-    }
-
-    private static MgiTessellationData canonicalTessellationData(List<MgiSubmeshRange> ranges) {
-        ArrayList<MgiTessellationRegion> regions = new ArrayList<>(ranges.size());
-        for (int i = 0; i < ranges.size(); i++) {
-            MgiSubmeshRange range = ranges.get(i);
-            regions.add(new MgiTessellationRegion(
-                i,
-                range.firstIndex(),
-                range.indexCount(),
-                3,
-                1.0f,
-                0
-            ));
-        }
-        return new MgiTessellationData(regions);
     }
 
     private static boolean isDegenerateFree(int[] indices, float[] positions) {

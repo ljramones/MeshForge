@@ -114,7 +114,31 @@ G0 tasks the owner finished and which remain. [Execution table](dynamis-restruct
 
 **Vectrix:**
 - Delete `render/gpu/MeshletCones`.
-- Delete `MeshMath.vertexNormals` and `vertexTangents`. Keep the per-triangle primitives.
+- Delete `MeshMath.vertexNormals` (including its angle-weighted mode) and `vertexTangents`.
+  Keep the per-triangle primitives.
+- Rule 5 fixed defect: Vectrix 4.1.0 assigns one tangent frame to each shared index on a mirrored
+  UV edge. This gives corners of opposite handedness the same sign. MeshForge splits the two
+  shared vertices and preserves all six corner frames.
+- MeshForge keeps area-weighted normals by default. For perpendicular faces with a 4:1 area
+  ratio and equal corner angles, its shared normal follows `normalize(1, 0, 4)`. The retired
+  angle-weighted mode produces `normalize(1, 0, 1)`. [Milestone E, NRM-1](meshforge-aaa-roadmap.md#e-content-fidelity)
+- Rule 5 uses MeshForge 1.3.0 as the reference for the remaining MeshMath removals. Pin each
+  further difference in a regression test and record it here. Stop for an output that violates
+  MeshForge's own documented contract.
+- Fixed Vectrix defect: splitting vertices for UVs caused a lighting seam. MeshForge smooths
+  matching positions within the angle threshold. At 180° both copies of the 4:1 edge receive
+  `normalize(1, 0, 4)`; at 60° the perpendicular faces keep their own normals.
+- Tangent method difference: MeshForge sums raw Lengyel face derivatives. Vectrix normalized
+  and angle-weighted each projected contribution. A non-mirrored skewed UV quad retains the
+  1.3.0 shared tangent `(0.37139067, -0.9284767, 0, -1)` until TAN-1.
+- Undefined frames retain MeshForge's unit fallbacks. A collinear triangle receives +Y normals
+  (Vectrix returned zero). With a +Z normal and constant UVs, MeshForge returns tangent
+  `(0, 1, 0, 1)`; Vectrix chose +X.
+- Fixed MeshForge 1.3.0 contract regression: uniformly scaled UVs on an XY triangle now
+  retain the increasing-U tangent at scale 2⁻³⁶. The cutoff uses the double-precision
+  determinant relative to the product of the two axis scales (epsilon 2⁻²⁰).
+  Bake 10 invalidates old caches. Of the scene tangent goldens, one Holodeck triangle
+  and zero Sponza triangles changed classification. [Phase 9 evidence](https://github.com/ljramones/MeshForge/pull/21)
 
 **Cleanup:**
 - Delete SceneGraph `scene-runtime`.

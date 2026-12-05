@@ -323,7 +323,16 @@ pages and decodes them on the GPU.
 
 ## E. Content fidelity
 
+**NRM-1. Normal weighting**
+- Implement `AREA` (default), `ANGLE` and `AREA_ANGLE` natively in MeshForge.
+- Include the selected mode in the bake cache identity.
+- **Acceptance.** Subdividing a planar face preserves the angle-weighted normal at existing
+  vertices, including vertices shared with a non-coplanar face. The default produces the
+  existing normals and golden bake CRCs.
+
 **TAN-1: MikkTSpace (review M4).**
+- MikkTSpace’s normalized, angle-weighted accumulation supersedes the current Lengyel weighting
+  as the realtime default and receives its own bake version.
 - A Java port of the reference implementation, which is under a permissive zlib-style license;
   keep its attribution.
 - **Acceptance:**

@@ -27,8 +27,6 @@ class MgiStaticMeshCodecTest {
             null,
             null,
             null,
-            null,
-            null,
             new int[] {0, 1, 2, 1, 3, 2},
             List.of(
                 new MgiSubmeshRange(0, 3, 0),
@@ -71,8 +69,6 @@ class MgiStaticMeshCodecTest {
             new MgiAabb(0f, 0f, -1f, 1f, 1f, 0f),
             new MgiCanonicalMetadata(3, 3, MgiCanonicalMetadata.FLAG_DEGENERATE_FREE),
             null,
-            null,
-            null,
             new int[] {0, 1, 2},
             List.of(new MgiSubmeshRange(0, 3, 0))
         );
@@ -109,8 +105,6 @@ class MgiStaticMeshCodecTest {
                 new int[] {0, 1, 2, 0, 2, 3},
                 List.of(new MgiMeshletBounds(0f, 0f, 0f, 1f, 1f, 1f))
             ),
-            null,
-            null,
             new int[] {0, 1, 2, 0, 2, 3},
             List.of(new MgiSubmeshRange(0, 6, 0))
         );
@@ -126,75 +120,6 @@ class MgiStaticMeshCodecTest {
     }
 
     @Test
-    void roundTripsOptionalRayTracingRegionsChunk() throws Exception {
-        MgiStaticMesh input = new MgiStaticMesh(
-            new float[] {
-                0f, 0f, 0f,
-                1f, 0f, 0f,
-                0f, 1f, 0f,
-                1f, 1f, 0f
-            },
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            new MgiRayTracingData(List.of(
-                new MgiRayTracingRegion(0, 0, 3, 0, 1),
-                new MgiRayTracingRegion(1, 3, 3, 2, 0)
-            )),
-            new int[] {0, 1, 2, 1, 3, 2},
-            List.of(
-                new MgiSubmeshRange(0, 3, 0),
-                new MgiSubmeshRange(3, 3, 2)
-            )
-        );
-
-        MgiStaticMeshCodec codec = new MgiStaticMeshCodec();
-        byte[] bytes = codec.write(input);
-        MgiStaticMesh output = codec.read(bytes);
-
-        assertEquals(input.rayTracingDataOrNull(), output.rayTracingDataOrNull());
-    }
-
-    @Test
-    void roundTripsOptionalTessellationRegionsChunk() throws Exception {
-        MgiStaticMesh input = new MgiStaticMesh(
-            new float[] {
-                0f, 0f, 0f,
-                1f, 0f, 0f,
-                0f, 1f, 0f,
-                1f, 1f, 0f
-            },
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            new MgiTessellationData(List.of(
-                new MgiTessellationRegion(0, 0, 3, 3, 1.0f, 0),
-                new MgiTessellationRegion(1, 3, 3, 4, 2.0f, 2)
-            )),
-            new int[] {0, 1, 2, 1, 3, 2},
-            List.of(
-                new MgiSubmeshRange(0, 3, 0),
-                new MgiSubmeshRange(3, 3, 2)
-            )
-        );
-
-        MgiStaticMeshCodec codec = new MgiStaticMeshCodec();
-        byte[] bytes = codec.write(input);
-        MgiStaticMesh output = codec.read(bytes);
-
-        assertEquals(input.tessellationDataOrNull(), output.tessellationDataOrNull());
-    }
-
-    @Test
     void rejectsOutOfRangeIndexOnWrite() {
         MgiStaticMesh invalid = new MgiStaticMesh(
             new float[] {
@@ -202,8 +127,6 @@ class MgiStaticMeshCodecTest {
                 1f, 0f, 0f,
                 0f, 1f, 0f
             },
-            null,
-            null,
             null,
             null,
             null,
@@ -230,8 +153,6 @@ class MgiStaticMeshCodecTest {
             null,
             null,
             null,
-            null,
-            null,
             new int[] {0, 1, 2},
             List.of(new MgiSubmeshRange(2, 3, 0))
         );
@@ -251,8 +172,6 @@ class MgiStaticMeshCodecTest {
             null,
             null,
             new MgiAabb(0f, 0f, 0f, 1f, 1f, 0f),
-            null,
-            null,
             null,
             null,
             new int[] {0, 1, 2},
@@ -291,8 +210,6 @@ class MgiStaticMeshCodecTest {
             null,
             new MgiCanonicalMetadata(99, 3, MgiCanonicalMetadata.FLAG_DEGENERATE_FREE),
             null,
-            null,
-            null,
             new int[] {0, 1, 2},
             List.of(new MgiSubmeshRange(0, 3, 0))
         );
@@ -320,8 +237,6 @@ class MgiStaticMeshCodecTest {
                 new int[] {0, 1, 2, 0, 2, 3},
                 List.of(new MgiMeshletBounds(0f, 0f, 0f, 1f, 1f, 1f))
             ),
-            null,
-            null,
             new int[] {0, 1, 2, 0, 2, 3},
             List.of(new MgiSubmeshRange(0, 6, 0))
         );
@@ -357,8 +272,6 @@ class MgiStaticMeshCodecTest {
                 new int[] {0, 1, 2, 0, 2, 3},
                 List.of(new MgiMeshletBounds(0f, 0f, 0f, 1f, 1f, 1f))
             ),
-            null,
-            null,
             new int[] {0, 1, 2, 0, 2, 3},
             List.of(new MgiSubmeshRange(0, 6, 0))
         );

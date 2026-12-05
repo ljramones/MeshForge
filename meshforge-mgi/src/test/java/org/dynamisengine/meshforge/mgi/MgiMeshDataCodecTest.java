@@ -12,7 +12,6 @@ import org.dynamisengine.meshforge.core.bounds.Spheref;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.core.topology.Topology;
-import org.dynamisengine.meshforge.ops.raytrace.RayTracingGeometryMetadata;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.junit.jupiter.api.Test;
@@ -26,10 +25,26 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MgiMeshDataCodecTest {
+
+    @Test
+    void geometryRoundTripWritesOnlyGeometryChunks() throws Exception {
+        var source = sampleTriangleMeshWithNormalsUv();
+        var codec = new MgiMeshDataCodec();
+        byte[] bytes = codec.write(source);
+        var restored = codec.read(bytes);
+        assertArrayEquals(source.indicesOrNull(), restored.indicesOrNull());
+        assertEquals(source.submeshes(), restored.submeshes());
+        var types = new MgiReader().read(bytes).chunks().stream().map(MgiChunkEntry::type).toList();
+        for (int retired : new int[] {0x1105, 0x1106, 0x1201, 0x1301}) {
+            assertFalse(types.contains(retired), () -> "Wrote retired chunk " + Integer.toHexString(retired));
+            assertNull(MgiChunkType.fromId(retired));
+        }
+    }
 
     @Test
     void preservesSkinColorAndTypedMaterials() throws Exception {
@@ -168,8 +183,6 @@ class MgiMeshDataCodecTest {
                 new int[] {0, 1, 2, 0, 2, 3},
                 List.of(new MgiMeshletBounds(0f, 0f, 0f, 1f, 1f, 1f))
             ),
-            null,
-            null,
             new int[] {0, 1, 2, 0, 2, 3},
             List.of(new MgiSubmeshRange(0, 6, 0))
         );
@@ -197,21 +210,6 @@ class MgiMeshDataCodecTest {
     }
 
     @Test
-    void runtimeDecodeExposesRayTracingMetadata() throws Exception {
-        MeshData input = sampleTriangleMeshWithNormalsUv();
-        MgiMeshDataCodec codec = new MgiMeshDataCodec();
-
-        MgiMeshDataCodec.RuntimeDecodeResult decoded = codec.readForRuntime(codec.write(input));
-        RayTracingGeometryMetadata rt = decoded.rayTracingMetadataOrNull();
-
-        assertNotNull(rt);
-        assertEquals(input.submeshes().size(), rt.regionCount());
-        assertEquals(0, rt.regions().get(0).submeshIndex());
-        assertEquals(input.submeshes().get(0).firstIndex(), rt.regions().get(0).firstIndex());
-        assertEquals(input.submeshes().get(0).indexCount(), rt.regions().get(0).indexCount());
-    }
-
-    @Test
     void runtimeDecodeRejectsMalformedMeshletMetadata() throws Exception {
         MgiStaticMesh staticMesh = new MgiStaticMesh(
             new float[] {
@@ -230,8 +228,6 @@ class MgiMeshDataCodecTest {
                 new int[] {0, 1, 2, 0, 2, 3},
                 List.of(new MgiMeshletBounds(0f, 0f, 0f, 1f, 1f, 1f))
             ),
-            null,
-            null,
             new int[] {0, 1, 2, 0, 2, 3},
             List.of(new MgiSubmeshRange(0, 6, 0))
         );
