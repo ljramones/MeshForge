@@ -59,6 +59,50 @@ class GeometryCorrectnessTest {
         assertTrue(normals.getFloat(0, 0) > 0);
     }
 
+    // Reference vectors recorded with the published Vectrix 4.1.0 geometry methods.
+    @Test
+    void smoothAreaNormalsMatchVectrixOnAnAsymmetricTetrahedron() {
+        var tetrahedron = mesh(new float[]{0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4},
+            0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3);
+        var result = MeshPipeline.run(tetrahedron, Ops.normals(180));
+        assertArrayEquals(new float[]{-0.76822126f, -0.5121475f, -0.38411063f, 1, 0, 0, 0, 1, 0, 0, 0, 1},
+            result.attribute(NORMAL, 0).rawFloatArrayOrNull(), 1e-6f);
+    }
+
+    @Test
+    void perpendicularFacesWithFourToOneAreaUseAreaWeighting() {
+        var faces = mesh(new float[]{0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0, 1}, 0, 1, 2, 0, 2, 3);
+        var normals = MeshPipeline.run(faces, Ops.normals(180)).attribute(NORMAL, 0);
+        // At vertex 0 the two 90-degree corners gave (0.70710677, 0, 0.70710677)
+        // in Vectrix angle-weighted mode. These values are its area-weighted output.
+        for (int vertex : new int[]{0, 2}) {
+            assertEquals(0.24253564f, normals.getFloat(vertex, 0), 1e-6f);
+            assertEquals(0f, normals.getFloat(vertex, 1), 1e-6f);
+            assertEquals(0.97014254f, normals.getFloat(vertex, 2), 1e-6f);
+        }
+    }
+
+    @Test
+    void nonMirroredAffineUvsMatchTheVectrixTangentFrameAtEveryCorner() {
+        var quad = mesh(new float[]{0, 0, 0, 4, 0, 0, 1, 1, 0, 0, 1, 0}, 0, 1, 2, 0, 2, 3);
+        var uv = quad.addAttribute(UV, 0, VertexFormat.F32x2);
+        uv.set2f(0, 0, 0);
+        uv.set2f(1, 2, 1);
+        uv.set2f(2, 1, 1);
+        uv.set2f(3, 0.5f, 0.75f);
+        var result = MeshPipeline.run(quad, Ops.normals(180), Ops.tangents());
+        var tangents = result.attribute(TANGENT, 0);
+        assertEquals(4, result.vertexCount());
+        assertArrayEquals(new int[]{0, 1, 2, 0, 2, 3}, result.indicesOrNull());
+        // The Vectrix oracle uses (u, 1-v) for the same physical bitangent orientation.
+        for (int vertex : result.indicesOrNull()) {
+            assertEquals(0.9486833f, tangents.getFloat(vertex, 0), 1e-6f);
+            assertEquals(-0.31622776f, tangents.getFloat(vertex, 1), 1e-6f);
+            assertEquals(0f, tangents.getFloat(vertex, 2), 1e-6f);
+            assertEquals(-1f, tangents.getFloat(vertex, 3));
+        }
+    }
+
     @Test
     void splitsMirroredTangentsAndPreservesHandedness() {
         var m = mesh(new float[]{0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0, 0}, 0, 1, 2, 0, 2, 3);
@@ -70,6 +114,10 @@ class GeometryCorrectnessTest {
         uv.set2f(3, 1, 0);
         var result = MeshPipeline.run(m, Ops.tangents(), Ops.validate());
         assertEquals(6, result.vertexCount());
+        // Vectrix 4.1.0 reused indices 0 and 2 here, losing the second face's handedness.
+        int[] corners = result.indicesOrNull();
+        assertNotEquals(corners[0], corners[3]);
+        assertNotEquals(corners[2], corners[4]);
         for (int c = 0; c < 6; c++) {
             int i = result.indicesOrNull()[c];
             assertEquals(c < 3 ? 1f : -1f, result.attribute(TANGENT, 0).getFloat(i, 0), 1e-6f);

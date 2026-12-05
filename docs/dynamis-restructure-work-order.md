@@ -114,7 +114,14 @@ G0 tasks the owner finished and which remain. [Execution table](dynamis-restruct
 
 **Vectrix:**
 - Delete `render/gpu/MeshletCones`.
-- Delete `MeshMath.vertexNormals` and `vertexTangents`. Keep the per-triangle primitives.
+- Delete `MeshMath.vertexNormals` (including its angle-weighted mode) and `vertexTangents`.
+  Keep the per-triangle primitives.
+- Rule 5 fixed defect: Vectrix 4.1.0 assigns one tangent frame to each shared index on a mirrored
+  UV edge. This gives corners of opposite handedness the same sign. MeshForge splits the two
+  shared vertices and preserves all six corner frames.
+- MeshForge keeps area-weighted normals by default. For perpendicular faces with a 4:1 area
+  ratio and equal corner angles, its shared normal follows `normalize(1, 0, 4)`. The retired
+  angle-weighted mode produces `normalize(1, 0, 1)`. [Milestone E, NRM-1](meshforge-aaa-roadmap.md#e-content-fidelity)
 
 **Cleanup:**
 - Delete SceneGraph `scene-runtime`.

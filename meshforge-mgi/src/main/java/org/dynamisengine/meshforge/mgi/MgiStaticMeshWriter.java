@@ -22,10 +22,6 @@ final class MgiStaticMeshWriter {
     static final int METADATA_INTS = 4;
     static final int MESHLET_DESCRIPTOR_INTS = 8;
     static final int MESHLET_BOUNDS_FLOATS = 6 + org.dynamisengine.meshforge.core.bounds.MeshletCullBounds.FLOATS;
-    static final int MESHLET_LOD_LEVEL_BYTES = (3 * Integer.BYTES) + Float.BYTES;
-    static final int MESHLET_STREAM_UNIT_INTS = 5;
-    static final int RT_REGION_INTS = 5;
-    static final int TESSELLATION_REGION_BYTES = (5 * Integer.BYTES) + Float.BYTES;
 
     static final int SEM_POSITION = 1;
     static final int SEM_NORMAL = 2;
@@ -64,23 +60,6 @@ final class MgiStaticMeshWriter {
             chunks.put(MgiChunkType.MESHLET_TRIANGLES, encodeLocalTriangles(meshlets));
             chunks.put(MgiChunkType.MESHLET_BOUNDS, encodeMeshletBounds(meshlets.bounds()));
         }
-        if (mesh.meshletLodDataOrNull() != null) {
-            chunks.put(MgiChunkType.MESHLET_LOD_LEVELS,
-                encodeMeshletLodLevels(mesh.meshletLodDataOrNull().levels()));
-        }
-        if (mesh.meshletStreamingDataOrNull() != null) {
-            chunks.put(MgiChunkType.MESHLET_STREAM_UNITS,
-                encodeMeshletStreamUnits(mesh.meshletStreamingDataOrNull().units()));
-        }
-        if (mesh.rayTracingDataOrNull() != null) {
-            chunks.put(MgiChunkType.RAY_TRACING_REGIONS,
-                encodeRayTracingRegions(mesh.rayTracingDataOrNull().regions()));
-        }
-        if (mesh.tessellationDataOrNull() != null) {
-            chunks.put(MgiChunkType.TESSELLATION_REGIONS,
-                encodeTessellationRegions(mesh.tessellationDataOrNull().regions()));
-        }
-
         var header = new MgiHeader(MgiConstants.MAGIC, meshlets == null ? MgiVersion.V1_1 : MgiVersion.V1_2, MgiConstants.FLAG_LITTLE_ENDIAN,
             chunks.size(), MgiConstants.HEADER_SIZE_BYTES, 1);
         long offset = header.chunkDirectoryOffsetBytes() + (long) chunks.size() * MgiConstants.CHUNK_ENTRY_SIZE_BYTES;
@@ -223,58 +202,6 @@ final class MgiStaticMeshWriter {
         return b.array();
     }
 
-    static byte[] encodeMeshletLodLevels(List<MgiMeshletLodLevel> levels) {
-        ByteBuffer b = ByteBuffer.allocate(levels.size() * MESHLET_LOD_LEVEL_BYTES)
-            .order(ByteOrder.LITTLE_ENDIAN);
-        for (MgiMeshletLodLevel level : levels) {
-            b.putInt(level.lodLevel());
-            b.putInt(level.meshletStart());
-            b.putInt(level.meshletCount());
-            b.putFloat(level.geometricError());
-        }
-        return b.array();
-    }
-
-    static byte[] encodeMeshletStreamUnits(List<MgiMeshletStreamUnit> units) {
-        ByteBuffer b = ByteBuffer.allocate(units.size() * MESHLET_STREAM_UNIT_INTS * Integer.BYTES)
-            .order(ByteOrder.LITTLE_ENDIAN);
-        for (MgiMeshletStreamUnit unit : units) {
-            b.putInt(unit.streamUnitId());
-            b.putInt(unit.meshletStart());
-            b.putInt(unit.meshletCount());
-            b.putInt(unit.payloadByteOffset());
-            b.putInt(unit.payloadByteSize());
-        }
-        return b.array();
-    }
-
-    static byte[] encodeRayTracingRegions(List<MgiRayTracingRegion> regions) {
-        ByteBuffer b = ByteBuffer.allocate(regions.size() * RT_REGION_INTS * Integer.BYTES)
-            .order(ByteOrder.LITTLE_ENDIAN);
-        for (MgiRayTracingRegion region : regions) {
-            b.putInt(region.submeshIndex());
-            b.putInt(region.firstIndex());
-            b.putInt(region.indexCount());
-            b.putInt(region.materialSlot());
-            b.putInt(region.flags());
-        }
-        return b.array();
-    }
-
-    static byte[] encodeTessellationRegions(List<MgiTessellationRegion> regions) {
-        ByteBuffer b = ByteBuffer.allocate(regions.size() * TESSELLATION_REGION_BYTES)
-            .order(ByteOrder.LITTLE_ENDIAN);
-        for (MgiTessellationRegion region : regions) {
-            b.putInt(region.submeshIndex());
-            b.putInt(region.firstIndex());
-            b.putInt(region.indexCount());
-            b.putInt(region.patchControlPoints());
-            b.putFloat(region.tessLevel());
-            b.putInt(region.flags());
-        }
-        return b.array();
-    }
-
     static byte[] encodeMetadata(MgiCanonicalMetadata metadata) {
         ByteBuffer b = ByteBuffer.allocate(METADATA_INTS * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN);
         b.putInt(metadata.canonicalVertexCount());
@@ -326,54 +253,6 @@ final class MgiStaticMeshWriter {
             }
             if (metadata.canonicalIndexCount() != totalIndexCount) {
                 throw new MgiValidationException("metadata canonicalIndexCount mismatch");
-            }
-        }
-        if (mesh.meshletLodDataOrNull() != null) {
-            if (mesh.meshletDataOrNull() == null) {
-                throw new MgiValidationException("meshlet LOD metadata requires meshlet descriptors");
-            }
-            int descriptorCount = mesh.meshletDataOrNull().descriptors().size();
-            for (MgiMeshletLodLevel level : mesh.meshletLodDataOrNull().levels()) {
-                long end = (long) level.meshletStart() + level.meshletCount();
-                if (end > descriptorCount) {
-                    throw new MgiValidationException("meshlet LOD level range exceeds descriptor count");
-                }
-            }
-        }
-        if (mesh.meshletStreamingDataOrNull() != null) {
-            if (mesh.meshletDataOrNull() == null) {
-                throw new MgiValidationException("meshlet streaming metadata requires meshlet descriptors");
-            }
-            int descriptorCount = mesh.meshletDataOrNull().descriptors().size();
-            for (MgiMeshletStreamUnit unit : mesh.meshletStreamingDataOrNull().units()) {
-                long end = (long) unit.meshletStart() + unit.meshletCount();
-                if (end > descriptorCount) {
-                    throw new MgiValidationException("meshlet streaming unit range exceeds descriptor count");
-                }
-            }
-        }
-        if (mesh.rayTracingDataOrNull() != null) {
-            int submeshCount = mesh.submeshes().size();
-            for (MgiRayTracingRegion region : mesh.rayTracingDataOrNull().regions()) {
-                if (region.submeshIndex() >= submeshCount) {
-                    throw new MgiValidationException("ray tracing region submesh index out of range");
-                }
-                long end = (long) region.firstIndex() + region.indexCount();
-                if (end > totalIndexCount) {
-                    throw new MgiValidationException("ray tracing region range exceeds index count");
-                }
-            }
-        }
-        if (mesh.tessellationDataOrNull() != null) {
-            int submeshCount = mesh.submeshes().size();
-            for (MgiTessellationRegion region : mesh.tessellationDataOrNull().regions()) {
-                if (region.submeshIndex() >= submeshCount) {
-                    throw new MgiValidationException("tessellation region submesh index out of range");
-                }
-                long end = (long) region.firstIndex() + region.indexCount();
-                if (end > totalIndexCount) {
-                    throw new MgiValidationException("tessellation region range exceeds index count");
-                }
             }
         }
     }

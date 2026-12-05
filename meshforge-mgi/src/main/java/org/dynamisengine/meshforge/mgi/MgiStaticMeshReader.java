@@ -19,10 +19,6 @@ final class MgiStaticMeshReader {
     private static final int METADATA_INTS = MgiStaticMeshWriter.METADATA_INTS;
     private static final int MESHLET_DESCRIPTOR_INTS = MgiStaticMeshWriter.MESHLET_DESCRIPTOR_INTS;
     private static final int MESHLET_BOUNDS_FLOATS = MgiStaticMeshWriter.MESHLET_BOUNDS_FLOATS;
-    private static final int MESHLET_LOD_LEVEL_BYTES = MgiStaticMeshWriter.MESHLET_LOD_LEVEL_BYTES;
-    private static final int MESHLET_STREAM_UNIT_INTS = MgiStaticMeshWriter.MESHLET_STREAM_UNIT_INTS;
-    private static final int RT_REGION_INTS = MgiStaticMeshWriter.RT_REGION_INTS;
-    private static final int TESSELLATION_REGION_BYTES = MgiStaticMeshWriter.TESSELLATION_REGION_BYTES;
 
     private static final int SEM_POSITION = MgiStaticMeshWriter.SEM_POSITION;
     private static final int SEM_NORMAL = MgiStaticMeshWriter.SEM_NORMAL;
@@ -58,10 +54,6 @@ final class MgiStaticMeshReader {
         MgiChunkEntry meshletRemapEntry = byType.get(MgiChunkType.MESHLET_VERTEX_REMAP);
         MgiChunkEntry meshletTriangleEntry = byType.get(MgiChunkType.MESHLET_TRIANGLES);
         MgiChunkEntry meshletBoundsEntry = byType.get(MgiChunkType.MESHLET_BOUNDS);
-        MgiChunkEntry meshletLodEntry = byType.get(MgiChunkType.MESHLET_LOD_LEVELS);
-        MgiChunkEntry meshletStreamEntry = byType.get(MgiChunkType.MESHLET_STREAM_UNITS);
-        MgiChunkEntry rtRegionsEntry = byType.get(MgiChunkType.RAY_TRACING_REGIONS);
-        MgiChunkEntry tessellationRegionsEntry = byType.get(MgiChunkType.TESSELLATION_REGIONS);
 
         int[] meshTable = decodeIntPayload(bytes, meshTableEntry, MESH_TABLE_ENTRY_INTS);
         int vertexCount = meshTable[0];
@@ -89,10 +81,6 @@ final class MgiStaticMeshReader {
             meshletBoundsEntry,
             file.header().version(), vertexCount, submeshCount
         );
-        MgiMeshletLodData meshletLodData = decodeMeshletLodLevels(bytes, meshletLodEntry);
-        MgiMeshletStreamingData meshletStreamingData = decodeMeshletStreamUnits(bytes, meshletStreamEntry);
-        MgiRayTracingData rayTracingData = decodeRayTracingRegions(bytes, rtRegionsEntry);
-        MgiTessellationData tessellationData = decodeTessellationRegions(bytes, tessellationRegionsEntry);
 
         MgiStaticMesh mesh = new MgiStaticMesh(
             streams.positions,
@@ -101,10 +89,6 @@ final class MgiStaticMeshReader {
             bounds,
             metadata,
             meshletData,
-            meshletLodData,
-            meshletStreamingData,
-            rayTracingData,
-            tessellationData,
             indices,
             ranges, streams.extraStreams, MgiMaterialNames.decode(bytes, byType.get(MgiChunkType.MATERIAL_NAMES))
         );
@@ -383,104 +367,6 @@ final class MgiStaticMeshReader {
                 : new MgiMeshletBounds(x,y,z,maxX,maxY,maxZ));
         }
         return List.copyOf(out);
-    }
-
-    private static MgiMeshletLodData decodeMeshletLodLevels(byte[] bytes, MgiChunkEntry entry) {
-        if (entry == null) {
-            return null;
-        }
-        if ((entry.lengthBytes() % MESHLET_LOD_LEVEL_BYTES) != 0) {
-            throw new MgiValidationException("invalid meshlet LOD payload size");
-        }
-        int levelCount = Math.toIntExact(entry.lengthBytes() / MESHLET_LOD_LEVEL_BYTES);
-        if (levelCount == 0) {
-            throw new MgiValidationException("meshlet LOD payload must not be empty");
-        }
-        ByteBuffer b = ByteBuffer.wrap(bytes, Math.toIntExact(entry.offsetBytes()), Math.toIntExact(entry.lengthBytes()))
-            .order(ByteOrder.LITTLE_ENDIAN);
-        ArrayList<MgiMeshletLodLevel> levels = new ArrayList<>(levelCount);
-        for (int i = 0; i < levelCount; i++) {
-            levels.add(new MgiMeshletLodLevel(
-                b.getInt(),
-                b.getInt(),
-                b.getInt(),
-                b.getFloat()
-            ));
-        }
-        return new MgiMeshletLodData(levels);
-    }
-
-    private static MgiMeshletStreamingData decodeMeshletStreamUnits(byte[] bytes, MgiChunkEntry entry) {
-        if (entry == null) {
-            return null;
-        }
-        int[] unitInts = decodeIntPayloadMultiple(bytes, entry, MESHLET_STREAM_UNIT_INTS);
-        int unitCount = unitInts.length / MESHLET_STREAM_UNIT_INTS;
-        if (unitCount == 0) {
-            throw new MgiValidationException("meshlet stream unit payload must not be empty");
-        }
-        ArrayList<MgiMeshletStreamUnit> units = new ArrayList<>(unitCount);
-        for (int i = 0; i < unitCount; i++) {
-            int base = i * MESHLET_STREAM_UNIT_INTS;
-            units.add(new MgiMeshletStreamUnit(
-                unitInts[base],
-                unitInts[base + 1],
-                unitInts[base + 2],
-                unitInts[base + 3],
-                unitInts[base + 4]
-            ));
-        }
-        return new MgiMeshletStreamingData(units);
-    }
-
-    private static MgiRayTracingData decodeRayTracingRegions(byte[] bytes, MgiChunkEntry entry) {
-        if (entry == null) {
-            return null;
-        }
-        int[] regionInts = decodeIntPayloadMultiple(bytes, entry, RT_REGION_INTS);
-        int regionCount = regionInts.length / RT_REGION_INTS;
-        if (regionCount == 0) {
-            throw new MgiValidationException("ray tracing region payload must not be empty");
-        }
-        ArrayList<MgiRayTracingRegion> regions = new ArrayList<>(regionCount);
-        for (int i = 0; i < regionCount; i++) {
-            int base = i * RT_REGION_INTS;
-            regions.add(new MgiRayTracingRegion(
-                regionInts[base],
-                regionInts[base + 1],
-                regionInts[base + 2],
-                regionInts[base + 3],
-                regionInts[base + 4]
-            ));
-        }
-        return new MgiRayTracingData(regions);
-    }
-
-    private static MgiTessellationData decodeTessellationRegions(byte[] bytes, MgiChunkEntry entry) {
-        if (entry == null) {
-            return null;
-        }
-        if ((entry.lengthBytes() % TESSELLATION_REGION_BYTES) != 0) {
-            throw new MgiValidationException("invalid tessellation region payload size");
-        }
-        int regionCount = Math.toIntExact(entry.lengthBytes() / TESSELLATION_REGION_BYTES);
-        if (regionCount == 0) {
-            throw new MgiValidationException("tessellation region payload must not be empty");
-        }
-        ByteBuffer b = ByteBuffer.wrap(bytes, Math.toIntExact(entry.offsetBytes()), Math.toIntExact(entry.lengthBytes()))
-            .order(ByteOrder.LITTLE_ENDIAN);
-        ArrayList<MgiTessellationRegion> regions = new ArrayList<>(regionCount);
-        for (int i = 0; i < regionCount; i++) {
-            regions.add(new MgiTessellationRegion(
-                b.getInt(),
-                b.getInt(),
-                b.getInt(),
-                b.getInt(),
-                b.getFloat(),
-                b.getInt()
-            ));
-        }
-        return new MgiTessellationData(regions);
     }
 
     static MgiChunkEntry required(Map<MgiChunkType, MgiChunkEntry> map, MgiChunkType type) {
