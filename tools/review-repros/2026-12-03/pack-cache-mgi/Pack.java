@@ -4,8 +4,9 @@ import org.dynamisengine.meshforge.core.topology.Topology;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.packer.*;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
-import org.dynamisengine.meshforge.runtime.*;
-import org.dynamisengine.meshforge.runtime.cache.*;
+import org.dynamisengine.meshforge.core.bounds.Aabbf;
+import org.dynamisengine.meshforge.api.Pipelines;
+import org.dynamisengine.meshforge.mgi.MgiPackedMeshCodec;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import java.nio.ByteBuffer;
 import java.nio.file.*;
@@ -64,9 +65,9 @@ public class Pack {
             + " ; padding bytes of vertex0 (reused) = " + Arrays.toString(Arrays.copyOfRange(fromReuse, 20, 32)));
         var p1 = reuse.view();
         Path cdir = Files.createTempDirectory(Path.of(args[0]), "cache");
-        RuntimeGeometryCacheIO.write(cdir.resolve("a.mfgc"), p1);
-        RuntimeGeometryCacheIO.write(cdir.resolve("b.mfgc"), fresh.view());
-        System.out.println("   cache files for identical mesh+spec identical? " + Arrays.equals(Files.readAllBytes(cdir.resolve("a.mfgc")), Files.readAllBytes(cdir.resolve("b.mfgc"))));
+        var bounds = new Aabbf(0, 0, 0, 1, 1, 1);
+        System.out.println("   MGI bytes for reused/fresh workspaces identical? " + Arrays.equals(
+            MgiPackedMeshCodec.write(p1, bounds), MgiPackedMeshCodec.write(fresh.view(), bounds)));
 
         // C. strides
         System.out.println("C. realtime stride pos+n+uv=" + MeshPacker.pack(small, PackSpec.realtime()).layout().strideBytes()
@@ -79,8 +80,7 @@ public class Pack {
         System.out.println("D. max index 65535 -> " + pk.indexBuffer().type() + ", stored value=" + pk.indexBuffer().buffer().getInt(8));
         m65536.setIndices(new int[]{0, 1, 65534});
         var smallIndices = MeshPacker.pack(m65536, PackSpec.realtime());
-        GpuGeometryUploadPlan plan = MeshForgeGpuBridge.buildUploadPlan(smallIndices);
-        System.out.println("   upload size for 3 " + smallIndices.indexBuffer().type() + " indices = " + plan.indexBinding().byteSize());
+        System.out.println("   upload size for 3 " + smallIndices.indexBuffer().type() + " indices = " + smallIndices.indexBytes().remaining());
 
         // E. empty index array: MeshPacker vs RuntimeMeshPacker disagree on indexed-ness
         MeshData noIdx = new MeshData(Topology.TRIANGLES, VertexSchema.builder().add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3).build(), 3, new int[0], List.of());
@@ -101,11 +101,9 @@ public class Pack {
         // G. meshlet spec accepted by loader constructor but fails on load
         Path src = cdir.resolve("tri.obj");
         Files.writeString(src, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
-        try {
-            new RuntimeGeometryLoader(MeshLoaders.defaults(), PackSpec.realtimeWithMeshlets()).load(src);
-            System.out.println("G. meshlet spec load OK");
-        } catch (Throwable t) {
-            System.out.println("G. RuntimeGeometryLoader(realtimeWithMeshlets).load -> " + t);
-        }
+        var prepared = Pipelines.realtime(MeshLoaders.defaults().load(src));
+        var packed = MeshPacker.pack(prepared, PackSpec.realtimeWithMeshlets());
+        var decoded = MgiPackedMeshCodec.read(MgiPackedMeshCodec.write(packed, prepared.boundsOrNull().aabb()));
+        System.out.println("G. cooked meshlets present: " + decoded.mesh().hasMeshlets());
     }
 }

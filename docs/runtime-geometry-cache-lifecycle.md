@@ -1,4 +1,6 @@
-# Runtime Geometry Cache Lifecycle Policy
+# MeshForge 1.x runtime geometry cache lifecycle
+
+This page records the 1.x cache policy. The current pipeline stores cooked MGI. [Current geometry flow](runtime-geometry-flow.md)
 
 ## Goal
 

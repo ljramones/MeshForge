@@ -27,7 +27,7 @@ class MgiValidatorTest {
     void rejectsUnsupportedVersion() {
         MgiHeader header = new MgiHeader(
             MgiConstants.MAGIC,
-            new MgiVersion(2, 0),
+            new MgiVersion(3, 0),
             MgiConstants.FLAG_LITTLE_ENDIAN,
             5,
             MgiConstants.HEADER_SIZE_BYTES,

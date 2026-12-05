@@ -4,6 +4,6 @@ set -eu
 cd "$(dirname "$0")/.."
 out=${1:-target/release}
 export TZ=UTC LC_ALL=C
-mvn -B -ntp -pl :meshforge-parent,:meshforge,:meshforge-loader,:meshforge-mgi,:meshforge-runtime \
+mvn -B -ntp -pl :meshforge-parent,:meshforge,:meshforge-loader,:meshforge-mgi \
     -DskipTests -Dnotimestamp=true clean package
 python3 scripts/package-release.py "$out"

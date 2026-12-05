@@ -9,8 +9,6 @@ import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
-import org.dynamisengine.meshforge.runtime.GpuGeometryUploadPlan;
-import org.dynamisengine.meshforge.runtime.MeshForgeGpuBridge;
 import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.mgi.MgiMeshDataCodec;
@@ -109,7 +107,7 @@ public final class PrepQueueTransferTtfuFixtureTiming {
         System.out.println("prep+queue+transfer timing (median + p95)");
         System.out.printf(Locale.ROOT, "warmup=%d runs=%d maxInflight=%d mode=%s%n", warmup, runs, maxInflight, mode.label);
         System.out.println();
-        System.out.println("| Fixture | Mode | Trusted Fast Used | Load/Clone ms | Pipeline ms | Pipeline Attr ms | Topology Validate ms | Topology Degenerates ms | Topology Bounds ms | Pipeline Topology ms | Plan ms | Pack ms | Pack Vertex ms | Pack Index ms | Pack Submesh ms | Bridge ms | Queue ms | Transfer ms | Total TTFU ms | Triangles | Upload Bytes |");
+        System.out.println("| Fixture | Mode | Trusted Fast Used | Load/Clone ms | Pipeline ms | Pipeline Attr ms | Topology Validate ms | Topology Degenerates ms | Topology Bounds ms | Pipeline Topology ms | Plan ms | Pack ms | Pack Vertex ms | Pack Index ms | Pack Submesh ms | View ms | Queue ms | Transfer ms | Total TTFU ms | Triangles | Upload Bytes |");
         System.out.println("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
         for (Row row : rows) {
             System.out.printf(
@@ -130,7 +128,7 @@ public final class PrepQueueTransferTtfuFixtureTiming {
                 row.packVertexPayloadMedianMs,
                 row.packIndexPayloadMedianMs,
                 row.packSubmeshMedianMs,
-                row.bridgeMedianMs,
+                row.viewMedianMs,
                 row.queueMedianMs,
                 row.transferMedianMs,
                 row.totalMedianMs,
@@ -141,7 +139,7 @@ public final class PrepQueueTransferTtfuFixtureTiming {
 
         System.out.println();
         System.out.println("p95 breakdown");
-        System.out.println("| Fixture | Mode | Load/Clone p95 | Pipeline p95 | Pipeline Attr p95 | Topology Validate p95 | Topology Degenerates p95 | Topology Bounds p95 | Pipeline Topology p95 | Plan p95 | Pack p95 | Pack Vertex p95 | Pack Index p95 | Pack Submesh p95 | Bridge p95 | Queue p95 | Transfer p95 | Total TTFU p95 |");
+        System.out.println("| Fixture | Mode | Load/Clone p95 | Pipeline p95 | Pipeline Attr p95 | Topology Validate p95 | Topology Degenerates p95 | Topology Bounds p95 | Pipeline Topology p95 | Plan p95 | Pack p95 | Pack Vertex p95 | Pack Index p95 | Pack Submesh p95 | View p95 | Queue p95 | Transfer p95 | Total TTFU p95 |");
         System.out.println("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
         for (Row row : rows) {
             System.out.printf(
@@ -161,7 +159,7 @@ public final class PrepQueueTransferTtfuFixtureTiming {
                 row.packVertexPayloadP95Ms,
                 row.packIndexPayloadP95Ms,
                 row.packSubmeshP95Ms,
-                row.bridgeP95Ms,
+                row.viewP95Ms,
                 row.queueP95Ms,
                 row.transferP95Ms,
                 row.totalP95Ms
@@ -191,7 +189,7 @@ public final class PrepQueueTransferTtfuFixtureTiming {
         List<Long> packVertexPayloadNs = new ArrayList<>(runs);
         List<Long> packIndexPayloadNs = new ArrayList<>(runs);
         List<Long> packSubmeshNs = new ArrayList<>(runs);
-        List<Long> bridgeNs = new ArrayList<>(runs);
+        List<Long> viewNs = new ArrayList<>(runs);
         List<Long> queueNs = new ArrayList<>(runs);
         List<Long> transferNs = new ArrayList<>(runs);
         List<Long> totalNs = new ArrayList<>(runs);
@@ -253,10 +251,9 @@ public final class PrepQueueTransferTtfuFixtureTiming {
 
                 PackedMeshView payload =
                     workspace.view();
-                GpuGeometryUploadPlan uploadPlan = MeshForgeGpuBridge.buildUploadPlan(payload);
                 long t1 = System.nanoTime();
 
-                PendingTransfer pending = uploader.submit(payload, uploadPlan, t0, t1);
+                PendingTransfer pending = uploader.submit(payload, t0, t1);
                 TransferTiming timing = pending.await();
 
                 if (i >= warmup) {
@@ -274,7 +271,7 @@ public final class PrepQueueTransferTtfuFixtureTiming {
                     packVertexPayloadNs.add(packProfile.vertexPayloadNs());
                     packIndexPayloadNs.add(packProfile.indexPayloadNs());
                     packSubmeshNs.add(packProfile.submeshMetadataNs());
-                    bridgeNs.add(t1 - tPack);
+                    viewNs.add(t1 - tPack);
                     queueNs.add(timing.queueWaitNanos());
                     transferNs.add(timing.transferNanos());
                     totalNs.add(timing.totalTtfuNanos());
@@ -287,8 +284,8 @@ public final class PrepQueueTransferTtfuFixtureTiming {
                     triangles = payload.indexCount() / 3;
                 }
                 if (uploadBytes == 0) {
-                    uploadBytes = uploadPlan.vertexBinding().byteSize()
-                        + (uploadPlan.indexBinding() == null ? 0 : uploadPlan.indexBinding().byteSize());
+                    uploadBytes = payload.vertexBuffer().remaining()
+                        + (payload.indexType() == null ? 0 : payload.indexBytes().remaining());
                 }
             }
         }
@@ -321,8 +318,8 @@ public final class PrepQueueTransferTtfuFixtureTiming {
             toMs(p95(packIndexPayloadNs)),
             toMs(median(packSubmeshNs)),
             toMs(p95(packSubmeshNs)),
-            toMs(median(bridgeNs)),
-            toMs(p95(bridgeNs)),
+            toMs(median(viewNs)),
+            toMs(p95(viewNs)),
             toMs(median(queueNs)),
             toMs(p95(queueNs)),
             toMs(median(transferNs)),
@@ -379,17 +376,17 @@ public final class PrepQueueTransferTtfuFixtureTiming {
         }
     }
 
-    private static int simulateTransfer(PackedMeshView payload, GpuGeometryUploadPlan plan) {
+    private static int simulateTransfer(PackedMeshView payload) {
         ByteBuffer vertexSrc = payload.vertexBuffer().asReadOnlyBuffer();
         vertexSrc.position(0);
-        ByteBuffer vertexDst = ByteBuffer.allocateDirect(plan.vertexBinding().byteSize());
+        ByteBuffer vertexDst = ByteBuffer.allocateDirect(vertexSrc.remaining());
         vertexDst.put(vertexSrc);
 
         int checksum = vertexDst.capacity();
-        if (plan.indexBinding() != null && payload.indexBytes() != null) {
+        if (payload.indexType() != null) {
             ByteBuffer indexSrc = payload.indexBytes().asReadOnlyBuffer();
             indexSrc.position(0);
-            ByteBuffer indexDst = ByteBuffer.allocateDirect(plan.indexBinding().byteSize());
+            ByteBuffer indexDst = ByteBuffer.allocateDirect(indexSrc.remaining());
             indexDst.put(indexSrc);
             checksum += indexDst.capacity();
         }
@@ -501,8 +498,8 @@ public final class PrepQueueTransferTtfuFixtureTiming {
         double packIndexPayloadP95Ms,
         double packSubmeshMedianMs,
         double packSubmeshP95Ms,
-        double bridgeMedianMs,
-        double bridgeP95Ms,
+        double viewMedianMs,
+        double viewP95Ms,
         double queueMedianMs,
         double queueP95Ms,
         double transferMedianMs,
@@ -556,14 +553,13 @@ public final class PrepQueueTransferTtfuFixtureTiming {
 
         private PendingTransfer submit(
             PackedMeshView payload,
-            GpuGeometryUploadPlan plan,
             long t0,
             long t1
         ) throws InterruptedException {
             inflight.acquire();
             long t2 = System.nanoTime();
             CompletableFuture<Integer> future =
-                CompletableFuture.supplyAsync(() -> simulateTransfer(payload, plan), workers)
+                CompletableFuture.supplyAsync(() -> simulateTransfer(payload), workers)
                     .whenComplete((ignored, error) -> inflight.release());
             return new PendingTransfer(t0, t1, t2, future);
         }

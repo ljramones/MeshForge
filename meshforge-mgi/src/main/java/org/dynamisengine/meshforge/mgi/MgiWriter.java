@@ -3,12 +3,40 @@ package org.dynamisengine.meshforge.mgi;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.zip.CRC32C;
 
 /**
- * Minimal MGI writer skeleton (header + chunk directory only).
+ * Writes MGI headers, directories and checksummed chunk payloads.
  */
 public final class MgiWriter {
+    /** Writes the common little-endian MGI directory and per-chunk checksums for one mesh. */
+    static byte[] writeChunks(MgiVersion version, Map<MgiChunkType, ByteBuffer> chunks) throws IOException {
+        var header = new MgiHeader(MgiConstants.MAGIC, version, MgiConstants.FLAG_LITTLE_ENDIAN,
+            chunks.size(), MgiConstants.HEADER_SIZE_BYTES, 1);
+        int offset = Math.addExact(MgiConstants.HEADER_SIZE_BYTES, Math.multiplyExact(chunks.size(), MgiConstants.CHUNK_ENTRY_SIZE_BYTES));
+        var entries = new ArrayList<MgiChunkEntry>(chunks.size());
+        var crc = new CRC32C();
+        for (var chunk : chunks.entrySet()) {
+            int length = chunk.getValue().remaining();
+            crc.reset();
+            crc.update(chunk.getValue().duplicate());
+            entries.add(new MgiChunkEntry(chunk.getKey().id(), offset, length, 0, (int) crc.getValue()));
+            offset = Math.addExact(offset, length);
+        }
+        var directory = new ByteArrayOutputStream();
+        var writer = new MgiWriter();
+        writer.writeHeader(directory, header);
+        writer.writeChunkDirectory(directory, entries);
+        var file = ByteBuffer.allocate(offset);
+        file.put(directory.toByteArray());
+        for (var chunk : chunks.values()) file.put(chunk.duplicate());
+        return file.array();
+    }
+
     public byte[] write(MgiFile file) throws IOException {
         if (file == null) {
             throw new NullPointerException("file");

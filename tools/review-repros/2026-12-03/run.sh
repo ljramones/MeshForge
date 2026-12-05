@@ -19,7 +19,7 @@ shift
 [[ -f "$program" ]] || { echo "not found: $program" >&2; exit 2; }
 
 cd "$ROOT"
-modules=(meshforge meshforge-loader meshforge-mgi meshforge-runtime)
+modules=(meshforge meshforge-loader meshforge-mgi)
 for m in "${modules[@]}"; do
   if [[ ! -d "$m/target/classes" ]]; then
     mvn -q -DskipTests -pl "$(IFS=,; echo "${modules[*]}")" -am compile
@@ -37,7 +37,7 @@ done
 if [[ $# -eq 0 ]]; then
   case "$(basename "$program")" in
     Perf.java) set -- "$ROOT/fixtures" ;;
-    GltfRepro.java | MeshoptRepro.java | MergeRepro.java | ObjRepro.java | StlRepro.java | Cache.java | Pack.java)
+    GltfRepro.java | MeshoptRepro.java | MergeRepro.java | ObjRepro.java | StlRepro.java | Pack.java)
       set -- "$(mktemp -d)" ;;
   esac
 fi

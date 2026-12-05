@@ -39,7 +39,7 @@ Keep these standalone programs alongside the JUnit regressions in the owning mod
 | `loader/MergeRepro.java` | L10 | Missing WEIGHTS on one primitive; shared accessor duplication |
 | `loader/PlyOffRepro.java` | L7, L8, R4 | Property and element order, face prefix property, binary PLY, OFF variants |
 | `loader/Perf.java` | strengths, D5 | Direct and registry OBJ, binary STL, glTF timings. Its argument is `fixtures/`. |
-| `pack-cache-mgi/Cache.java` | F2, R1, R6 | Sidecar collision, older-mtime replacement, corrupt ordinal, inconsistent vertex count, out-of-range index, read-only directory |
+| [Historical cache repro](https://github.com/ljramones/MeshForge/blob/7d97f21/tools/review-repros/2026-12-03/pack-cache-mgi/Cache.java) | F2, R1, R6 | Sidecar collision, older-mtime replacement, corrupt ordinal, inconsistent vertex count, out-of-range index, read-only directory |
 | `pack-cache-mgi/Mgi.java` | R2, R3, F9 | Truncated directory (1b), meshlet offset (6), NaN through the trusted path, dropped attributes and material IDs |
 | `pack-cache-mgi/Pack.java` | F3, F11, P4, P5, D2 | Packer byte parity, workspace reuse padding, stride padding, index 0xFFFF, index byte size, empty index array, meshlet spec through the loader |
 | `pack-cache-mgi/Plan.java` | F12 | Stale `RuntimePackPlan` after mesh edits |
@@ -57,7 +57,7 @@ count to exercise premature EOF with a small allocation.
 
 | Phase | Finding | Original program and case | JUnit test (Phases 1 and 4) | Expected exception |
 |---|---|---|---|---|
-| 1 | R1 | `Cache.java` · `3b` | [`RuntimeGeometryCacheIOTest#rejectsSubmeshCountBeyondPayload`](../../../meshforge-runtime/src/test/java/org/dynamisengine/meshforge/runtime/cache/RuntimeGeometryCacheIOTest.java) | `IOException` |
+| 1 | R1 | `Cache.java` · `3b` | [`RuntimeGeometryCacheIOTest#rejectsSubmeshCountBeyondPayload`](https://github.com/ljramones/MeshForge/blob/7d97f21/meshforge-runtime/src/test/java/org/dynamisengine/meshforge/runtime/cache/RuntimeGeometryCacheIOTest.java) | `IOException` |
 | 1 | R2 | `Mgi.java` · `1` | [`MgiReaderValidationTest#rejectsChunkCountBeyondDirectory`](../../../meshforge-mgi/src/test/java/org/dynamisengine/meshforge/mgi/MgiReaderValidationTest.java) | `MgiValidationException` |
 | 1 | R2 | `Mgi.java` · `2` | [`MgiReaderValidationTest#rejectsVertexCountBeyondStream`](../../../meshforge-mgi/src/test/java/org/dynamisengine/meshforge/mgi/MgiReaderValidationTest.java) | `MgiValidationException` |
 | 1 | R2 | `Mgi.java` · `3` | [`MgiReaderValidationTest#rejectsSchemaCountBeyondTable`](../../../meshforge-mgi/src/test/java/org/dynamisengine/meshforge/mgi/MgiReaderValidationTest.java) | `MgiValidationException` |

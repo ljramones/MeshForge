@@ -1,9 +1,9 @@
-package org.dynamisengine.meshforge.runtime.cache;
+package org.dynamisengine.meshforge.loader;
 
 import org.dynamisengine.meshforge.api.Ops;
 import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.api.Pipelines;
-import org.dynamisengine.meshforge.loader.MeshLoaders;
+import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class AuthoredTangentBakeTest {
     @ParameterizedTest
     @ValueSource(strings = {"AnimatedMorphCube", "VertexColorTest"})
-    void bakesAndReusesAuthoredFrames(String name, @TempDir Path dir) throws Exception {
+    void preparesAndPacksAuthoredFrames(String name, @TempDir Path dir) throws Exception {
         String filename = name + ".glb";
         Path source = Files.copy(Path.of("../fixtures/khronos", name, filename), dir.resolve(filename));
         var loaders = MeshLoaders.defaults();
@@ -32,13 +32,8 @@ class AuthoredTangentBakeTest {
             double x = tangents.getFloat(i, 0), y = tangents.getFloat(i, 1), z = tangents.getFloat(i, 2);
             assertEquals(1, x*x + y*y + z*z, 1e-6);
         }
-        var loader = new RuntimeGeometryLoader(loaders, Packers.realtime());
-        var baked = loader.load(source);
-        assertEquals(RuntimeGeometryLoader.Source.REBUILT, baked.source());
-        assertTrue(baked.payload().indexCount() > 0);
-        var cached = loader.load(source);
-        assertEquals(RuntimeGeometryLoader.Source.CACHE, cached.source());
-        assertEquals(baked.payload().vertexBuffer(), cached.payload().vertexBuffer());
+        var packed = MeshPacker.pack(prepared, Packers.realtime());
+        assertTrue(packed.indexCount() > 0);
     }
 
     @Test
