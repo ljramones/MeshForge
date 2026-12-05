@@ -14,7 +14,7 @@ import java.util.LinkedHashMap;
 
 /**
  * Offline mesh packing: builds immutable {@link PackedMesh} results with optional profiling.
- * For runtime (allocation-free) paths, see {@link RuntimeMeshPacker}.
+ * For reusable workspace buffers, see {@link RuntimeMeshPacker}.
  */
 public final class MeshPacker {
     static final AttributeKey POSITION_0 = new AttributeKey(AttributeSemantic.POSITION, 0);

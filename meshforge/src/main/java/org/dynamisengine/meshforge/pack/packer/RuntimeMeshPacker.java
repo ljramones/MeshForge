@@ -10,11 +10,13 @@ import org.dynamisengine.meshforge.ops.optimize.MeshletClusters;
 import org.dynamisengine.meshforge.pack.buffer.MeshletBufferView;
 import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 
+import java.util.logging.Logger;
+
 import static org.dynamisengine.meshforge.pack.packer.MeshPacker.*;
 
 /** Entry points for snapshot plans and borrowed packed meshes. */
 public final class RuntimeMeshPacker {
-    private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(RuntimeMeshPacker.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(RuntimeMeshPacker.class.getName());
 
     private RuntimeMeshPacker() {}
 

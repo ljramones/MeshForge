@@ -17,7 +17,7 @@ import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
  * Reusable destination/scratch for allocation-disciplined runtime pack paths.
  */
 public final class RuntimePackWorkspace {
-    private static final ByteBuffer EMPTY = ByteBuffer.allocate(0).order(ByteOrder.LITTLE_ENDIAN);
+    private static final ByteBuffer EMPTY = ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN);
     private ByteBuffer vertexBuffer = EMPTY.duplicate().order(ByteOrder.LITTLE_ENDIAN);
     private ByteBuffer indexBuffer = EMPTY.duplicate().order(ByteOrder.LITTLE_ENDIAN);
     private PackedMesh.IndexType indexType;
