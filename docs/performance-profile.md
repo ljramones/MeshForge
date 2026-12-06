@@ -181,3 +181,90 @@ The vertex-cache and meshlet implementations are the same in both builds.
 | Lucy | 26.8 / 12.3 | 2.18× | 66.9 / 29.1 | 2.30× |
 | Dragon | 68.9 / 29.9 | 2.30× | 164.1 / 72.3 | 2.27× |
 | Nefertiti | 27.9 / 12.2 | 2.29× | 64.2 / 28.9 | 2.22× |
+
+The A0 cone rerun reproduced all four culling fractions above. On the dragon the
+stage rerun measured 2.424 ms for normals at 180°, 3.531 ms for realtimeFast and
+76.997 ms for realtime. The RevitHouse totals were 19.545, 34.034 and 176.985 ms.
+
+### Metric self-tests
+
+| Fixture or change | Result |
+|---|---|
+| Unit quad compared to itself | Maximum and RMS distance both 0 |
+| Quad translated 0.5 perpendicular to its plane | Maximum and RMS both 0.353553390593 source diagonals, matching 0.5 / √2 within 10⁻⁶ relative |
+| Remove half the quad | One new boundary edge |
+| Renumber vertices and duplicate a UV seam | Zero new boundary edges |
+| Rotate normals 90°, shift UVs by 0.25 | RMS normal angle 90°, RMS UV difference 0.25 |
+| Change an index byte | CRC32C changes from `60d32165` to `e759b3c2` |
+| Change output attributes | CRC32C becomes `56c5adf6` |
+| Rerun the cow vertex-cache op in fresh JVMs | CRC32C `18c10cb3` across all 12 runs at 1, 2, 8 and 16 threads |
+
+The BVH checks also passed for face interiors, points outside a triangle edge and
+a degenerate triangle. Run `tools/benchmarks/meshopt-compare/run.sh self-test` to
+reproduce the geometry checks.
+
+### First A-set reference measurements
+
+The following tables use LWJGL 3.4.1 and the 14 A-set files. Each reports the median
+of seven single-threaded runs after three warmups on the M4 Max. Meshlet order
+measures local reordering of an existing partition. Spatial measures building a new
+one. Overdraw measures optimization after cache reordering at threshold 1.05. Box
+areas use each mesh's squared coordinate units. Coverage is the projected fraction
+in each of three views. [Comparison parameters](../tools/benchmarks/meshopt-compare/README.md#milestone-a-comparisons)
+
+### Meshlet order
+
+| Fixture | MeshForge | meshoptimizer ms | meshoptimizer Meshlets | meshoptimizer FIFO16 ACMR | meshoptimizer Sum of box surface areas |
+|---|---|---:|---:|---:|---:|
+| RevitHouse (welded) | not implemented | 6.085 | 5199 | 0.849903 | 45610.296 |
+| beast | not implemented | 0.954 | 691 | 0.803135 | 532803.63 |
+| cow | not implemented | 0.064 | 61 | 0.801861 | 663.87974 |
+| Lucy (baseline) | not implemented | 1.743 | 1038 | 0.800410 | 16515667 |
+| nefertiti | not implemented | 1.756 | 1026 | 0.794963 | 2390414.5 |
+| Bunny | not implemented | 1.172 | 721 | 0.805014 | 0.35444402 |
+| suzanne | not implemented | 0.010 | 10 | 0.793388 | 54.284529 |
+| teapot | not implemented | 0.068 | 69 | 0.815348 | 335.62522 |
+| Dragon (baseline) | not implemented | 4.549 | 2580 | 0.801682 | 271943.77 |
+| XYZ RGB Dragon (full) | not implemented | 117.183 | 74274 | 0.802997 | 285581.86 |
+| Intel Sponza | not implemented | 64.072 | 41073 | 0.818494 | 50324.628 |
+| ToyCar | not implemented | 1.722 | 1389 | 0.889853 | 0.071839865 |
+| A Beautiful Game | not implemented | 21.788 | 18424 | 0.913033 | 9.5830519 |
+| Sphere (1M) | not implemented | 14.934 | 10751 | 0.829674 | 79.344792 |
+
+### Spatial meshlets
+
+| Fixture | MeshForge | meshoptimizer ms | meshoptimizer Meshlets | meshoptimizer FIFO16 ACMR | meshoptimizer Sum of box surface areas |
+|---|---|---:|---:|---:|---:|
+| RevitHouse (welded) | not implemented | 40.581 | 7463 | 1.256319 | 41284.740 |
+| beast | not implemented | 7.882 | 1060 | 0.895726 | 379272.06 |
+| cow | not implemented | 0.507 | 94 | 0.866988 | 466.01862 |
+| Lucy (baseline) | not implemented | 12.887 | 1627 | 0.870091 | 12960589 |
+| nefertiti | not implemented | 12.781 | 1618 | 0.792301 | 1780779.7 |
+| Bunny | not implemented | 8.641 | 1126 | 0.758535 | 0.26725645 |
+| suzanne | not implemented | 0.072 | 16 | 0.980372 | 40.924428 |
+| teapot | not implemented | 0.562 | 105 | 1.016930 | 229.07964 |
+| Dragon (baseline) | not implemented | 35.912 | 4054 | 0.819811 | 206405.34 |
+| XYZ RGB Dragon (full) | not implemented | 1683.842 | 116761 | 0.764630 | 204485.33 |
+| Intel Sponza | not implemented | 425.935 | 63086 | 0.916814 | 29255.229 |
+| ToyCar | not implemented | 15.702 | 2261 | 1.217467 | 0.042643806 |
+| A Beautiful Game | not implemented | 179.746 | 28124 | 1.071830 | 4.6930688 |
+| Sphere (1M) | not implemented | 168.695 | 16281 | 0.845201 | 64.326147 |
+
+### Overdraw
+
+| Fixture | MeshForge | meshoptimizer ms | meshoptimizer FIFO16 ACMR | meshoptimizer Overfetch | meshoptimizer Overdraw | meshoptimizer Coverage (X, Y, Z) |
+|---|---|---:|---:|---:|---:|---:|
+| RevitHouse (welded) | not implemented | 69.766 | 0.734 | 1.140 | 1.270 | 0.1713, 0.7133, 0.1538 |
+| beast | not implemented | 0.553 | 0.704 | 1.334 | 1.067 | 0.1514, 0.1525, 0.2403 |
+| cow | not implemented | 0.040 | 0.698 | 1.000 | 1.058 | 0.1274, 0.2014, 0.2888 |
+| Lucy (baseline) | not implemented | 1.482 | 0.698 | 2.019 | 1.146 | 0.1812, 0.2223, 0.0886 |
+| nefertiti | not implemented | 1.554 | 0.693 | 1.479 | 1.011 | 0.3504, 0.3360, 0.2497 |
+| Bunny | not implemented | 0.896 | 0.712 | 1.667 | 1.024 | 0.4633, 0.4721, 0.6028 |
+| suzanne | not implemented | 0.007 | 0.706 | 1.002 | 1.082 | 0.2927, 0.3480, 0.3691 |
+| teapot | not implemented | 0.043 | 0.706 | 1.000 | 1.036 | 0.2245, 0.3342, 0.2624 |
+| Dragon (baseline) | not implemented | 3.924 | 0.698 | 1.892 | 1.096 | 0.1348, 0.2078, 0.2012 |
+| XYZ RGB Dragon (full) | not implemented | 91.847 | 0.714 | 1.585 | 1.090 | 0.1349, 0.2078, 0.2040 |
+| Intel Sponza | not implemented | 681.404 | 0.719 | 1.242 | 1.543 | 0.2781, 0.5680, 0.5112 |
+| ToyCar | not implemented | 1.820 | 0.830 | 1.452 | 1.093 | 0.2226, 0.7090, 0.1718 |
+| A Beautiful Game | not implemented | 48.119 | 0.783 | 1.242 | 1.150 | 0.0611, 1.0000, 0.0800 |
+| Sphere (1M) | not implemented | 5.709 | 0.654 | 1.376 | 1.001 | 0.7529, 0.7581, 0.7401 |

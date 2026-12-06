@@ -62,7 +62,7 @@ Land this work order in `docs/` in this phase's PR.
   - The script fails on any checksum mismatch.
 - **Contents:**
   - the `fixtures/baseline` meshes, already in git;
-  - the full-resolution XYZ RGB Dragon, Thai Statue and Lucy;
+  - the full-resolution XYZ RGB Dragon and Lucy, plus Stanford's public 10M-triangle Thai Statue decimation of the 38.8M-triangle reconstruction;
   - Intel Sponza and Amazon Lumberyard Bistro, provided their licenses permit benchmarking;
   - at least two textured glTF models with UV seams and several materials, under permissive
     licenses.

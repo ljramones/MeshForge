@@ -19,8 +19,9 @@ public class MetricSelfTest {
         float[] moved = positions.clone();
         for (int i = 2; i < moved.length; i += 3) moved[i] += 0.5f;
         var translated = SurfaceMetrics.measure(source, new SurfaceMetrics.Surface(moved, indices, normals, uv));
-        near(0.5 / Math.sqrt(2), translated.max(), 1e-6);
-        near(0.5 / Math.sqrt(2), translated.rms(), 1e-6);
+        double expectedDistance = 0.5 / Math.sqrt(2);
+        near(expectedDistance, translated.max(), expectedDistance * 1e-6);
+        near(expectedDistance, translated.rms(), expectedDistance * 1e-6);
         if (SurfaceMetrics.newBoundaryEdges(source, source) != 0
                 || SurfaceMetrics.newBoundaryEdges(source, new SurfaceMetrics.Surface(positions, new int[]{0,1,2}, normals, uv)) != 1)
             throw new AssertionError("opened diagonal");
@@ -41,7 +42,16 @@ public class MetricSelfTest {
             new int[]{5,4,3, 2,0,1},null,null);
         if (SurfaceMetrics.newBoundaryEdges(source,split) != 0)
             throw new AssertionError("a vertex renumbering or UV split created a crack");
-        System.out.println("Surface distance, attribute deviation, cracks and CRC32C passed.");
+        System.out.printf(java.util.Locale.ROOT,
+            "Self max=%.12g RMS=%.12g; translated max=%.12g RMS=%.12g (expected %.12g)%n",
+            same.max(), same.rms(), translated.max(), translated.rms(), expectedDistance);
+        System.out.printf(java.util.Locale.ROOT, "Normal RMS=%.6f degrees; UV RMS=%.6f%n",
+            difference.normalDegreesRms(), difference.uvRms());
+        System.out.printf("CRC32C original=%08x, changed index=%08x, changed attributes=%08x%n",
+            SurfaceMetrics.crc(source), SurfaceMetrics.crc(new SurfaceMetrics.Surface(positions, changed, normals, uv)),
+            SurfaceMetrics.crc(attrs));
+        System.out.println("Boundary checks passed: one opened diagonal, zero new edges on a renumbered UV seam.");
+        System.out.println("BVH face, edge and degenerate-triangle queries passed.");
     }
 
     private static void checkBvh() {

@@ -10,9 +10,9 @@ expected and observed values. The complete publisher archives stay in the cache.
 `fetch.sh --list-a` prints the fourteen acceptance model paths in manifest order.
 RevitHouse is welded before measurements. Triangle counts for glTF include scene
 instances. The full Dragon PLY declares 7,219,045 faces. The Stanford catalogue
-lists 7,218,906. The full Lucy PLY declares 28,055,742 faces. Stanford's largest
-published Thai Statue download contains exactly 10,000,000 faces from the 38.8M
-scan. It is identified as a decimation in the manifest. [Stanford repository](https://graphics.stanford.edu/data/3Dscanrep/)
+lists 7,218,906. The full Lucy PLY declares 28,055,742 faces. The Thai Statue entry is
+Stanford's public 10M-triangle decimation of the 38.8M-triangle XYZ RGB reconstruction.
+Its PLY header declares exactly 10,000,000 faces. [Stanford repository](https://graphics.stanford.edu/data/3Dscanrep/)
 
 ## Credits and use
 
