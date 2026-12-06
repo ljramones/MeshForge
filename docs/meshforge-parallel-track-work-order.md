@@ -71,7 +71,10 @@ Milestone B depends on this phase, so it goes first.
   - **Comparison tool:** `tools/benchmarks/mikk-compare` compiles the reference C locally. Native
     code stays in `tools/`, as with meshoptimizer.
   - **Realtime default:** it becomes the realtime default (RD8), with a bake bump. The Lengyel
-    generator stays as the faster option.
+    generator stays as the faster option. `Ops.mikkTangents()` returns the reference result.
+    After splitting, the realtime presets repair only generated directions that fail validation.
+    They project onto the normal plane and fall back to a perpendicular axis, preserving
+    handedness and vertex splits. Report the number of repaired corners for each mesh.
 - **Acceptance:**
   - the roadmap's checks: within 1e-4 of the reference C output, splits included, on the corpus;
     and at least 99.9% corner agreement on `NormalTangentMirrorTest`;

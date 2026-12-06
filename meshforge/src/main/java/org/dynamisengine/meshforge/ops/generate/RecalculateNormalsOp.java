@@ -7,19 +7,26 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
-/** Area-weighted normals, shared across exact position matches within the angle threshold. */
+/** Weighted normals, shared across exact position matches within the angle threshold. */
 public final class RecalculateNormalsOp implements MeshOp {
     private final float angle;
     private final double cosine;
 
+    private final NormalWeighting weighting;
+
     public RecalculateNormalsOp(float angleThresholdDeg) {
+        this(angleThresholdDeg, NormalWeighting.AREA);
+    }
+
+    public RecalculateNormalsOp(float angleThresholdDeg, NormalWeighting weighting) {
+        this.weighting = java.util.Objects.requireNonNull(weighting);
         angle = Math.clamp(angleThresholdDeg, 0, 180);
         cosine = Math.cos(Math.toRadians(angle));
     }
 
     @Override
     public String identity() {
-        return MeshOp.super.identity() + "(degrees=" + angle + ")";
+        return MeshOp.super.identity() + "(degrees=" + angle + ",weighting=" + weighting + ")";
     }
 
     @Override
@@ -38,10 +45,10 @@ public final class RecalculateNormalsOp implements MeshOp {
         int count = indices == null ? n : indices.length;
         if (cosine <= -1) return smooth(mesh, points, stride, shadow, indices, count);
 
-        return CreaseNormals.generate(mesh, points, stride, shadow, indices, count, cosine - 1e-12);
+        return CreaseNormals.generate(mesh, points, stride, shadow, indices, count, cosine - 1e-12, weighting);
     }
 
-    private static MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count) {
+    private MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count) {
         double[] sums = new double[Math.multiplyExact(3, shadow.length)];
         boolean[] used = new boolean[shadow.length];
         for (int i = 0; i + 2 < count; i += 3) {
@@ -53,9 +60,20 @@ public final class RecalculateNormalsOp implements MeshOp {
             double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
             if (x == 0 && y == 0 && z == 0) continue;
             used[va] = used[vb] = used[vc] = true;
-            accumulate(sums, 3*shadow[va], x,y,z);
-            accumulate(sums, 3*shadow[vb], x,y,z);
-            accumulate(sums, 3*shadow[vc], x,y,z);
+            if (weighting == NormalWeighting.AREA) {
+                accumulate(sums, 3*shadow[va], x,y,z);
+                accumulate(sums, 3*shadow[vb], x,y,z);
+                accumulate(sums, 3*shadow[vc], x,y,z);
+            } else {
+                double length = Math.sqrt(x*x + y*y + z*z);
+                double dot = ux*vx + uy*vy + uz*vz;
+                double sa = weighting.cornerScale(length, dot);
+                double sb = weighting.cornerScale(length, ux*ux + uy*uy + uz*uz - dot);
+                double sc = weighting.cornerScale(length, vx*vx + vy*vy + vz*vz - dot);
+                accumulate(sums, 3*shadow[va], sa*x, sa*y, sa*z);
+                accumulate(sums, 3*shadow[vb], sb*x, sb*y, sb*z);
+                accumulate(sums, 3*shadow[vc], sc*x, sc*y, sc*z);
+            }
         }
         var normals = normals(mesh);
         for (int i = 0; i < shadow.length; i++) {
