@@ -1,6 +1,7 @@
 package org.dynamisengine.meshforge.loader;
 
 import java.io.IOException;
+import org.dynamisengine.gltf.ResourceResolver;
 
 /**
  * Loader-side options controlling import behavior.
@@ -16,6 +17,9 @@ public final class MeshLoadOptions {
 
     /** Polygon counters for one completed OBJ, PLY or OFF import. */
     public record PolygonReport(int skippedZeroArea, int fanFallbacks, int authoredDegenerateTriangles) {}
+
+    private final ResourceResolver resourceResolver;
+    ResourceResolver resourceResolver() { return resourceResolver; }
 
     private final ExternalBufferObserver externalBufferObserver;
     private final java.util.function.Consumer<PolygonReport> polygonReporter;
@@ -50,6 +54,7 @@ public final class MeshLoadOptions {
     }
 
     private MeshLoadOptions(Builder builder) {
+        resourceResolver = builder.resourceResolver;
         externalBufferObserver = builder.externalBufferObserver;
         polygonReporter = builder.polygonReporter;
         maxVertices = builder.maxVertices;
@@ -82,6 +87,14 @@ public final class MeshLoadOptions {
     public static final class Builder {
         private int maxVertices = 50_000_000, maxIndices = 150_000_000;
         private long maxDecodedBytes = 2L << 30;
+
+        private ResourceResolver resourceResolver;
+
+        /** Opens external glTF buffers for archive imports. Path imports resolve beside the asset. */
+        public Builder resourceResolver(ResourceResolver resolver) {
+            this.resourceResolver = java.util.Objects.requireNonNull(resolver);
+            return this;
+        }
 
         private ExternalBufferObserver externalBufferObserver = (uri, file) -> {};
         private java.util.function.Consumer<PolygonReport> polygonReporter = stats -> {};

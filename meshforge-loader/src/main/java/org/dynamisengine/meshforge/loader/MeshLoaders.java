@@ -89,13 +89,35 @@ public final class MeshLoaders {
      * @return resulting value
      */
     public MeshData load(Path path, MeshLoadOptions options) throws IOException {
+        return dispatch(path, loader -> loader.load(path, optionsOrDefault(options)));
+    }
+
+    /** Reads an archive entry using the loader registered for its file name. */
+    public MeshData load(String fileName, java.nio.ByteBuffer data, MeshLoadOptions options) throws IOException {
+        return dispatch(Path.of(fileName), loader -> loader.load(fileName, data, optionsOrDefault(options)));
+    }
+
+    /** Reads an archive entry without closing the supplied stream. */
+    public MeshData load(String fileName, java.io.InputStream input, MeshLoadOptions options) throws IOException {
+        return dispatch(Path.of(fileName), loader -> loader.load(fileName, input, optionsOrDefault(options)));
+    }
+
+    private static MeshLoadOptions optionsOrDefault(MeshLoadOptions options) {
+        return options == null ? MeshLoadOptions.defaults() : options;
+    }
+
+    private interface Read {
+        MeshData from(MeshFileLoader loader) throws IOException;
+    }
+
+    private MeshData dispatch(Path path, Read read) throws IOException {
         String ext = extension(path);
         MeshFileLoader loader = byExtension.get(ext);
         if (loader == null) {
             throw new IOException("Unsupported mesh format: " + ext + " for " + path);
         }
         try {
-            return loader.load(path, options == null ? MeshLoadOptions.defaults() : options);
+            return read.from(loader);
         } catch (IOException ex) {
             if (ex.getMessage() != null && ex.getMessage().startsWith(path + ":")) throw ex;
             throw new IOException(path + ": " + ex.getMessage(), ex);

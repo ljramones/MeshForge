@@ -8,10 +8,15 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.MorphTarget;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.core.topology.Topology;
-import org.dynamisengine.meshforge.loader.gltf.read.MiniJson;
+import org.dynamisengine.gltf.GltfAccessor;
+import org.dynamisengine.gltf.GltfDocument;
+import org.dynamisengine.gltf.GltfLimits;
+import org.dynamisengine.gltf.GltfReader;
+import org.dynamisengine.gltf.ResourceResolver;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -26,99 +31,72 @@ import java.util.Map;
  */
 public final class GltfMeshLoader implements MeshFileLoader {
 
-    /** Resolves a relative glTF buffer URI within the source directory, including symlinks. */
-    public static Path resolveExternalBuffer(Path source, String uri) throws IOException {
-        try {
-            var ref = java.net.URI.create(uri);
-            if (ref.isAbsolute() || ref.getAuthority() != null || ref.getQuery() != null || ref.getFragment() != null
-                    || Path.of(ref.getPath()).isAbsolute()) throw new IOException("Expected relative buffer URI");
-            Path directory = source.toAbsolutePath().getParent().toRealPath();
-            Path file = directory.resolve(ref.getPath()).toRealPath();
-            if (!file.startsWith(directory)) throw new IOException("External buffer outside asset directory");
-            return file;
-        } catch (IllegalArgumentException ex) {
-            throw new IOException("Invalid external buffer URI", ex);
-        }
-    }
-
     @Override
-    /**
-     * Loads load.
-     * @param path parameter value
-     * @return resulting value
-     */
     public MeshData load(Path path) throws IOException {
         return load(path, MeshLoadOptions.defaults());
     }
 
     @Override
-    /**
-     * Loads load.
-     * @param path parameter value
-     * @param options parameter value
-     * @return resulting value
-     */
     public MeshData load(Path path, MeshLoadOptions options) throws IOException {
-        List<MeshData> meshes = readMeshes(path, options, true);
-        return meshes.getFirst();
+        return readMeshes(path, options, true).getFirst();
     }
 
-    /**
-     * Reads each mesh definition in its own local coordinate space, in glTF mesh-index order.
-     * Each mesh contains a submesh range for every primitive with an index or material binding.
-     *
-     * @param path glTF or GLB file
-     * @param options import options, or null to use defaults
-     * @return geometry definitions in file order
-     * @throws IOException if the file cannot be decoded
-     */
+    /** Reads each mesh definition in local coordinates, in glTF mesh-index order. */
     public List<MeshData> loadMeshes(Path path, MeshLoadOptions options) throws IOException {
         return readMeshes(path, options, false);
     }
 
-    private List<MeshData> readMeshes(Path path, MeshLoadOptions options, boolean singleMesh) throws IOException {
+    private List<MeshData> readMeshes(Path path, MeshLoadOptions supplied, boolean bakeScene) throws IOException {
+        var options = defaults(supplied);
+        var name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (!name.endsWith(".gltf") && !name.endsWith(".glb")) throw new IOException("Unsupported glTF extension: " + path);
+        ResourceResolver resolver = uri -> {
+            Path file = ResourceResolver.resolve(path, uri);
+            options.externalBuffer(uri, file);
+            return Files.newInputStream(file);
+        };
+        var doc = GltfReader.read(path, resolver, limits(options));
         try {
-            return decode(path, options == null ? MeshLoadOptions.defaults() : options, singleMesh);
+            return decode(doc, options, bakeScene);
         } catch (IOException | RuntimeException ex) {
             throw new IOException(path + ": " + ex.getMessage(), ex);
         }
     }
 
-    private List<MeshData> decode(Path path, MeshLoadOptions options, boolean singleMesh) throws IOException {
-        MeshLoadOptions.inputLength(Files.size(path), "glTF file");
-        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
-        String json;
-        byte[] embeddedBin = null;
-        if (name.endsWith(".glb")) {
-            var glb = GltfBufferOps.parseGlb(path, Files.readAllBytes(path), options);
-            json = glb.json();
-            embeddedBin = glb.binChunk();
-        } else if (name.endsWith(".gltf")) {
-            json = Files.readString(path, StandardCharsets.UTF_8);
-        } else {
-            throw new IOException("Unsupported glTF extension: " + path);
-        }
-        Map<String, Object> root;
-        try {
-            root = MiniJson.parseObject(json);
-        } catch (IllegalArgumentException ex) {
-            throw new IOException("Invalid glTF JSON: " + path + " (" + ex.getMessage() + ")", ex);
-        }
+    @Override
+    public MeshData load(String name, ByteBuffer bytes, MeshLoadOptions supplied) throws IOException {
+        var options = defaults(supplied);
+        var doc = GltfReader.read(bytes, options.resourceResolver(), limits(options), name.toLowerCase(Locale.ROOT).endsWith(".glb"));
+        return decode(doc, options, true).getFirst();
+    }
 
-        List<Map<String, Object>> bufferViews = listOfObjects(root.getOrDefault("bufferViews", List.of()), "bufferViews");
-        GltfBufferOps.checkExtensions(root, bufferViews);
-        List<byte[]> buffers = GltfBufferOps.decodeBuffers(root, path, embeddedBin, options);
-        List<Map<String, Object>> accessors = listOfObjects(root.get("accessors"), "accessors");
-        var definitions = listOfObjects(root.get("meshes"), "meshes");
+    @Override
+    public MeshData load(String name, InputStream input, MeshLoadOptions supplied) throws IOException {
+        var options = defaults(supplied);
+        var doc = GltfReader.read(input, options.resourceResolver(), limits(options), name.toLowerCase(Locale.ROOT).endsWith(".glb"));
+        return decode(doc, options, true).getFirst();
+    }
+
+    private static MeshLoadOptions defaults(MeshLoadOptions options) {
+        return options == null ? MeshLoadOptions.defaults() : options;
+    }
+
+    private static GltfLimits limits(MeshLoadOptions options) {
+        return new GltfLimits(GltfLimits.DEFAULT.maxInputBytes(), options.maxDecodedBytes());
+    }
+
+    private List<MeshData> decode(GltfDocument doc, MeshLoadOptions options, boolean singleMesh) throws IOException {
+        if (!doc.source().containsKey("accessors")) throw new IOException("Expected JSON array for accessors");
+        var definitions = doc.meshes();
         if (definitions.isEmpty()) {
             throw new IOException("glTF has no mesh definitions");
         }
-        int materialCount = root.containsKey("materials") ? listOfObjects(root.get("materials"), "materials").size() : 0;
+        int materialCount = doc.materials().size();
         List<MeshData> meshes = new ArrayList<>(definitions.size());
         long decoded = 0;
         int skipped = 0;
         for (int m = 0; m < definitions.size(); m++) {
-            var primitives = listOfObjects(definitions.get(m).get("primitives"), "meshes[" + m + "].primitives");
+            var primitives = definitions.get(m).primitives();
             if (primitives.isEmpty()) {
                 throw new IOException("meshes[" + m + "] has no primitives");
             }
@@ -126,17 +104,17 @@ public final class GltfMeshLoader implements MeshFileLoader {
             var vertices = new java.util.HashMap<VertexStreams, MeshData>();
             for (int i = 0; i < primitives.size(); i++) {
                 var ref = new PrimitiveRef(m, i, primitives.get(i));
-                int mode = numberAsInt(ref.primitive().get("mode"), "mode", 4);
+                int mode = ref.primitive().mode();
                 if (mode >= 0 && mode < 4) {
                     skipped++;
                     continue;
                 }
                 if (mode < 4 || mode > 6) throw new IOException("Invalid primitive mode at " + ref.label());
                 var primitive = ref.primitive();
-                var attributes = asObject(primitive.get("attributes"), "attributes");
-                var streams = new VertexStreams(attributes, primitive.getOrDefault("targets", List.of()), primitive.get("skin"));
+                var attributes = primitive.attributes();
+                var streams = new VertexStreams(attributes, primitive.targets(), primitive.skin());
                 MeshData shared = vertices.get(streams);
-                var draw = readPrimitive(root, ref, accessors, bufferViews, buffers, options, materialCount, decoded, shared);
+                var draw = readPrimitive(doc, ref, options, materialCount, decoded, shared);
                 if (shared == null) {
                     vertices.put(streams, draw.mesh());
                     decoded += GltfScene.byteSize(draw.mesh());
@@ -156,25 +134,24 @@ public final class GltfMeshLoader implements MeshFileLoader {
             }
         }
         if (skipped != 0) System.getLogger(GltfMeshLoader.class.getName()).log(System.Logger.Level.DEBUG,
-            "Skipped {0} point or line primitives in {1}", skipped, path);
-        return singleMesh ? List.of(GltfScene.bake(root, meshes, options)) : List.copyOf(meshes);
+            "Skipped {0} point or line primitives", skipped);
+        return singleMesh ? List.of(GltfScene.bake(doc, meshes, options)) : List.copyOf(meshes);
     }
 
-    private record VertexStreams(Map<String, Object> attributes, Object targets, Object skin) {}
+    private record VertexStreams(Map<String, Integer> attributes, List<Map<String, Integer>> targets, Integer skin) {}
 
     private static GltfPrimitiveMerger.Draw readPrimitive(
-        Map<String, Object> root, PrimitiveRef primitiveRef, List<Map<String, Object>> accessors,
-        List<Map<String, Object>> bufferViews, List<byte[]> buffers, MeshLoadOptions options, int materialCount, long previousBytes, MeshData shared
+        GltfDocument doc, PrimitiveRef primitiveRef, MeshLoadOptions options, int materialCount, long previousBytes, MeshData shared
     ) throws IOException {
-        Map<String, Object> primitive = primitiveRef.primitive();
+        var primitive = primitiveRef.primitive();
 
-        int mode = numberAsInt(primitive.get("mode"), "primitive.mode", 4);
-        Integer material = numberAsInt(primitive.get("material"), "primitive.material");
+        int mode = primitive.mode();
+        Integer material = primitive.material();
         if (material != null && (material < 0 || material >= materialCount)) {
             throw new IOException("Material index out of range at " + primitiveRef.label() + ": " + material);
         }
-        Map<String, Object> attrs = asObject(primitive.get("attributes"), primitiveRef.label() + ".attributes");
-        Integer positionAccessorIndex = numberAsInt(attrs.get("POSITION"), "POSITION accessor index");
+        var attrs = primitive.attributes();
+        Integer positionAccessorIndex = attrs.get("POSITION");
         if (positionAccessorIndex == null) {
             throw new IOException("glTF primitive is missing POSITION attribute");
         }
@@ -191,15 +168,15 @@ public final class GltfMeshLoader implements MeshFileLoader {
                 case JOINTS -> VertexFormat.I32x4;
                 default -> VertexFormat.F32x4;
             };
-            channels.put(key, requiredInt(attrs, attr.getKey()));
+            channels.put(key, attr.getValue());
             stride += format.bytesPerVertex();
             schemaBuilder.add(key.semantic(), key.setIndex(), format);
         }
-        int vertexCount = accessorCount(accessors, positionAccessorIndex);
-        var targets = listOfObjects(primitive.getOrDefault("targets", List.of()), "targets");
+        int vertexCount = accessor(doc, positionAccessorIndex).count();
+        var targets = primitive.targets();
         options.geometry(vertexCount, 0, stride + 36L * targets.size());
-        Integer indicesAccessor = numberAsInt(primitive.get("indices"), "indices accessor");
-        int corners = indicesAccessor == null ? vertexCount : accessorCount(accessors, indicesAccessor);
+        Integer indicesAccessor = primitive.indices();
+        int corners = indicesAccessor == null ? vertexCount : accessor(doc, indicesAccessor).count();
         if (mode == 4 && corners % 3 != 0) throw new IOException("Incomplete TRIANGLES primitive at " + primitiveRef.label());
         long indexCount = mode == 4 ? corners : 3L * Math.max(0, corners - 2);
         options.geometry(vertexCount, Math.max(corners, indexCount), stride + 36L * targets.size());
@@ -209,17 +186,18 @@ public final class GltfMeshLoader implements MeshFileLoader {
             throw new IOException("Decoded primitives exceed byte limit");
         MeshData mesh = shared;
         if (mesh == null) {
-            mesh = readVertices(root, primitiveRef, accessors, bufferViews, buffers, options, channels, schemaBuilder.build(), vertexCount);
+            mesh = readVertices(doc, primitiveRef, channels, schemaBuilder.build(), vertexCount);
         }
         int[] indices = null;
         if (indicesAccessor != null) {
-            GltfAccessorOps.AccessorData idx = GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, indicesAccessor, options);
+            GltfAccessor idx = accessor(doc, indicesAccessor);
+            requireUnsigned(idx);
             if (idx.components() != 1) {
                 throw new IOException("glTF indices must be SCALAR at " + primitiveRef.label());
             }
             indices = new int[idx.count()];
             for (int i = 0; i < idx.count(); i++) {
-                indices[i] = GltfAccessorOps.readUnsignedIntComponent(idx, i, 0);
+                indices[i] = (int) idx.getInteger(i, 0);
                 if (indices[i] < 0 || indices[i] >= vertexCount) {
                     throw new IOException("Vertex index out of range at " + primitiveRef.label() + ": " + indices[i]);
                 }
@@ -244,13 +222,13 @@ public final class GltfMeshLoader implements MeshFileLoader {
         return new GltfPrimitiveMerger.Draw(mesh, indices, ranges);
     }
 
-    private static MeshData readVertices(Map<String, Object> root, PrimitiveRef primitiveRef, List<Map<String, Object>> accessors,
-                                         List<Map<String, Object>> bufferViews, List<byte[]> buffers, MeshLoadOptions options,
+    private static MeshData readVertices(GltfDocument doc, PrimitiveRef primitiveRef,
                                          Map<AttributeKey, Integer> channels, VertexSchema schema, int vertexCount) throws IOException {
-        var inputs = new LinkedHashMap<AttributeKey, GltfAccessorOps.AccessorData>();
+        var inputs = new LinkedHashMap<AttributeKey, GltfAccessor>();
         for (var entry : channels.entrySet()) {
-            if (accessorCount(accessors, entry.getValue()) != vertexCount) throw new IOException(entry.getKey() + " accessor count mismatch");
-            inputs.put(entry.getKey(), GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, entry.getValue(), options));
+            var accessor = accessor(doc, entry.getValue());
+            if (accessor.count() != vertexCount) throw new IOException(entry.getKey() + " accessor count mismatch");
+            inputs.put(entry.getKey(), accessor);
         }
         MeshData mesh = new MeshData(Topology.TRIANGLES, schema, vertexCount, null, List.of());
         for (var entry : inputs.entrySet()) {
@@ -258,21 +236,21 @@ public final class GltfMeshLoader implements MeshFileLoader {
             var data = entry.getValue();
             switch (key.semantic()) {
                 case JOINTS -> {
-                    Integer skin = resolveSkinIndex(root, primitiveRef);
+                    Integer skin = resolveSkinIndex(doc, primitiveRef);
                     if (skin == null) throw new IOException("JOINTS_0 present but no skin reference could be resolved for primitive");
-                    GltfAccessorOps.copyJointAttribute(mesh, data, skinJointCount(root, skin), key.setIndex());
+                    copyJointAttribute(mesh, data, doc.skins().get(skin).joints().size(), key.setIndex());
                 }
-                case WEIGHTS -> GltfAccessorOps.copyWeightsAttribute(mesh, data, key.setIndex());
+                case WEIGHTS -> copyWeightsAttribute(mesh, data, key.setIndex());
                 case COLOR -> {
                     if (data.components() != 3 && data.components() != 4) throw new IOException("Invalid color accessor");
-                    GltfAccessorOps.copyFloatAttribute(mesh, key.semantic(), key.setIndex(), data, data.components());
+                    copyFloatAttribute(mesh, key.semantic(), key.setIndex(), data, data.components());
                     if (data.components() == 3) for (int i = 0; i < vertexCount; i++) mesh.attribute(key).setFloat(i, 3, 1);
                 }
-                default -> GltfAccessorOps.copyFloatAttribute(mesh, key.semantic(), key.setIndex(), data,
+                default -> copyFloatAttribute(mesh, key.semantic(), key.setIndex(), data,
                     mesh.schema().format(key.semantic(), key.setIndex()).components());
             }
         }
-        mesh.setMorphTargets(readMorphTargets(root, primitiveRef, primitiveRef.primitive(), accessors, bufferViews, buffers, options, vertexCount));
+        mesh.setMorphTargets(readMorphTargets(doc, primitiveRef, vertexCount));
 
         return mesh;
     }
@@ -298,222 +276,129 @@ public final class GltfMeshLoader implements MeshFileLoader {
         };
     }
 
-    private static int accessorCount(List<Map<String, Object>> accessors, int index) throws IOException {
-        if (index < 0 || index >= accessors.size()) throw new IOException("Invalid accessor index " + index);
-        return requiredInt(accessors.get(index), "count");
+    private static GltfAccessor accessor(GltfDocument doc, int index) throws IOException {
+        if (index < 0 || index >= doc.accessors().size()) throw new IOException("Invalid accessor index " + index);
+        return doc.accessors().get(index);
     }
 
-    private static List<MorphTarget> readMorphTargets(
-        Map<String, Object> root,
-        PrimitiveRef primitiveRef,
-        Map<String, Object> primitive,
-        List<Map<String, Object>> accessors,
-        List<Map<String, Object>> bufferViews,
-        List<byte[]> buffers,
-        MeshLoadOptions options,
-        int vertexCount
-    ) throws IOException {
-        Object rawTargets = primitive.get("targets");
-        if (rawTargets == null) {
-            return List.of();
-        }
-        List<Map<String, Object>> targets = listOfObjects(rawTargets, primitiveRef.label() + ".targets");
-        if (targets.isEmpty()) {
-            return List.of();
-        }
-
-        List<String> targetNames = morphTargetNames(root, primitiveRef.meshIndex());
-        List<MorphTarget> out = new ArrayList<>(targets.size());
-        for (int i = 0; i < targets.size(); i++) {
-            Map<String, Object> target = targets.get(i);
-            Integer posAccessor = numberAsInt(target.get("POSITION"), "targets[" + i + "].POSITION");
-            if (posAccessor == null && !target.containsKey("NORMAL") && !target.containsKey("TANGENT"))
-                throw new IOException("Empty morph target " + i);
-            float[] posDeltas = posAccessor == null ? new float[Math.multiplyExact(vertexCount, 3)] : readMorphDelta(accessors, bufferViews, buffers, posAccessor, options, vertexCount, "POSITION", i);
-
-            Integer normalAccessor = numberAsInt(target.get("NORMAL"), "targets[" + i + "].NORMAL");
-            float[] nrm = normalAccessor == null
-                ? null
-                : readMorphDelta(accessors, bufferViews, buffers, normalAccessor, options, vertexCount, "NORMAL", i);
-
-            Integer tangentAccessor = numberAsInt(target.get("TANGENT"), "targets[" + i + "].TANGENT");
-            float[] tan = tangentAccessor == null
-                ? null
-                : readMorphDelta(accessors, bufferViews, buffers, tangentAccessor, options, vertexCount, "TANGENT", i);
-
-            String targetName = i < targetNames.size() ? targetNames.get(i) : "target_" + i;
-            out.add(new MorphTarget(targetName, posDeltas, nrm, tan));
+    private static List<MorphTarget> readMorphTargets(GltfDocument doc, PrimitiveRef ref, int vertexCount) throws IOException {
+        var out = new ArrayList<MorphTarget>();
+        var names = doc.meshes().get(ref.meshIndex()).targetNames();
+        for (var target : ref.primitive().targets()) {
+            int index = out.size();
+            float[] positions = morphDelta(doc, target.get("POSITION"), vertexCount, "POSITION", index);
+            float[] normals = morphDelta(doc, target.get("NORMAL"), vertexCount, "NORMAL", index);
+            float[] tangents = morphDelta(doc, target.get("TANGENT"), vertexCount, "TANGENT", index);
+            if (positions == null && normals == null && tangents == null) throw new IOException("Empty morph target " + index);
+            String name = index < names.size() ? names.get(index) : "target_" + index;
+            if (name.isBlank()) throw new IOException("Invalid morph target name at " + index);
+            out.add(new MorphTarget(name, positions == null ? new float[Math.multiplyExact(vertexCount, 3)] : positions,
+                normals, tangents));
         }
         return out;
     }
 
-    private static float[] readMorphDelta(
-        List<Map<String, Object>> accessors,
-        List<Map<String, Object>> bufferViews,
-        List<byte[]> buffers,
-        int accessorIndex,
-        MeshLoadOptions options,
-        int vertexCount,
-        String semantic,
-        int targetIndex
-    ) throws IOException {
-        if (accessorCount(accessors, accessorIndex) != vertexCount) throw new IOException("Morph accessor count mismatch");
-        GltfAccessorOps.AccessorData accessor = GltfAccessorOps.readAccessor(accessors, bufferViews, buffers, accessorIndex, options);
-        if (accessor.count() != vertexCount) {
-            throw new IOException(
-                "Morph target " + targetIndex + " " + semantic + " count mismatch: " + accessor.count() + " != " + vertexCount);
-        }
-        if (accessor.components() != 3 || accessor.componentType() != GltfAccessorOps.COMPONENT_FLOAT) {
-            throw new IOException(
-                "Morph target " + targetIndex + " " + semantic + " must be VEC3/FLOAT");
-        }
-        final float[] out;
-        try {
-            out = new float[Math.multiplyExact(vertexCount, 3)];
-        } catch (ArithmeticException ex) {
-            throw new IOException(
-                "Morph target " + targetIndex + " " + semantic + " allocation overflow for vertexCount=" + vertexCount,
-                ex
-            );
-        }
-        for (int i = 0; i < vertexCount; i++) {
-            int o = i * 3;
-            out[o] = GltfAccessorOps.readFloatComponent(accessor, i, 0);
-            out[o + 1] = GltfAccessorOps.readFloatComponent(accessor, i, 1);
-            out[o + 2] = GltfAccessorOps.readFloatComponent(accessor, i, 2);
-        }
+    private static float[] morphDelta(GltfDocument doc, Integer id, int count, String semantic, int target) throws IOException {
+        if (id == null) return null;
+        var a = accessor(doc, id);
+        if (a.count() != count) throw new IOException("Morph accessor count mismatch");
+        if (!a.type().equals("VEC3") || a.componentType() != 5126)
+            throw new IOException("Morph target " + target + " " + semantic + " must be VEC3/FLOAT");
+        float[] out = new float[Math.multiplyExact(count, 3)];
+        for (int i = 0; i < count; i++)
+            for (int c = 0; c < 3; c++) out[3 * i + c] = a.getFloat(i, c);
         return out;
     }
 
-    private static List<String> morphTargetNames(Map<String, Object> root, int meshIndex) throws IOException {
-        Object meshesValue = root.get("meshes");
-        if (meshesValue == null) {
-            return List.of();
-        }
-        List<Map<String, Object>> meshes = listOfObjects(meshesValue, "meshes");
-        if (meshIndex < 0 || meshIndex >= meshes.size()) {
-            return List.of();
-        }
-        Map<String, Object> mesh = meshes.get(meshIndex);
-        Object extrasValue = mesh.get("extras");
-        if (extrasValue == null) {
-            return List.of();
-        }
-        Map<String, Object> extras = asObject(extrasValue, "meshes[" + meshIndex + "].extras");
-        Object namesValue = extras.get("targetNames");
-        if (namesValue == null) {
-            return List.of();
-        }
-        if (!(namesValue instanceof List<?> rawNames)) {
-            throw new IOException("Expected JSON array for meshes[" + meshIndex + "].extras.targetNames");
-        }
-        List<String> names = new ArrayList<>(rawNames.size());
-        for (Object value : rawNames) {
-            if (!(value instanceof String s) || s.isBlank()) {
-                throw new IOException("Invalid morph target name in meshes[" + meshIndex + "].extras.targetNames");
-            }
-            names.add(s);
-        }
-        return names;
-    }
-
-    private static Integer resolveSkinIndex(Map<String, Object> root, PrimitiveRef primitiveRef) throws IOException {
-        Integer primitiveSkin = numberAsInt(primitiveRef.primitive().get("skin"), "primitive.skin");
-        if (primitiveSkin != null) {
-            return primitiveSkin;
-        }
-
-        Object nodesValue = root.get("nodes");
-        if (nodesValue == null) {
-            return null;
-        }
-        List<Map<String, Object>> nodes = listOfObjects(nodesValue, "nodes");
-        for (int i = 0; i < nodes.size(); i++) {
-            Map<String, Object> node = nodes.get(i);
-            Integer nodeMesh = numberAsInt(node.get("mesh"), "nodes[" + i + "].mesh");
-            if (nodeMesh == null || nodeMesh != primitiveRef.meshIndex()) {
-                continue;
-            }
-            Integer nodeSkin = numberAsInt(node.get("skin"), "nodes[" + i + "].skin");
-            if (nodeSkin != null) {
-                return nodeSkin;
-            }
-        }
+    private static Integer resolveSkinIndex(GltfDocument doc, PrimitiveRef ref) {
+        if (ref.primitive().skin() != null) return ref.primitive().skin();
+        for (var node : doc.nodes())
+            if (node.mesh() != null && node.mesh() == ref.meshIndex() && node.skin() != null) return node.skin();
         return null;
     }
 
-    private static Integer skinJointCount(Map<String, Object> root, int skinIndex) throws IOException {
-        Object skinsValue = root.get("skins");
-        if (skinsValue == null) {
-            return null;
-        }
-        List<Map<String, Object>> skins = listOfObjects(skinsValue, "skins");
-        if (skinIndex < 0 || skinIndex >= skins.size()) {
-            throw new IOException("skin index out of range: " + skinIndex);
-        }
-        if (skins.isEmpty()) {
-            return null;
-        }
-        Object jointsValue = skins.get(skinIndex).get("joints");
-        if (jointsValue == null) {
-            return null;
-        }
-        if (!(jointsValue instanceof List<?> list)) {
-            throw new IOException("Expected JSON array for skins[" + skinIndex + "].joints");
-        }
-        return list.size();
+    private static void requireUnsigned(GltfAccessor accessor) throws IOException {
+        int type = accessor.componentType();
+        if (type != 5121 && type != 5123 && type != 5125) throw new IOException("Expected unsigned integer accessor");
     }
 
-    @SuppressWarnings("unchecked")
-    static List<Map<String, Object>> listOfObjects(Object value, String label) throws IOException {
-        if (!(value instanceof List<?> list)) {
-            throw new IOException("Expected JSON array for " + label);
+    private static void copyFloatAttribute(
+        MeshData mesh,
+        AttributeSemantic semantic,
+        int set,
+        GltfAccessor accessor,
+        int expectedComponents
+    ) throws IOException {
+        if (accessor.components() != expectedComponents) {
+            throw new IOException(
+                semantic + " accessor components mismatch: expected " + expectedComponents + " got " + accessor.components());
         }
-        List<Map<String, Object>> out = new ArrayList<>(list.size());
-        for (Object item : list) {
-            out.add(asObject(item, label + " item"));
+        if (accessor.componentType() == 5125) throw new IOException("Unsupported float attribute componentType: 5125");
+        var view = mesh.attribute(semantic, set);
+        for (int i = 0; i < accessor.count(); i++) {
+            for (int c = 0; c < expectedComponents; c++) {
+                view.setFloat(i, c, accessor.getFloat(i, c));
+            }
         }
-        return out;
     }
 
-    @SuppressWarnings("unchecked")
-    static Map<String, Object> asObject(Object value, String label) throws IOException {
-        if (!(value instanceof Map<?, ?> map)) {
-            throw new IOException("Expected JSON object for " + label);
+    private static void copyJointAttribute(
+        MeshData mesh,
+        GltfAccessor accessor,
+        int skinJointCount, int set
+    ) throws IOException {
+        requireUnsigned(accessor);
+        if (accessor.components() != 4) {
+            throw new IOException("JOINTS_0 accessor components mismatch: expected 4 got " + accessor.components());
         }
-        return (Map<String, Object>) map;
-    }
-
-    static String asString(Object value, String label) throws IOException {
-        if (!(value instanceof String s)) {
-            throw new IOException("Expected string for " + label);
+        var view = mesh.attribute(AttributeSemantic.JOINTS, set);
+        for (int i = 0; i < accessor.count(); i++) {
+            for (int c = 0; c < 4; c++) {
+                int joint = (int) accessor.getInteger(i, c);
+                if (joint < 0 || joint >= skinJointCount) {
+                    throw new IOException(
+                        "JOINTS_0 value out of range at vertex " + i + " component " + c
+                            + ": " + joint + " (skin jointCount=" + skinJointCount + ")"
+                    );
+                }
+                view.setInt(i, c, joint);
+            }
         }
-        return s;
     }
 
-    static int requiredInt(Map<String, Object> object, String key) throws IOException {
-        Integer value = numberAsInt(object.get(key), key);
-        if (value == null) throw new IOException("Missing required field " + key);
-        return value;
-    }
-
-    static Integer numberAsInt(Object value, String label) throws IOException {
-        if (value == null) {
-            return null;
+    private static void copyWeightsAttribute(MeshData mesh, GltfAccessor accessor, int set) throws IOException {
+        if (accessor.components() != 4) {
+            throw new IOException("WEIGHTS_0 accessor components mismatch: expected 4 got " + accessor.components());
         }
-        if (!(value instanceof Number n)) {
-            throw new IOException("Expected number for " + label);
+        int type = accessor.componentType();
+        if (type != 5126 && type != 5121 && type != 5123) throw new IOException("Unsupported WEIGHTS component type");
+        var view = mesh.attribute(AttributeSemantic.WEIGHTS, set);
+        for (int i = 0; i < accessor.count(); i++) {
+            float w0 = accessor.getFloat(i, 0);
+            float w1 = accessor.getFloat(i, 1);
+            float w2 = accessor.getFloat(i, 2);
+            float w3 = accessor.getFloat(i, 3);
+            float sum = w0 + w1 + w2 + w3;
+            if (sum > 1.0e-8f) {
+                float inv = 1.0f / sum;
+                w0 *= inv;
+                w1 *= inv;
+                w2 *= inv;
+                w3 *= inv;
+            } else {
+                w0 = 1.0f;
+                w1 = 0.0f;
+                w2 = 0.0f;
+                w3 = 0.0f;
+            }
+            view.setFloat(i, 0, w0);
+            view.setFloat(i, 1, w1);
+            view.setFloat(i, 2, w2);
+            view.setFloat(i, 3, w3);
         }
-        if (n.doubleValue() != n.intValue()) throw new IOException("Expected 32-bit integer for " + label);
-        return n.intValue();
     }
 
-    static int numberAsInt(Object value, String label, int defaultValue) throws IOException {
-        Integer v = numberAsInt(value, label);
-        return v == null ? defaultValue : v;
-    }
-
-    record PrimitiveRef(int meshIndex, int primitiveIndex, Map<String, Object> primitive) {
+    record PrimitiveRef(int meshIndex, int primitiveIndex, GltfDocument.Primitive primitive) {
         String label() {
             return "meshes[" + meshIndex + "].primitives[" + primitiveIndex + "]";
         }

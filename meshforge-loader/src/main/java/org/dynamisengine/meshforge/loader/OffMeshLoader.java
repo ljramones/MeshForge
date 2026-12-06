@@ -38,7 +38,7 @@ public final class OffMeshLoader {
         }
     }
 
-    private static MeshData read(BufferedReader reader, MeshLoadOptions options) throws IOException {
+    static MeshData read(BufferedReader reader, MeshLoadOptions options) throws IOException {
         String[] header = line(reader);
         String type = header[0];
         if (!type.matches("(ST)?C?N?4?n?OFF")) throw new IOException("Invalid OFF header");

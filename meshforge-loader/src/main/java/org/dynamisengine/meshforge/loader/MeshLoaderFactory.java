@@ -15,6 +15,22 @@ public final class MeshLoaderFactory {
     private enum Builtin implements MeshFileLoader {
         OBJ, STL, OFF, PLY;
 
+        @Override public MeshData load(String name, java.nio.ByteBuffer data, MeshLoadOptions options) throws IOException {
+            if (this == OBJ) return FastObjMeshLoader.parse(data.slice(), options);
+            if (this == STL) return StlMeshLoader.load(new java.io.BufferedInputStream(new BufferInput(data)), data.remaining(), options);
+            return MeshFileLoader.super.load(name, data, options);
+        }
+
+        @Override public MeshData load(String name, java.io.InputStream input, MeshLoadOptions options) throws IOException {
+            return switch (this) {
+                case OBJ -> FastObjMeshLoader.parse(java.nio.ByteBuffer.wrap(input.readAllBytes()), options);
+                case STL -> StlMeshLoader.load(new java.io.BufferedInputStream(input), -1, options);
+                case PLY -> PlyMeshLoader.load(input, options);
+                case OFF -> OffMeshLoader.read(new java.io.BufferedReader(new java.io.InputStreamReader(input,
+                    java.nio.charset.StandardCharsets.UTF_8)), options);
+            };
+        }
+
         @Override public MeshData load(Path path) throws IOException { return load(path, MeshLoadOptions.defaults()); }
         @Override public MeshData load(Path path, MeshLoadOptions options) throws IOException {
             return switch (this) {

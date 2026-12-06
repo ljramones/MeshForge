@@ -21,16 +21,21 @@ public final class PlyMeshLoader {
     public static MeshData load(Path path) throws IOException { return load(path, MeshLoadOptions.defaults()); }
 
     static MeshData load(Path path, MeshLoadOptions options) throws IOException {
-        try (var input = new DataInputStream(new BufferedInputStream(Files.newInputStream(path)))) {
-            // Read ASCII header lines without reading ahead into a binary body.
-            Header header = header(() -> asciiLine(input));
-            Values values = header.format.equals("ascii")
-                ? new TextValues(new BufferedReader(new InputStreamReader(input, StandardCharsets.US_ASCII)))
-                : new BinaryValues(input, header.format.equals("binary_little_endian"));
-            return read(header, values, options);
+        try (var input = Files.newInputStream(path)) {
+            return load(input, options);
         } catch (IOException | RuntimeException ex) {
             throw new IOException(path + ": " + ex.getMessage(), ex);
         }
+    }
+
+    static MeshData load(InputStream stream, MeshLoadOptions options) throws IOException {
+        var input = new DataInputStream(new BufferedInputStream(stream));
+        // Read ASCII header lines without reading ahead into a binary body.
+        Header header = header(() -> asciiLine(input));
+        Values values = header.format.equals("ascii")
+            ? new TextValues(new BufferedReader(new InputStreamReader(input, StandardCharsets.US_ASCII)))
+            : new BinaryValues(input, header.format.equals("binary_little_endian"));
+        return read(header, values, options);
     }
 
     public static MeshData load(Reader reader) throws IOException {

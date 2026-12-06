@@ -15,7 +15,16 @@
     <name>MeshForge Loader</name>
     <description>MeshForge loader module for OBJ, STL, PLY, OFF, and glTF/glb ingestion.</description>
 
+    <properties>
+        <dynamis-gltf.version>1.0.0</dynamis-gltf.version>
+    </properties>
+
     <dependencies>
+        <dependency>
+            <groupId>org.dynamisengine</groupId>
+            <artifactId>dynamis-gltf</artifactId>
+            <version>${dynamis-gltf.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.dynamisengine</groupId>
             <artifactId>vectrix-core</artifactId>

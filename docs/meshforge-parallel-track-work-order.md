@@ -1,0 +1,147 @@
+# Work order: MeshForge parallel track (second Codex session)
+
+Status: Issued 2026-12-06. Starts now, alongside the [Milestone A work order](meshforge-milestone-a-work-order.md).
+
+| | |
+|---|---|
+| Implementer | **Codex 2**, a second Codex session. Codex 1 keeps the critical path: Milestones A, B, C and the rest of D. |
+| Reviewer | Claude, against this document. The owner relays reports and replies. |
+| Starting point | MeshForge `main` at `a05ff52`. The DynamisGltf repository holds only its README. |
+| Definitions | [AAA roadmap](meshforge-aaa-roadmap.md), sections "E. Content fidelity", STRM-2 and ING-1. [Restructure Phase 13](dynamis-restructure-work-order.md#phase-13-dynamisgltf-audit-n1-and-b6-plus-d5a). This document sets their order and settles the open details. |
+
+**Why.** About a third of the remaining roadmap doesn't depend on the simplifier or on the
+Milestone B storage rework. Running it in a second session shortens the path to an AAA MeshForge
+from roughly 3–5 weeks to 2–3. The track covers:
+- Phase 13, which Milestone B needs;
+- the Milestone E content-fidelity items;
+- the meshoptimizer-compatible codec, and compressed glTF loading on top of it.
+
+## Rules
+
+1. **Same rules as Milestone A:** its rules 1 and 3–8 apply. Measure against the reference;
+   determinism; storage-neutral hot loops; attribution; guard values; format versions.
+   [Milestone A rules](meshforge-milestone-a-work-order.md#rules)
+2. **Scope.** MeshForge, DynamisGltf, and Animis for Phase 13 only.
+   - Animis has uncommitted files the owner wants kept. Don't touch, stage or delete them, and
+     list them in the Phase 13 report.
+   - DynamisTexture is a separate stream.
+3. **The coordination rules below bind both sessions.** Codex 1 follows them too.
+
+## Coordination between the two sessions
+
+| Shared thing | Rule |
+|---|---|
+| **Branches** | Codex 1 uses `milestone/*` and Codex 2 uses `track/*`. Each rebases on `main` immediately before merging and merges only with green CI. |
+| **Ownership** | Codex 1 owns `ops/simplify` (new), `ops/optimize`, the meshlet code, the packers, `tools/corpus` and `tools/benchmarks/meshopt-compare`. Codex 2 owns normals, tangents, skinning, morphs, bounds and the loaders. To change a file the other session owns, ask the owner first. |
+| **Milestone B storage rework (ARCH-1)** | Touches everything. Codex 2 merges its changes to existing `core` and `ops` code (P2 and P3) before Codex 1 opens the ARCH-1 branch. If Codex 2 isn't done by then, it pauses changes to existing MeshForge code until ARCH-1 merges, and works on P4 in DynamisGltf. |
+| **`Pipelines.BAKE_VERSION`** | Set it during the rebase just before merging: one more than the value on `main`. Never pick a number in advance. Whoever merges second also refreshes the golden bake CRCs. |
+| **MGI** | The minor version is also set during the final rebase. Chunk IDs from `0x1200` are Codex 1's (LOD and clusters), and from `0x1300` are Codex 2's (animation and instancing). |
+| **Shared files** | `perf/baseline.csv`, `docs/performance-profile.md` and `NOTICE` only gain rows or sections. Resolve conflicts by keeping both sides. |
+| **Releases** | Only Codex 1 publishes MeshForge releases (A4, B's 2.0.0 and later). Codex 2's MeshForge changes ship in Codex 1's next release. Codex 2 publishes the DynamisGltf releases. |
+| **Loader API** | During Phase 13, MeshForge's public loading API (`MeshLoaders` and the registry) keeps its shape, so the corpus tools and the Sponza showcase work without changes. |
+| **The M4 Max** | Both sessions take the shared benchmark lock, with the bounded wait, for every timing. Never time without it. |
+| **Reports** | Every report starts with the session's name ("Codex 1" or "Codex 2") and its current phase. |
+
+## Phase P1. DynamisGltf (restructure Phase 13)
+
+Do it as the restructure work order specifies:
+- **Extract the reader** with its conformance tests, Khronos fixtures and hostile-input tests,
+  with typed read-only access, and loading from a `Path`, a `ByteBuffer` or an `InputStream`.
+- **MeshForge:** builds `MeshData` from DynamisGltf and deletes its own glTF reader. D5a's
+  `ByteBuffer` and `InputStream` loading for OBJ, STL, PLY and OFF.
+- **Animis:** `GltfAnimationLoader` uses DynamisGltf, and `GltfAccessorReader` and
+  `GltfJsonHelper` are deleted.
+- **Release:** DynamisGltf 1.0.0, as a bundle. MeshForge and Animis pin it.
+
+Milestone B depends on this phase, so it goes first.
+
+**Acceptance:**
+- the restructure Phase 13 checks;
+- the A0 corpus's glTF files (ToyCar, ABeautifulGame and Intel Sponza's glTF) load with
+  identical `MeshData` CRCs before and after the extraction.
+
+## Phase P2. Normals and MikkTSpace (NRM-1, TAN-1)
+
+- **NRM-1** is as in the roadmap.
+- **TAN-1:**
+  - **Port:** MikkTSpace in Java, ported from the reference `mikktspace.c` (zlib-style license;
+    keep its attribution in `NOTICE` and the file headers).
+  - **Comparison tool:** `tools/benchmarks/mikk-compare` compiles the reference C locally. Native
+    code stays in `tools/`, as with meshoptimizer.
+  - **Realtime default:** it becomes the realtime default (RD8), with a bake bump. The Lengyel
+    generator stays as the faster option.
+- **Acceptance:**
+  - the roadmap's checks: within 1e-4 of the reference C output, splits included, on the corpus;
+    and at least 99.9% corner agreement on `NormalTangentMirrorTest`;
+  - the Phase 5b tangent gate is re-baselined for MikkTSpace;
+  - both generators get JMH rows.
+
+## Phase P3. Animation, instancing and spatial sort (ANIM-1–3, ING-2, OPT-4)
+
+As defined in the roadmap. Settled details:
+- **ANIM-1:**
+  - the default influence limit is 4, with 8 available;
+  - quantize to U8 or U16 with exact-sum rounding (largest remainder);
+  - palette splitting is opt-in.
+- **ANIM-2:**
+  - sparse, quantized morph deltas in a new MGI chunk, from `0x1300`;
+  - dense deltas stay the in-memory form.
+- **ANIM-3:**
+  - tight spheres with Vectrix's `BoundingVolumesf`;
+  - morph extents included;
+  - skinned-pose envelopes are a parameter the caller supplies. Animis produces them later.
+- **ING-2:** DynamisGltf exposes the `EXT_mesh_gpu_instancing` attributes. MeshForge's scene
+  import returns instance transforms as data instead of baking copies.
+- **OPT-4:** `spatialSortRemap` and `spatialSortTriangles` equivalents.
+- **Acceptance:** the roadmap's checks, with meshoptimizer comparisons in `meshopt-compare`
+  modes that Codex 2 adds. ANIM-3 is compared against `computeSphereBounds`; OPT-4 against both
+  spatial-sort functions.
+
+## Phase P4. meshoptimizer codec and compressed glTF (STRM-2, ING-1)
+
+**Where the codec lives.** A new zero-dependency artifact, `dynamis-meshopt-codec`, with module
+`org.dynamisengine.meshopt.codec`, built and released from the DynamisGltf repository.
+- DynamisGltf uses it to decode `EXT_meshopt_compression` and its KHR successor (ING-1).
+- MeshForge's Milestone D page format uses it to encode and decode pages (STRM-3).
+- Putting it inside MeshForge would create a cycle, because MeshForge depends on DynamisGltf
+  after P1.
+
+**STRM-2:**
+- **Scope:** the vertex and index encoders and decoders, both index modes (buffer and sequence),
+  and the octahedral, quaternion, exponent and colour filters. Match every format version that
+  LWJGL 3.4.1's meshoptimizer writes.
+- **Acceptance:**
+  - meshoptimizer-encoded data decodes bit-exactly;
+  - for the same version and level, the encoders' bytes are identical to meshoptimizer's. If a
+    case can't match, stop and report it. The fallback is a compression ratio within 5% of
+    meshoptimizer's;
+  - decoding reaches at least 1 GB/s per core, measured with JMH under the lock;
+  - corrupt or truncated input is rejected without reading out of bounds, under fuzzing (Jazzer)
+    of the decoders and the glTF reader. This is the loader fuzzing that moved out of A0.
+
+**ING-1:**
+- `gltfpack -cc` output of the corpus's glTF files loads to the same `MeshData` as the
+  uncompressed sources.
+- `gltfpack` runs only in `tools/`.
+
+**Release:** DynamisGltf 1.1.0, bundling `dynamis-gltf` and `dynamis-meshopt-codec`.
+
+## Phase P5. Report and stop
+
+A report covering P1–P4, with:
+- the comparison tables;
+- the gates, determinism and fuzzing results;
+- every release with its SHA-256.
+
+Then wait for the next work order. Milestone D's remaining pieces (STRM-1, STRM-3–5) build on
+Milestone C's clusters, so they stay on Codex 1's path.
+
+## Status (Codex 2 updates this table in each phase's pull request)
+
+| Phase | IDs | PR | Merged | Notes |
+|---|---|---|---|---|
+| P1 | Restructure Phase 13, D5a | | | |
+| P2 | NRM-1, TAN-1 | | | |
+| P3 | ANIM-1–3, ING-2, OPT-4 | | | |
+| P4 | STRM-2, ING-1 | | | |
+| P5 | Report | | | |
