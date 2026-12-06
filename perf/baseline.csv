@@ -27,6 +27,6 @@ org.dynamisengine.meshforge.bench.MeshOpsBenchmark.repairGeneratedTangents,0.404
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.simplify,17.198,20,stanford-bunny
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.simplify,59.528,20,xyzrgb_dragon
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.simplify,100.397,20,RevitHouse
-org.dynamisengine.meshforge.bench.MeshOpsBenchmark.deformingBounds,2.907,15
-org.dynamisengine.meshforge.bench.MeshOpsBenchmark.skinWeightsFloat,2.111,15
-org.dynamisengine.meshforge.bench.MeshOpsBenchmark.skinWeightsU8,2.464,15
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.deformingBounds,2.805,15
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.skinWeightsFloat,2.153,15
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.skinWeightsU8,2.453,15
