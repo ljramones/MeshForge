@@ -15,13 +15,18 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 HERE="$ROOT/tools/benchmarks/meshopt-compare"
 LWJGL_VERSION="${LWJGL_VERSION:-3.4.1}"
-M2="${MAVEN_REPO:-$HOME/.m2/repository}"
+M2="${MAVEN_REPO:-${MAVEN_REPOSITORY:-$HOME/.m2/repository}}"
 
 mode="cache"
-if [[ $# -gt 0 && ( "$1" == "cache" || "$1" == "weld" || "$1" == "cone" || "$1" == "stages" || "$1" == "creases" ) ]]; then
-  mode="$1"
-  shift
-fi
+case "${1:-}" in
+  self-test) exec java "$HERE/MetricSelfTest.java" ;;
+  cache-crc|cache|weld|cone|stages|creases|simplify|sloppy|lod|overdraw|meshlet-order|spatial)
+    mode="$1"; shift ;;
+esac
+milestone=false
+case "$mode" in
+  simplify|sloppy|lod|overdraw|meshlet-order|spatial) milestone=true ;;
+esac
 
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) natives="natives-macos-arm64" ;;
@@ -38,7 +43,7 @@ for artifact in lwjgl lwjgl-meshoptimizer; do
     if [[ ! -f "$dir/$jar" ]]; then
       classifier=""
       [[ "$jar" == *"$natives"* ]] && classifier=":jar:$natives"
-      mvn -q dependency:get "-Dartifact=org.lwjgl:$artifact:$LWJGL_VERSION$classifier" -Dtransitive=false
+      mvn -q "-Dmaven.repo.local=$M2" dependency:get "-Dartifact=org.lwjgl:$artifact:$LWJGL_VERSION$classifier" -Dtransitive=false
     fi
     lwjgl_cp="$lwjgl_cp:$dir/$jar"
   done
@@ -46,12 +51,22 @@ done
 
 cd "$ROOT"
 # Each reactor project writes its compile classpath. The requested loader runs last.
-classpath_file="$(mktemp)"
-trap 'rm -f "$classpath_file"' EXIT
+scratch="$(mktemp -d)"
+classpath_file="$scratch/loader.cp"
+trap 'rm -rf "$scratch"' EXIT
 mvn -q "-Dmaven.repo.local=$M2" -pl :meshforge-loader -am compile \
   org.codehaus.mojo:exec-maven-plugin:3.5.0:exec -Dexec.executable=echo \
   -Dexec.classpathScope=compile '-Dexec.args=%classpath' "-Dexec.outputFile=$classpath_file"
 CP="$(cat "$classpath_file")$lwjgl_cp"
+
+if [[ "$milestone" == true ]]; then
+  if [[ $# -eq 0 ]]; then
+    "$ROOT/tools/corpus/fetch.sh" --list-a > "$scratch/models"
+    while IFS= read -r path; do set -- "$@" "$path"; done < "$scratch/models"
+  fi
+  java --enable-preview --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector --source 25 -Xmx12g -cp "$CP" "$HERE/MilestoneCompare.java" "$mode" "$@"
+  exit
+fi
 
 if [[ $# -eq 0 ]]; then
   base="$ROOT/fixtures/baseline"
@@ -65,6 +80,7 @@ if [[ $# -eq 0 ]]; then
 fi
 
 main="Compare.java"
+[[ "$mode" == "cache-crc" ]] && main="CacheOutputCrc.java"
 [[ "$mode" == "stages" ]] && main="StageProfile.java"
 if [[ "$mode" == "creases" ]]; then
   main="StageProfile.java"

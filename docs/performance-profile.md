@@ -153,3 +153,21 @@ February 2026 gate CSV snapshot:
 Welding searches neighboring cells and compares each candidate to the first surviving representative. Realtime normal packing uses the Vectrix scalar encoders in both packers. `MeshPackerBenchmark` and `RealMeshBenchmark.pack` exercise interleaved packing.
 
 The current `MeshPacker` supports interleaved packing. The API also declares a multi-stream layout mode.
+
+## Milestone A measurement baseline
+
+Measured on the 16-core M4 Max, Temurin 25.0.4, at MeshForge `a05ff52`. The
+`cache`, `cone` and `stages` modes each ran in a fresh JVM under the shared
+benchmark lock. Cache times cover the complete op including first-use vertex
+compaction. The meshlet timings cover the builders on their cache-optimized inputs.
+
+| Baseline fixture | Cache MeshForge / meshopt (ms) | Ratio | Meshlets MeshForge / meshopt (ms) | Ratio | Cone culled MeshForge / meshopt (weight 0.25) |
+|---|---:|---:|---:|---:|---:|
+| Bunny | 17.3 / 8.4 | 2.06× | 45.6 / 20.1 | 2.27× | 30.8% / 31.5% |
+| Lucy | 29.1 / 13.5 | 2.16× | 68.5 / 30.1 | 2.28× | 8.2% / 8.3% |
+| Dragon | 70.4 / 29.8 | 2.36× | 170.6 / 75.5 | 2.26× | 12.2% / 12.4% |
+| Nefertiti | 28.9 / 13.2 | 2.19× | 68.0 / 29.7 | 2.29× | 22.8% / 22.9% |
+
+Dragon measured 2.391 ms for normals at 180°, 3.401 ms for realtimeFast and
+76.288 ms for realtime. On RevitHouse the stage totals were 16.125 ms, 23.294 ms
+and 129.615 ms. [Comparison tool](../tools/benchmarks/meshopt-compare/README.md)

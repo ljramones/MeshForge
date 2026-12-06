@@ -351,7 +351,7 @@ exists, the cooked showcase scene becomes its first scene.
 
 | Phase | IDs | PR | Merged | Notes |
 |---|---|---|---|---|
-| A0 | TOOL-1, TOOL-2, TOOL-3 | | | |
+| A0 | TOOL-1, TOOL-2, TOOL-3 | [#30](https://github.com/ljramones/MeshForge/pull/30) | Pending | Measurement and corpus acceptance in progress. |
 | A1 | SIMP-1 | | | |
 | A2 | SIMP-2, SIMP-3 | | | |
 | A3 | OPT-1, OPT-2 | | | |
