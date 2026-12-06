@@ -17,14 +17,20 @@ class PackedBakeGoldenTest {
     @Test
     void packedObjMatchesBakeVersion() throws Exception {
         Path source = Path.of(getClass().getResource("/meshes/golden-bake.obj").toURI());
-        assertEquals(13, Pipelines.BAKE_VERSION, "record a packed golden for each bake version");
-        assertEquals(0xc0356e37L, packedCrc(source), "packed geometry CRC32C for bake 13");
+        assertEquals(14, Pipelines.BAKE_VERSION, "record a packed golden for each bake version");
+        assertEquals(0xc0356e37L, packedCrc(source), "packed geometry CRC32C for bake 14");
     }
 
     @ParameterizedTest
     @CsvSource({"sponza,2289778905", "holodeck,3825110169"})
     void packedRealtimeSceneIncludesMikkSplitsAndRepair(String name, long expected) throws Exception {
         assertEquals(expected, packedCrc(Path.of("../fixtures", name, name + ".obj")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SimpleSkin/SimpleSkin.gltf,376085263", "RiggedSimple/RiggedSimple.glb,2896938146"})
+    void packedBakeIncludesFourInfluenceSkin(String fixture, long expected) throws Exception {
+        assertEquals(expected, packedCrc(Path.of("../fixtures/khronos", fixture)));
     }
 
     private static long packedCrc(Path source) throws Exception {
