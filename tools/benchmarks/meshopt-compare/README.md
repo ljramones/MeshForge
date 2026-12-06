@@ -115,6 +115,22 @@ and fails on the first mismatch. The cache probe hashes indices and the actual
 component bytes of every output attribute. Collect reported timings under the shared
 M4 Max benchmark lock.
 
+### A2 scoring and profiling
+
+Pair the two implementations by asset and fraction. Use all 42 pairs for the geometric mean of
+each speed, sampled maximum and sampled RMS ratio. Keep asset-level results with the gate.
+For timing only, pass `-Dsloppy.timingsOnly=true` to the JVM and hold the shared benchmark
+lock. Use `-Dsloppy.qualityOnly=true` in a separate JVM for the seeded surface measurements.
+Both switches use the same draw-local vertices, targets and output buffers.
+
+If the aggregate time exceeds 2×, run a separate JVM with `-Dsloppy.allocations=true`.
+It reports Java thread allocations and bytes requested by the shipped native library's allocator
+for the same draw. Neither count includes caller-provided input and destination buffers.
+Set `-Dsloppy.profileRepeats=N` and enable JFR to collect CPU and allocation samples separately
+from the timing gate. For LOD determinism, run TOOL-2's checker with `-Dlod.verifyOnly=true`.
+The LOD comparison checks each draw against its predecessor, validates stall reasons and
+prints CRC32Cs alongside the surface results.
+
 ### A1 simplifier pass comparison
 
 The Java engine ports the index-only sparse simplifier from meshoptimizer 1.0 as
@@ -156,3 +172,6 @@ positions (through `sparse_remap`) in double precision with FP contraction off
 and count nonpositive normal dot products. Keep the simplifier’s own build flags
 for selection. Compare each instrumented native output against the shipped binary;
 the evidence records how many material index hashes match.
+
+Recompute the A2 SIMP-2 gates with
+`python3 tools/benchmarks/meshopt-compare/score-a2.py tools/benchmarks/meshopt-compare/results/a2-sloppy.tsv`.

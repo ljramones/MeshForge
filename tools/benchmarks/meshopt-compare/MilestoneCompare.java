@@ -148,7 +148,7 @@ public class MilestoneCompare {
                 for (boolean nativeRun : new boolean[]{false, true}) {
                     Compare.Job run = () -> { for (var draw : draws) draw.run(nativeRun, error); };
                     double ms;
-                    if (Boolean.getBoolean("sloppy.qualityOnly")) {
+                    if (Boolean.getBoolean("sloppy.qualityOnly") || Boolean.getBoolean("sloppy.verifyOnly")) {
                         run.run();
                         ms = Double.NaN;
                     } else {
@@ -170,6 +170,11 @@ public class MilestoneCompare {
                         ranges.add(new Submesh(offset, draw.count, draw.range.materialId()));
                         offset += draw.count;
                         maximum = Math.max(maximum, draw.error);
+                    }
+                    if (Boolean.getBoolean("sloppy.verifyOnly")) {
+                        var surface = new SurfaceMetrics.Surface(source.positions(), output, source.normals(), source.uv());
+                        System.out.printf("MeshForge crc32c=%08x%n", SurfaceMetrics.crc(surface));
+                        break;
                     }
                     System.out.println((nativeRun ? "meshoptimizer " : "MeshForge     ")
                         + measurement(new Reduction(new Groups(output, ranges), maximum, ms), 0));

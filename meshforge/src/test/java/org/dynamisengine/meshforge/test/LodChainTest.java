@@ -99,6 +99,17 @@ class LodChainTest {
         assertEquals(1, Pipelines.realtimeFastProfiled(mesh, new RuntimeStageProfile(), options).lodLevels().size());
     }
 
+    @Test void authoredLodTableMustMatchTheBaseDraws() {
+        var schema = VertexSchema.builder().add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3).build();
+        int[] tri = {0, 1, 2};
+        var mesh = new MeshData(Topology.TRIANGLES, schema, 3, tri, List.of(new Submesh(0, 3, "base")));
+        var range = new LodLevel.Draw(new Submesh(0, 3, "other"), 3,
+            LodLevel.Method.ATTRIBUTE_AWARE, LodLevel.Status.TARGET_REACHED);
+        assertThrows(IllegalArgumentException.class, () -> mesh.setLodLevels(List.of(new LodLevel(tri, 0, List.of(range)))));
+        assertThrows(IllegalArgumentException.class, () -> mesh.setLodLevels(List.of(new LodLevel(tri, 0, List.of()))));
+        assertTrue(mesh.lodLevels().isEmpty());
+    }
+
     @Test void ratiosAreStrictlyDescendingFractionsOfLodZero() {
         assertEquals(List.of(.5, .25, .125, .0625), LodOptions.DEFAULT.ratios());
         assertThrows(IllegalArgumentException.class, () -> new LodOptions(List.of(.25, .5), true));

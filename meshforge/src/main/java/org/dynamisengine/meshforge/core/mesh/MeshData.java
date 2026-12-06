@@ -213,6 +213,13 @@ public final class MeshData {
         for (var level : checked) {
             if (topology != Topology.TRIANGLES || indices == null || level.error() < previousError)
                 throw new IllegalArgumentException("LOD levels require indexed triangles and nondecreasing error");
+            if (level.draws().size() != Math.max(1, submeshes.size()))
+                throw new IllegalArgumentException("LOD draw count differs from base");
+            for (int i = 0; i < level.draws().size(); i++) {
+                Object material = submeshes.isEmpty() ? null : submeshes.get(i).materialId();
+                if (!java.util.Objects.equals(material, level.draws().get(i).range().materialId()))
+                    throw new IllegalArgumentException("LOD material differs from base draw " + i);
+            }
             for (int i = 0; i < level.indexCount(); i++) {
                 if (level.index(i) < 0 || level.index(i) >= vertexCount)
                     throw new IllegalArgumentException("LOD index outside the shared vertex buffer");
