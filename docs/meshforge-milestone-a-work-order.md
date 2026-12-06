@@ -350,7 +350,7 @@ exists, the cooked showcase scene becomes its first scene.
 | Phase | IDs | PR | Merged | Notes |
 |---|---|---|---|---|
 | A0 | TOOL-1, TOOL-2, TOOL-3 | [#30](https://github.com/ljramones/MeshForge/pull/30) | [Merge record](https://github.com/ljramones/MeshForge/pull/30) | 17 verified corpus entries, six modes on 14 meshes and 200 reference rows. [Measurements](performance-profile.md#milestone-a-measurement-baseline) |
-| A1 | SIMP-1 | | | |
+| A1 | SIMP-1 | [#35](https://github.com/ljramones/MeshForge/pull/35) | Open draft | Stopped at the ToyCar acceptance comparison. At 50% with normals and UV0, maximum Hausdorff error is 1.63× the reference and time is 6.48×. [Measurements](performance-profile.md#phase-a1-attribute-aware-simplification) |
 | A2 | SIMP-2, SIMP-3 | | | |
 | A3 | OPT-1, OPT-2 | | | |
 | A4 | Pre-release | | | |

@@ -307,3 +307,34 @@ a parallel fallback at every 32nd vertex before each invocation. Each row allows
 the existing synthetic gate tolerance of 15%. The historical Lengyel baseline
 follows the explicit fast operation. The full realtime preset generates MikkTSpace
 only for a mesh with UVs and missing tangents. [C comparison](../tools/benchmarks/mikk-compare/README.md)
+
+## Phase A1 attribute-aware simplification
+
+Draft implementation at `7370e35`, 16-core M4 Max, Temurin 25.0.4 and LWJGL 3.4.1.
+The locked comparison used the A0 ToyCar input (108,936 triangles and three
+material ranges). Each timing is a median of seven single-threaded calls after
+three warmups in a fresh JVM. Distances come from the A0 symmetric surface sampler
+and are expressed in source bounding-box diagonals. The attribute pass weighs
+each normal and UV0 component by one. [Full results and current state](https://github.com/ljramones/MeshForge/pull/35)
+
+| At 50% | Triangles (Java / native) | Time (ms) | Time ratio | Maximum Hausdorff (Java / native) | Error ratio |
+|---|---:|---:|---:|---:|---:|
+| Positions | 54,470 / 54,468 | 116.963 / 18.934 | 6.18× | 0.001551020 / 0.000940781 | 1.65× |
+| Positions, normals and UV0 | 54,470 / 54,467 | 163.197 / 25.185 | 6.48× | 0.002114955 / 0.001295784 | 1.63× |
+
+The targets are 2× time and 1.1× maximum distance. At 50% with attributes, normal
+RMS was 5.889° / 5.664°, UV RMS was 0.02383 / 0.01983, and the A0 crack checker
+counted 0 / 1,071 new boundary edges (Java / native). At the 10% and 1% requests,
+retargeting to native material counts still left 20,878 / 11,256 and 19,354 / 9,546
+triangles. These last two pairs have different resolutions.
+
+In a separate JFR recording of 45 attribute-aware 50% reductions, 32.1% of 1,126
+main-thread samples fell in rebuilding/classifying topology, 20.6% in sorting
+candidates and 18.8% in enumerating and ranking them. The largest material's third
+pass accepted collapse errors from 0.0000193 through 0.431943 before rebuilding
+its candidates. Meshoptimizer cuts a pass short when its error rises above a
+goal derived from the remaining triangle budget. The trace identifies a difference
+in collapse selection. It does not isolate a single cause for the surface-error gap.
+
+A1 stopped at this fixture. The full-corpus acceptance run and a passing
+simplification performance baseline remain outstanding.
