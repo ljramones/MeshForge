@@ -172,19 +172,22 @@ Dragon measured 2.391 ms for normals at 180°, 3.401 ms for realtimeFast and
 76.288 ms for realtime. On RevitHouse the stage totals were 16.125 ms, 23.294 ms
 and 129.615 ms. [Comparison tool](../tools/benchmarks/meshopt-compare/README.md)
 
-The A0 tooling rerun measured the following medians with the same inputs and lock.
-The vertex-cache and meshlet implementations are the same in both builds.
+After the shared glTF loader merged in PR #32, the A0 reference run used commit `8924350` on the same M4 Max.
+The ordered indices and attribute bytes, material ranges and vertex counts had
+identical fingerprints for all 14 A-set inputs before and after the loader change.
+Each ratio divides MeshForge time by meshoptimizer time.
 
 | Fixture | Cache MeshForge / meshopt (ms) | Ratio | Meshlets MeshForge / meshopt (ms) | Ratio |
 |---|---:|---:|---:|---:|
-| Bunny | 17.0 / 7.9 | 2.15× | 43.5 / 19.0 | 2.29× |
-| Lucy | 26.8 / 12.3 | 2.18× | 66.9 / 29.1 | 2.30× |
-| Dragon | 68.9 / 29.9 | 2.30× | 164.1 / 72.3 | 2.27× |
-| Nefertiti | 27.9 / 12.2 | 2.29× | 64.2 / 28.9 | 2.22× |
+| Bunny | 17.6 / 8.1 | 2.17× | 43.9 / 19.1 | 2.30× |
+| Lucy | 27.7 / 12.2 | 2.27× | 66.8 / 28.9 | 2.31× |
+| Dragon | 67.2 / 30.7 | 2.19× | 164.9 / 73.0 | 2.26× |
+| Nefertiti | 27.5 / 12.6 | 2.18× | 65.0 / 28.5 | 2.28× |
 
-The A0 cone rerun reproduced all four culling fractions above. On the dragon the
-stage rerun measured 2.424 ms for normals at 180°, 3.531 ms for realtimeFast and
-76.997 ms for realtime. The RevitHouse totals were 19.545, 34.034 and 176.985 ms.
+The cone rerun reproduced all four culling fractions above. On the dragon, the
+stage totals were 2.466 ms for normals at 180°, 3.486 ms for realtimeFast and
+76.197 ms for realtime. The RevitHouse totals were 17.324, 22.336 and
+125.696 ms.
 
 ### RevitHouse timing variance
 

@@ -381,12 +381,12 @@ pages and decodes them on the GPU.
 ## Performance targets
 
 Measure on the reference machine with the TOOL-2 modes. Record the machine and JDK in every pull
-request. Single-thread figures compare against meshoptimizer's single-thread time. The vertex-cache and meshlet rows use the baseline dragon on the M4 Max at A0 commit `7668e23`.
+request. Single-thread figures compare against meshoptimizer's single-thread time. The vertex-cache and meshlet rows use the baseline dragon on the M4 Max at A0 commit `8924350`.
 
 | Measure | Today | Target | Milestone |
 |---|---|---|---|
-| Vertex cache, single thread | 2.27× | ≤ 2× in the same `meshopt-compare` run | B |
-| Meshlets, single thread | 2.25× | ≤ 2× in the same `meshopt-compare` run | B |
+| Vertex cache, single thread | 2.19× | ≤ 2× in the same `meshopt-compare` run | B |
+| Meshlets, single thread | 2.26× | ≤ 2× in the same `meshopt-compare` run | B |
 | Simplification with attributes | — | ≤ 2× time; ≤ 1.1× Hausdorff error at equal triangle count | A |
 | Sloppy simplification | — | ≤ 2× time; ≤ 1.2× Hausdorff error at equal triangle count | A |
 | Overdraw optimization | — | ≤ 2× time; overdraw within 2% | A |

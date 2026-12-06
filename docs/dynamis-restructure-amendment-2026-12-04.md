@@ -52,8 +52,8 @@ Codex 1 uses `milestone/*` and publishes MeshForge releases. Codex 2 uses `track
 and publishes DynamisGltf releases. At the final rebase on main, each session sets any
 required bake and MGI version increments and refreshes the affected goldens. MGI chunk
 IDs start at `0x1200` for Codex 1 and `0x1300` for Codex 2. Both sessions use the
-same bounded benchmark lock. See the coordination section of
-`docs/meshforge-parallel-track-work-order.md` for file ownership and the ARCH-1 handoff.
+same bounded benchmark lock. The parallel work order sets file ownership and the ARCH-1 handoff.
+[Coordination between sessions](meshforge-parallel-track-work-order.md#coordination-between-the-two-sessions)
 
 G2's CI lock-wait item remains active. The rest of G2, Phases 14 and 15, the engine-wide parts of
 Phase 16 and the Dynamis 1.0 platform release are on hold.

@@ -349,7 +349,7 @@ exists, the cooked showcase scene becomes its first scene.
 
 | Phase | IDs | PR | Merged | Notes |
 |---|---|---|---|---|
-| A0 | TOOL-1, TOOL-2, TOOL-3 | [#30](https://github.com/ljramones/MeshForge/pull/30) | Pending | Measurement and corpus acceptance in progress. |
+| A0 | TOOL-1, TOOL-2, TOOL-3 | [#30](https://github.com/ljramones/MeshForge/pull/30) | [Merge record](https://github.com/ljramones/MeshForge/pull/30) | 17 verified corpus entries, six modes on 14 meshes and 200 reference rows. [Measurements](performance-profile.md#milestone-a-measurement-baseline) |
 | A1 | SIMP-1 | | | |
 | A2 | SIMP-2, SIMP-3 | | | |
 | A3 | OPT-1, OPT-2 | | | |
