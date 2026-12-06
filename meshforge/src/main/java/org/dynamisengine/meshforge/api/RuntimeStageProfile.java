@@ -27,7 +27,7 @@ public final class RuntimeStageProfile {
         var steps = options.steps(input);
         var context = new MeshContext();
         MeshData current = input.copy();
-        trustedFastPathUsed = steps == Pipelines.TRUSTED;
+        trustedFastPathUsed = options.usesTrustedSteps();
         for (var step : steps) {
             if (!step.when().matches(input)) continue;
             long stageStart = System.nanoTime();

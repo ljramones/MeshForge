@@ -40,6 +40,8 @@ public final class MeshData {
     private final List<MorphTarget> morphTargetsView = Collections.unmodifiableList(morphTargets);
     private Boundsf bounds;
     private MeshletPartition meshletPartition;
+    private List<LodLevel> lodLevels = List.of();
+    private long lodSourceFingerprint;
 
     /**
      * Creates a triangle mesh with the provided schema and vertex count.
@@ -138,6 +140,8 @@ public final class MeshData {
         });
         copy.bounds = bounds;
         copy.meshletPartition = meshletPartition;
+        copy.lodLevels = lodLevels;
+        copy.lodSourceFingerprint = lodSourceFingerprint;
         return copy;
     }
 
@@ -193,7 +197,55 @@ public final class MeshData {
      */
     public void setIndices(int[] newIndices) {
         meshletPartition = null;
+        lodLevels = List.of();
         this.indices = newIndices == null ? null : newIndices.clone();
+    }
+
+    /** Additional detail levels in decreasing resolution, sharing this mesh's vertex streams. */
+    public List<LodLevel> lodLevels() {
+        if (!lodLevels.isEmpty() && lodSourceFingerprint != lodFingerprint()) lodLevels = List.of();
+        return lodLevels;
+    }
+
+    public void setLodLevels(List<LodLevel> levels) {
+        var checked = List.copyOf(levels);
+        double previousError = 0;
+        for (var level : checked) {
+            if (topology != Topology.TRIANGLES || indices == null || level.error() < previousError)
+                throw new IllegalArgumentException("LOD levels require indexed triangles and nondecreasing error");
+            for (int i = 0; i < level.indexCount(); i++) {
+                if (level.index(i) < 0 || level.index(i) >= vertexCount)
+                    throw new IllegalArgumentException("LOD index outside the shared vertex buffer");
+            }
+            previousError = level.error();
+        }
+        if (!checked.isEmpty()) lodSourceFingerprint = lodFingerprint();
+        lodLevels = checked;
+    }
+
+    // Both indices and attributes have public mutable views. Check their contents on access.
+    private long lodFingerprint() {
+        var crc = new java.util.zip.CRC32C();
+        var words = java.nio.ByteBuffer.allocate(4096).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (int index : indices) appendWord(crc, words, index);
+        for (var semantic : List.of(AttributeSemantic.POSITION, AttributeSemantic.NORMAL,
+                                    AttributeSemantic.UV, AttributeSemantic.COLOR)) {
+            var view = attributeOrNull(new AttributeKey(semantic, 0));
+            if (view == null) continue;
+            for (int v = 0; v < vertexCount; v++)
+                for (int k = 0; k < view.format().components(); k++)
+                    appendWord(crc, words, Float.floatToRawIntBits(view.getFloat(v, k)));
+        }
+        crc.update(words.array(), 0, words.position());
+        return crc.getValue();
+    }
+
+    private static void appendWord(java.util.zip.CRC32C crc, java.nio.ByteBuffer words, int value) {
+        if (!words.hasRemaining()) {
+            crc.update(words.array(), 0, words.position());
+            words.clear();
+        }
+        words.putInt(value);
     }
 
     /** Cluster indexed draws and retain the exact partition for later packing. */
@@ -251,6 +303,7 @@ public final class MeshData {
                 "submeshCount exceeds limit: " + newSubmeshes.size() + " > " + MAX_SUBMESH_COUNT);
         }
         meshletPartition = null;
+        lodLevels = List.of();
         submeshes.clear();
         submeshes.addAll(newSubmeshes);
     }

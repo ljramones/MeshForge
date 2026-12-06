@@ -74,6 +74,11 @@ public final class Pipelines {
         return MeshPipeline.run(mesh, realtimeOps(mesh));
     }
 
+    /** Full preparation with optional detail levels. Trusted-asset shortcuts apply only to the fast preset. */
+    public static MeshData realtime(MeshData mesh, RealtimeOptions options) {
+        return MeshPipeline.run(mesh, select(mesh, options.withLods(REALTIME)));
+    }
+
     /** Fast preparation for clean meshes. */
     public static MeshData realtimeFast(MeshData mesh) {
         return MeshPipeline.run(mesh, realtimeFastOps(mesh));

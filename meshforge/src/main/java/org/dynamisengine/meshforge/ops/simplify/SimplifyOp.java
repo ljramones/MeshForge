@@ -4,7 +4,6 @@ import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
-import org.dynamisengine.meshforge.core.attr.*;
 import org.dynamisengine.meshforge.core.mesh.*;
 import org.dynamisengine.meshforge.core.topology.Topology;
 import org.dynamisengine.meshforge.ops.optimize.CompactVerticesOp;
@@ -30,30 +29,7 @@ public record SimplifyOp(SimplifyOptions options) implements MeshOp {
         List<Submesh> ranges = mesh.submeshes();
         List<Submesh> ordered = ranges.isEmpty() ? List.of(new Submesh(0,input.length,null))
             : SubmeshRanges.ordered(ranges,input.length,true);
-        var position = mesh.attribute(AttributeSemantic.POSITION,0);
-        if (position.format().components() < 3) throw new IllegalArgumentException("POSITION needs three components");
-        float[] xyz = position.format() == VertexFormat.F32x3 ? position.rawFloatArrayOrNull() : null;
-        if (xyz == null) {
-            xyz = new float[Math.multiplyExact(mesh.vertexCount(),3)];
-            for (int v = 0; v < mesh.vertexCount(); v++)
-                for (int k = 0; k < 3; k++) xyz[v*3+k] = position.getFloat(v,k);
-        }
-        var streams = new VertexAttributeView[] {view(mesh,AttributeSemantic.NORMAL,options.normalWeight()),
-            view(mesh,AttributeSemantic.UV,options.uvWeight()), view(mesh,AttributeSemantic.COLOR,options.colorWeight())};
-        float[] streamWeights = {options.normalWeight(), options.uvWeight(), options.colorWeight()};
-        int width = 0;
-        for (var stream : streams) if (stream != null) width += stream.format().components();
-        float[] weights = new float[width], values = new float[Math.multiplyExact(mesh.vertexCount(),width)];
-        int offset = 0;
-        for (int i = 0; i < streams.length; i++) {
-            var stream = streams[i];
-            if (stream == null) continue;
-            int components = stream.format().components();
-            Arrays.fill(weights,offset,offset+components,streamWeights[i]);
-            for (int v = 0; v < mesh.vertexCount(); v++)
-                for (int k = 0; k < components; k++) values[v*width+offset+k] = stream.getFloat(v,k);
-            offset += components;
-        }
+        var prepared = new SimplificationInput(mesh, options);
         int[] indices = new int[input.length];
         int maxCount = ordered.stream().mapToInt(Submesh::indexCount).max().orElse(0);
         int[] temporary = new int[maxCount];
@@ -67,7 +43,7 @@ public record SimplifyOp(SimplifyOptions options) implements MeshOp {
             read += gap;
             write += gap;
             int target = 3 * (int)Math.round(count/3 * options.ratio());
-            var result = MeshSimplifier.simplify(temporary,input,start,count,xyz,values,weights,null,target,options.constraints());
+            var result = prepared.simplify(temporary, input, start, count, target);
             System.arraycopy(temporary,0,indices,write,result.indexCount());
             results.put(range,result);
             updated.put(range,new Submesh(write,result.indexCount(),range.materialId()));
@@ -88,7 +64,4 @@ public record SimplifyOp(SimplifyOptions options) implements MeshOp {
         return output;
     }
 
-    private static VertexAttributeView view(MeshData mesh, AttributeSemantic semantic, float weight) {
-        return weight == 0 ? null : mesh.attributeOrNull(new AttributeKey(semantic,0));
-    }
 }

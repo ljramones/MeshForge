@@ -11,6 +11,7 @@ module org.dynamisengine.meshforge {
     exports org.dynamisengine.meshforge.core.mesh;
     exports org.dynamisengine.meshforge.core.topology;
     exports org.dynamisengine.meshforge.ops.generate;
+    exports org.dynamisengine.meshforge.ops.lod;
     exports org.dynamisengine.meshforge.ops.modify;
     exports org.dynamisengine.meshforge.ops.optimize;
     exports org.dynamisengine.meshforge.ops.pipeline;

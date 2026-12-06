@@ -7,6 +7,7 @@ import org.dynamisengine.meshforge.core.mesh.*;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
+import org.dynamisengine.meshforge.ops.simplify.SloppySimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.util.meshoptimizer.*;
@@ -45,7 +46,7 @@ public class MilestoneCompare {
                     }
                     case "sloppy" -> {
                         for (double ratio : new double[]{0.5,0.1,0.01})
-                            reference.score(reference.reduce(input,ratio,mode),mode,ratio,0);
+                            reference.compareSloppy(input, ratio);
                     }
                     case "lod" -> {
                         double accumulated = 0;
@@ -109,7 +110,6 @@ public class MilestoneCompare {
                         var to = dst.slice(group.firstIndex(),group.indexCount());
                         int target = 3*Math.max(1,(int)Math.round(ratio*(from.remaining()/3)));
                         counts[i] = (int)switch (method) {
-                            case "sloppy" -> meshopt_simplifySloppy(to,from,pos,vc,12,null,target,Float.MAX_VALUE,error);
                             case "attributes" -> meshopt_simplifyWithAttributes(to,from,pos,vc,12,attributes,
                                 width*4,weights,null,target,Float.MAX_VALUE,meshopt_SimplifySparse,error);
                             default -> meshopt_simplify(to,from,pos,vc,12,target,Float.MAX_VALUE,meshopt_SimplifySparse,error);
@@ -130,6 +130,98 @@ public class MilestoneCompare {
                 }
                 return new Reduction(new Groups(indices,ranges),maxError,ms);
             } finally { MemoryUtil.memFree(error); MemoryUtil.memFree(dst); MemoryUtil.memFree(src); }
+        }
+
+        void compareSloppy(Groups input, double ratio) throws Exception {
+            var draws = new ArrayList<GridDraw>();
+            var error = MemoryUtil.memAllocFloat(1);
+            try {
+                int[] localIds = new int[vc];
+                for (var range : input.ranges)
+                    draws.add(new GridDraw(source.positions(), input.indices, range, localIds, ratio));
+                System.out.printf(Locale.ROOT, "sloppy target=%.4f%n", ratio);
+                for (boolean nativeRun : new boolean[]{false, true}) {
+                    double ms = Compare.medianMs(() -> {
+                        for (var draw : draws) draw.run(nativeRun, error);
+                    });
+                    int total = draws.stream().mapToInt(draw -> draw.count).sum();
+                    int[] output = new int[total];
+                    var ranges = new ArrayList<Submesh>();
+                    int offset = 0;
+                    double maximum = 0;
+                    for (var draw : draws) {
+                        for (int i = 0; i < draw.count; i++)
+                            output[offset+i] = draw.original[nativeRun ? draw.dst.get(i) : draw.output[i]];
+                        ranges.add(new Submesh(offset, draw.count, draw.range.materialId()));
+                        offset += draw.count;
+                        maximum = Math.max(maximum, draw.error);
+                    }
+                    System.out.println((nativeRun ? "meshoptimizer " : "MeshForge     ")
+                        + measurement(new Reduction(new Groups(output, ranges), maximum, ms), 0));
+                }
+            } finally {
+                draws.forEach(GridDraw::close);
+                MemoryUtil.memFree(error);
+            }
+        }
+
+        // Both kernels see exactly the vertices of this draw in original vertex-ID order.
+        // Otherwise native clustering may pick an unreferenced vertex from another material.
+        private static final class GridDraw implements AutoCloseable {
+            final int[] original, indices, output;
+            final float[] xyz;
+            final Submesh range;
+            final int target;
+            final FloatBuffer positions;
+            final IntBuffer src, dst;
+            int count;
+            double error;
+
+            GridDraw(float[] positions, int[] input, Submesh range, int[] localIds, double ratio) {
+                this.range = range;
+                indices = Arrays.copyOfRange(input, range.firstIndex(), range.firstIndex() + range.indexCount());
+                int[] used = new int[Math.min(indices.length, localIds.length)];
+                int n = 0;
+                for (int v : indices) {
+                    if (localIds[v] == 0) {
+                        localIds[v] = 1;
+                        used[n++] = v;
+                    }
+                }
+                original = Arrays.copyOf(used, n);
+                Arrays.sort(original);
+                xyz = new float[3*n];
+                for (int j = 0; j < n; j++) {
+                    localIds[original[j]] = j;
+                    System.arraycopy(positions, original[j]*3, xyz, j*3, 3);
+                }
+                for (int j = 0; j < indices.length; j++) indices[j] = localIds[indices[j]];
+                for (int v : original) localIds[v] = 0;
+                output = new int[indices.length];
+                this.positions = Compare.fb(xyz);
+                src = Compare.ib(indices);
+                dst = MemoryUtil.memAllocInt(indices.length);
+                target = indices.length == 0 ? 0 : 3 * Math.max(1, (int)Math.round(indices.length / 3 * ratio));
+            }
+
+            void run(boolean nativeRun, FloatBuffer resultError) {
+                if (indices.length == 0) return;
+                if (nativeRun) {
+                    count = (int)meshopt_simplifySloppy(dst, src, positions, original.length, 12, null,
+                        target, Float.MAX_VALUE, resultError);
+                    error = resultError.get(0);
+                } else {
+                    var result = SloppySimplifier.simplify(output, indices, xyz, null, target, Float.MAX_VALUE);
+                    count = result.indexCount();
+                    error = result.error();
+                }
+            }
+
+            @Override public void close() {
+                MemoryUtil.memFree(dst);
+                MemoryUtil.memFree(src);
+                MemoryUtil.memFree(positions);
+            }
         }
 
         void compareSimplifiers(Groups input, double ratio, String method) throws Exception {
