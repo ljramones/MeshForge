@@ -35,6 +35,44 @@ public class MetricSelfTest {
         near(90, difference.normalDegreesRms(), 1e-6);
         near(0.25, difference.uvRms(), 1e-6);
         if (SurfaceMetrics.crc(source) == SurfaceMetrics.crc(attrs)) throw new AssertionError("changed vertex bytes");
+        checkBvh();
+        // Duplicate UV-seam vertices and a different vertex ordering describe the same surface.
+        var split = new SurfaceMetrics.Surface(new float[]{1,1,0, 0,1,0, 0,0,0, 1,1,0, 1,0,0, 0,0,0},
+            new int[]{5,4,3, 2,0,1},null,null);
+        if (SurfaceMetrics.newBoundaryEdges(source,split) != 0)
+            throw new AssertionError("a vertex renumbering or UV split created a crack");
         System.out.println("Surface distance, attribute deviation, cracks and CRC32C passed.");
+    }
+
+    private static void checkBvh() {
+        // More than one leaf, with the triangles deliberately out of spatial order.
+        int triangles = 32;
+        float[] positions = new float[9*triangles];
+        int[] indices = new int[3*triangles];
+        for (int t=0; t<triangles; ++t) {
+            int x=3*((t*13)%triangles);
+            int p=9*t;
+            positions[p]=x;
+            positions[p+3]=x+1;
+            positions[p+6]=x;
+            positions[p+7]=1;
+            for (int c=0; c<3; ++c) indices[3*t+c]=3*t+c;
+        }
+        var tree = new TriangleBvh(new SurfaceMetrics.Surface(positions,indices,null,null));
+        var hit = new TriangleBvh.Hit();
+        for (int t=0; t<triangles; ++t) {
+            double x=positions[9*t];
+            tree.nearest(x+0.25,0.5,2,hit);
+            if (hit.triangle!=t) throw new AssertionError("wrong BVH leaf for triangle " + t);
+            near(4,hit.squared,1e-12);
+            near(0.25,hit.u,1e-12);
+            near(0.5,hit.v,1e-12);
+            tree.nearest(x+0.75,0.75,0,hit);
+            near(0.125,hit.squared,1e-12);
+        }
+        var flat = new SurfaceMetrics.Surface(new float[]{0,0,0, 0,0,0, 2,0,0},
+            new int[]{0,1,2},null,null);
+        new TriangleBvh(flat).nearest(1,1,0,hit);
+        near(1,hit.squared,1e-12);
     }
 }

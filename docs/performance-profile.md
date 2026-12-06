@@ -171,3 +171,13 @@ compaction. The meshlet timings cover the builders on their cache-optimized inpu
 Dragon measured 2.391 ms for normals at 180°, 3.401 ms for realtimeFast and
 76.288 ms for realtime. On RevitHouse the stage totals were 16.125 ms, 23.294 ms
 and 129.615 ms. [Comparison tool](../tools/benchmarks/meshopt-compare/README.md)
+
+The A0 tooling rerun measured the following medians with the same inputs and lock.
+The vertex-cache and meshlet implementations are the same in both builds.
+
+| Fixture | Cache MeshForge / meshopt (ms) | Ratio | Meshlets MeshForge / meshopt (ms) | Ratio |
+|---|---:|---:|---:|---:|
+| Bunny | 17.0 / 7.9 | 2.15× | 43.5 / 19.0 | 2.29× |
+| Lucy | 26.8 / 12.3 | 2.18× | 66.9 / 29.1 | 2.30× |
+| Dragon | 68.9 / 29.9 | 2.30× | 164.1 / 72.3 | 2.27× |
+| Nefertiti | 27.9 / 12.2 | 2.29× | 64.2 / 28.9 | 2.22× |

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Side-by-side MeshForge vs meshoptimizer (through LWJGL's bindings) on real meshes.
 #
-#   tools/benchmarks/meshopt-compare/run.sh [cache|weld|cone|stages|creases] [mesh files...]
+#   tools/benchmarks/meshopt-compare/run.sh [mode] [mesh files...]
 #
 # cache (default): vertex cache, vertex fetch, overdraw and meshlet comparison.
 # weld:            weld then vertex cache, for triangle soups such as RevitHouse.obj.
 # cone:            cull rates with identical seeded camera distributions and 64/124 limits.
-# With no files, runs on the fixtures/baseline meshes.
+# Milestone A modes use the pinned corpus. See README.md for the complete list.
 #
 # This is a quick comparison (median of 7 runs after 3 warmups), not JMH.
-# LWJGL stays out of the MeshForge modules: it is fetched into ~/.m2 only for this tool.
+# Only the comparison tool resolves LWJGL into the selected Maven repository.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
