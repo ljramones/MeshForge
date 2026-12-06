@@ -6,6 +6,7 @@ import org.dynamisengine.meshforge.core.attr.*;
 import org.dynamisengine.meshforge.core.mesh.*;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
+import org.dynamisengine.meshforge.ops.lod.LodOptions;
 import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SloppySimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
@@ -26,6 +27,8 @@ public class MilestoneCompare {
             MeshData mesh = MeshLoaders.defaults().load(path);
             if (path.getFileName().toString().equals("RevitHouse.obj"))
                 mesh = MeshPipeline.runOwned(mesh, Ops.weld(1e-6f));
+            if (mode.equals("lod"))
+                mesh = MeshPipeline.runOwned(mesh, Ops.lodChain(LodOptions.DEFAULT));
             int[] indices = mesh.indicesOrNull();
             if (indices == null) throw new IllegalArgumentException("indexed corpus geometry expected: " + path);
             List<Submesh> groups = mesh.submeshes().isEmpty()
@@ -35,7 +38,7 @@ public class MilestoneCompare {
             System.out.printf(Locale.ROOT,"%s %s vertices=%d triangles=%d material_ranges=%d%n",
                 mode,path.getFileName(),mesh.vertexCount(),indices.length/3,groups.size());
             System.out.println("MeshForge | meshoptimizer");
-            try (var reference = new Reference(surface)) {
+            try (var reference = new Reference(surface, mode.equals("lod") ? mesh : null)) {
                 var input = new Groups(indices,groups);
                 switch (mode) {
                     case "simplify" -> {
@@ -48,16 +51,7 @@ public class MilestoneCompare {
                         for (double ratio : new double[]{0.5,0.1,0.01})
                             reference.compareSloppy(input, ratio);
                     }
-                    case "lod" -> {
-                        double accumulated = 0;
-                        Groups previous = input;
-                        for (int level=1; level<=4; ++level) {
-                            var current = reference.reduce(previous,0.5, reference.width > 0 ? "attributes" : "simplify");
-                            reference.score(current,"lod"+level,Math.scalb(1.0,-level),accumulated);
-                            accumulated += current.error;
-                            previous = current.groups;
-                        }
-                    }
+                    case "lod" -> reference.compareLevels(input, mesh.lodLevels());
                     case "overdraw" -> reference.overdraw(input);
                     case "meshlet-order", "spatial" -> reference.meshlets(input, mode.equals("spatial"));
                     default -> throw new IllegalArgumentException("unknown mode " + mode);
@@ -79,16 +73,19 @@ public class MilestoneCompare {
         final SurfaceMetrics.Surface source;
         final FloatBuffer pos, attributes, weights;
         final int vc, width;
-        Reference(SurfaceMetrics.Surface surface) {
+        Reference(SurfaceMetrics.Surface surface, MeshData lodBase) {
             source = surface;
             vc = source.positions().length/3;
             pos = Compare.fb(source.positions());
-            width = (source.normals()==null ? 0 : 3) + (source.uv()==null ? 0 : 2);
+            var color = lodBase == null ? null : lodBase.attributeOrNull(new AttributeKey(AttributeSemantic.COLOR, 0));
+            int colors = color == null ? 0 : color.format().components();
+            width = colors + (source.normals()==null ? 0 : 3) + (source.uv()==null ? 0 : 2);
             attributes = MemoryUtil.memAllocFloat(vc*width);
             weights = MemoryUtil.memAllocFloat(width);
             for (int v=0; v<vc; ++v) {
                 if (source.normals()!=null) attributes.put(source.normals(),3*v,3);
                 if (source.uv()!=null) attributes.put(source.uv(),2*v,2);
+                for (int k = 0; k < colors; k++) attributes.put(color.getFloat(v, k));
             }
             attributes.flip();
             for (int i=0; i<width; ++i) weights.put(1f);
@@ -281,8 +278,74 @@ public class MilestoneCompare {
             return new JavaRun(new Reduction(new Groups(Arrays.copyOf(output,count),ranges),error,ms),stalled);
         }
 
-        void score(Reduction r, String method, double target, double priorError) {
-            System.out.printf(Locale.ROOT,"not implemented | %s target=%.4f %s%n",method,target,measurement(r,priorError));
+        void compareLevels(Groups base, List<LodLevel> levels) {
+            int[][] previous = new int[base.ranges.size()][];
+            for (int i = 0; i < previous.length; i++) {
+                var draw = base.ranges.get(i);
+                previous[i] = Arrays.copyOfRange(base.indices, draw.firstIndex(), draw.firstIndex() + draw.indexCount());
+            }
+            // Unclaimed indices are retained as geometry, outside the material draws.
+            boolean[] claimed = new boolean[base.indices.length];
+            for (var draw : base.ranges)
+                Arrays.fill(claimed, draw.firstIndex(), draw.firstIndex() + draw.indexCount(), true);
+            int[] gaps = new int[base.indices.length - base.ranges.stream().mapToInt(Submesh::indexCount).sum()];
+            for (int i = 0, j = 0; i < base.indices.length; i++)
+                if (!claimed[i]) gaps[j++] = base.indices[i];
+            double[] errors = new double[previous.length];
+            for (int n = 0; n < levels.size(); n++) {
+                var level = levels.get(n);
+                double ratio = LodOptions.DEFAULT.ratios().get(n);
+                for (int i = 0; i < previous.length; i++) {
+                    int target = 3 * (int)Math.round(base.ranges.get(i).indexCount() / 3 * ratio);
+                    previous[i] = nativeLevel(previous[i], Math.min(target, previous[i].length), errors, i);
+                }
+                int[] nativeIndices = new int[Arrays.stream(previous).mapToInt(a -> a.length).sum() + gaps.length];
+                int offset = 0;
+                for (int[] draw : previous) {
+                    System.arraycopy(draw, 0, nativeIndices, offset, draw.length);
+                    offset += draw.length;
+                }
+                System.arraycopy(gaps, 0, nativeIndices, offset, gaps.length);
+                System.out.printf(Locale.ROOT, "lod%d fraction=%.4f%n", n + 1, ratio);
+                levelMeasurement("MeshForge", level.indices(), level.error());
+                levelMeasurement("meshoptimizer", nativeIndices, Arrays.stream(errors).max().orElse(0));
+            }
+        }
+
+        int[] nativeLevel(int[] previous, int target, double[] cumulative, int draw) {
+            if (previous.length == 0) return previous;
+            var src = Compare.ib(previous);
+            var dst = MemoryUtil.memAllocInt(previous.length);
+            var error = MemoryUtil.memAllocFloat(1);
+            try {
+                int flags = meshopt_SimplifySparse | meshopt_SimplifyErrorAbsolute;
+                int count = (int)(width == 0
+                    ? meshopt_simplify(dst, src, pos, vc, 12, target, Float.MAX_VALUE, flags, error)
+                    : meshopt_simplifyWithAttributes(dst, src, pos, vc, 12, attributes, width * 4, weights, null,
+                        target, Float.MAX_VALUE, flags, error));
+                cumulative[draw] += error.get(0);
+                int[] result = new int[count];
+                if (count > 0) {
+                    meshopt_optimizeVertexCache(src.slice(0, count), dst.slice(0, count), vc);
+                    src.get(0, result);
+                }
+                return result;
+            } finally {
+                MemoryUtil.memFree(error);
+                MemoryUtil.memFree(dst);
+                MemoryUtil.memFree(src);
+            }
+        }
+
+        void levelMeasurement(String name, int[] indices, double cumulative) {
+            System.out.printf(Locale.ROOT, "%-13s triangles=%d accumulated_error=%.7g", name, indices.length/3, cumulative);
+            if (indices.length == 0) {
+                System.out.println(" empty surface");
+                return;
+            }
+            var metrics = SurfaceMetrics.measure(source,
+                new SurfaceMetrics.Surface(source.positions(), indices, source.normals(), source.uv()));
+            System.out.printf(Locale.ROOT, " hausdorff_max=%.7g hausdorff_rms=%.7g%n", metrics.max(), metrics.rms());
         }
 
         String measurement(Reduction r, double priorError) {

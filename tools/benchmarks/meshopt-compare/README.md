@@ -86,7 +86,7 @@ RevitHouse input is welded with epsilon 1e-6 before either library sees it.
 |---|---|
 | simplify | Compare MeshForge and meshoptimizer per material at 50%, 10% and 1%, positions only and with unit weights on every supplied normal and UV0 component. If the output counts differ by more than 2%, retarget the Java call to each native material count. Report both achieved counts and the number of stalled Java ranges. |
 | sloppy | Compare the two grid simplifiers at 50%, 10% and 1%. Each receives the same draw-local vertices in original ID order. Both outputs map back to LOD 0 for surface measurements. |
-| lod | Four successive half-size reductions, with triangle counts, cumulative reported error and sampled distance to the original surface. |
+| lod | Compare four successive reductions against fractions of the same fetch-optimized LOD 0. Both paths cache-optimize each draw before the next reduction. Report triangle counts, accumulated per-draw error in model units (maximum over draws), and sampled maximum/RMS Hausdorff distance to LOD 0 relative to its diagonal. |
 | overdraw | Vertex-cache optimization by material, optimizeOverdraw at threshold 1.05, FIFO16 ACMR, vertex fetch, overdraw and directional coverage. |
 | meshlet-order | optimizeMeshlet on 64/124 meshlets, local FIFO16 ACMR and summed box surface area. The original local indices and vertices are restored before every timed run. |
 | spatial | buildMeshletsSpatial with 64 vertices, 32 minimum and 124 maximum triangles, and fill weight 0.5. Reports count, local FIFO16 ACMR and summed box surface area. |

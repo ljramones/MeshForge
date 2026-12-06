@@ -363,7 +363,7 @@ exists, the cooked showcase scene becomes its first scene.
 |---|---|---|---|---|
 | A0 | TOOL-1, TOOL-2, TOOL-3 | [#30](https://github.com/ljramones/MeshForge/pull/30) | [Merge record](https://github.com/ljramones/MeshForge/pull/30) | 17 verified corpus entries, six modes on 14 meshes and 200 reference rows. [Measurements](performance-profile.md#milestone-a-measurement-baseline) |
 | A1 | SIMP-1 | [#35](https://github.com/ljramones/MeshForge/pull/35) | [`a8404df`](https://github.com/ljramones/MeshForge/commit/a8404dfacff674f06bb24f617d889541cd945087) | Strict-float sphere matches byte-for-byte in both modes. The 60-run geometric means pass. Aggregate topology ratios are 1.027× for boundary edges, 0.986× for non-manifold edges and 0.854× for flagged faces. [Results](performance-profile.md#a1-strict-float-sphere-check-and-revised-parity-gates) |
-| A2 | SIMP-2, SIMP-3 | [#39](https://github.com/ljramones/MeshForge/pull/39) | Open draft | Grid simplification, in-memory material-preserving chains and opt-in realtime presets. The draft tracks packing, MGI, corpus measurements and the speed gate. |
+| A2 | SIMP-2, SIMP-3 | [#39](https://github.com/ljramones/MeshForge/pull/39) | Open draft | Grid simplification, in-memory material-preserving chains, opt-in realtime presets and side-by-side comparisons. Packing, MGI, full corpus measurements and the speed gate remain open. |
 | A3 | OPT-1, OPT-2 | | | |
 | A4 | Pre-release | | | |
 | A5 | Sponza showcase (DynamisProving) | — | — | Moved to [parallel track P6](meshforge-parallel-track-work-order.md#phase-p6-sponza-showcase-moved-from-a5). |
