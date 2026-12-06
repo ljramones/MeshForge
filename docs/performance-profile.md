@@ -286,3 +286,24 @@ in each of three views. [Comparison parameters](../tools/benchmarks/meshopt-comp
 | ToyCar | not implemented | 1.820 | 0.830 | 1.452 | 1.093 | 0.2226, 0.7090, 0.1718 |
 | A Beautiful Game | not implemented | 48.119 | 0.783 | 1.242 | 1.150 | 0.0611, 1.0000, 0.0800 |
 | Sphere (1M) | not implemented | 5.709 | 0.654 | 1.376 | 1.001 | 0.7529, 0.7581, 0.7401 |
+
+### P2 normal weighting and tangent generation
+
+The P2 calibration used a 256 × 256 grid on the Apple M4 Max with Temurin 25.0.4,
+two JMH forks, five warmups and ten measurements per fork under the shared lock.
+Times are milliseconds per operation.
+
+| Operation | Calibration | Gate baseline |
+|---|---:|---:|
+| Area-weighted normals at 60° | 1.231 | 1.231 |
+| Angle-weighted normals at 60° | 1.644 | 1.644 |
+| Area- and angle-weighted normals at 60° | 1.702 | 1.702 |
+| Raw MikkTSpace | 20.143 | 20.143 |
+| Fast Lengyel tangents | 1.104 | 1.123 |
+| Generated-frame repair | 0.404 | 0.404 |
+
+The tangent-generation rows use the same rich grid. The repair benchmark restores
+a parallel fallback at every 32nd vertex before each invocation. Each row allows
+the existing synthetic gate tolerance of 15%. The historical Lengyel baseline
+follows the explicit fast operation. The full realtime preset generates MikkTSpace
+only for a mesh with UVs and missing tangents. [C comparison](../tools/benchmarks/mikk-compare/README.md)

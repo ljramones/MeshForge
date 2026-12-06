@@ -9,22 +9,24 @@ final class CreaseNormals {
     final int stride, shift, cornerCount;
     final int[] shadow, indices, heads, firstGroup, splitHeads, remapped;
     final double threshold;
+    final NormalWeighting weighting;
     final Range[] ranges;
 
     static MeshData generate(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices,
-                             int count, double threshold) {
-        var pass = new CreaseNormals(points, stride, shadow, indices, count, threshold);
+                             int count, double threshold, NormalWeighting weighting) {
+        var pass = new CreaseNormals(points, stride, shadow, indices, count, threshold, weighting);
         pass.compute();
         return pass.finish(mesh);
     }
 
-    private CreaseNormals(float[] points, int stride, int[] shadow, int[] indices, int count, double threshold) {
+    private CreaseNormals(float[] points, int stride, int[] shadow, int[] indices, int count, double threshold, NormalWeighting weighting) {
         this.positions = points;
         this.stride = stride;
         this.shadow = shadow;
         this.indices = indices;
         cornerCount = count;
         this.threshold = threshold;
+        this.weighting = weighting;
         // Coarse vertex ranges amortize task dispatch and keep neighboring triangle data local.
         int tasks = Math.min(Runtime.getRuntime().availableProcessors(), Math.max(1, shadow.length / 8192));
         int block = Math.max(1, Math.ceilDiv(shadow.length, tasks));
@@ -121,9 +123,19 @@ final class CreaseNormals {
             double length = Math.sqrt(x*x + y*y + z*z);
             if (length == 0) return;
             double nx = x/length, ny = y/length, nz = z/length;
-            corner(a, k, nx, ny, nz, x, y, z);
-            corner(b, k+1, nx, ny, nz, x, y, z);
-            corner(c, k+2, nx, ny, nz, x, y, z);
+            if (weighting == NormalWeighting.AREA) {
+                corner(a, k, nx, ny, nz, x, y, z);
+                corner(b, k+1, nx, ny, nz, x, y, z);
+                corner(c, k+2, nx, ny, nz, x, y, z);
+            } else {
+                double dot = ux*vx + uy*vy + uz*vz;
+                double sa = weighting.cornerScale(length, dot);
+                double sb = weighting.cornerScale(length, ux*ux + uy*uy + uz*uz - dot);
+                double sc = weighting.cornerScale(length, vx*vx + vy*vy + vz*vz - dot);
+                corner(a, k, nx, ny, nz, sa*x, sa*y, sa*z);
+                corner(b, k+1, nx, ny, nz, sb*x, sb*y, sb*z);
+                corner(c, k+2, nx, ny, nz, sc*x, sc*y, sc*z);
+            }
         }
 
         void corner(int vertex, int corner, double nx, double ny, double nz, double x, double y, double z) {

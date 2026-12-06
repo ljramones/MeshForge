@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.ops.generate.RepairTangentsOp;
+import org.dynamisengine.meshforge.ops.generate.RepairGeneratedTangentsOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 import org.dynamisengine.meshforge.ops.pipeline.ValidateOp;
@@ -15,7 +16,7 @@ import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
 /** Realtime preparation presets. Each preset returns independently editable geometry. */
 public final class Pipelines {
     /** Revision of the preparation and packing algorithms used in cooked asset stamps. */
-    public static final int BAKE_VERSION = 12;
+    public static final int BAKE_VERSION = 13;
 
     private Pipelines() {}
 
@@ -46,14 +47,15 @@ public final class Pipelines {
     static final Step DEGENERATES = new Step(Ops.removeDegenerates());
     static final Step SMOOTH_NORMALS = new Step(Condition.MISSING_NORMAL, Ops.normals(180f));
     static final Step REPAIR = new Step(Condition.AUTHORED_TANGENT, new RepairTangentsOp());
-    static final Step TANGENTS = new Step(Condition.UV_WITHOUT_TANGENT, Ops.tangents());
+    static final Step TANGENTS = new Step(Condition.UV_WITHOUT_TANGENT, Ops.mikkTangents());
+    static final Step REPAIR_GENERATED = new Step(Condition.UV_WITHOUT_TANGENT, new RepairGeneratedTangentsOp());
     static final Step BOUNDS = new Step(Ops.bounds());
     private static final List<Step> REALTIME = List.of(
         VALIDATE, DEGENERATES, new Step(WeldVerticesOp.relativeToBounds(1e-6f)),
-        new Step(Condition.MISSING_NORMAL, Ops.normals(60f)), REPAIR, TANGENTS,
+        new Step(Condition.MISSING_NORMAL, Ops.normals(60f)), REPAIR, TANGENTS, REPAIR_GENERATED,
         new Step(Ops.optimizeVertexCache()), BOUNDS);
-    static final List<Step> FAST = List.of(VALIDATE, DEGENERATES, SMOOTH_NORMALS, REPAIR, TANGENTS, BOUNDS);
-    static final List<Step> TRUSTED = List.of(SMOOTH_NORMALS, REPAIR, TANGENTS);
+    static final List<Step> FAST = List.of(VALIDATE, DEGENERATES, SMOOTH_NORMALS, REPAIR, TANGENTS, REPAIR_GENERATED, BOUNDS);
+    static final List<Step> TRUSTED = List.of(SMOOTH_NORMALS, REPAIR, TANGENTS, REPAIR_GENERATED);
 
     /** Includes the ordered conditions and configured identities of the actual realtime operations. */
     public static String realtimeIdentity() {

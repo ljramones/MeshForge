@@ -80,6 +80,11 @@ public final class ValidateOp implements MeshOp {
         }
     }
 
+    /** Orthogonality criterion shared with realtime repair of generated frames. */
+    public static boolean validTangentDot(float dot) {
+        return Math.abs(dot) <= TANGENT_DOT_NORMAL_EPSILON;
+    }
+
     private void validateTangents(MeshData mesh) {
         if (!mesh.has(AttributeSemantic.TANGENT, 0)) {
             return;
@@ -114,7 +119,7 @@ public final class ValidateOp implements MeshOp {
 
             if (checkTangentOrthogonality) {
                 float dot = normal.getFloat(i, 0) * tx + normal.getFloat(i, 1) * ty + normal.getFloat(i, 2) * tz;
-                if (Math.abs(dot) > TANGENT_DOT_NORMAL_EPSILON) {
+                if (!validTangentDot(dot)) {
                     throw new IllegalStateException("TANGENT[0] is not orthogonal to NORMAL[0] at vertex " + i + " (dot=" + dot + ")");
                 }
             }

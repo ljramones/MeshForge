@@ -5,6 +5,8 @@ import org.dynamisengine.meshforge.ops.optimize.ClusterizeMeshletsOp;
 import org.dynamisengine.meshforge.ops.optimize.OptimizeMeshletOrderOp;
 import org.dynamisengine.meshforge.ops.generate.ComputeBoundsOp;
 import org.dynamisengine.meshforge.ops.generate.RecalculateNormalsOp;
+import org.dynamisengine.meshforge.ops.generate.NormalWeighting;
+import org.dynamisengine.meshforge.ops.generate.MikkTangentsOp;
 import org.dynamisengine.meshforge.ops.generate.RecalculateTangentsOp;
 import org.dynamisengine.meshforge.ops.generate.RemoveDegeneratesOp;
 import org.dynamisengine.meshforge.ops.modify.EnsureTrianglesOp;
@@ -78,10 +80,17 @@ public final class Ops {
         return new RecalculateNormalsOp(angleThresholdDeg);
     }
 
-    /**
-     * Executes tangents.
-     * @return resulting value
-     */
+    /** Generates normals with the selected crease threshold and corner weighting. */
+    public static MeshOp normals(float angleThresholdDeg, NormalWeighting weighting) {
+        return new RecalculateNormalsOp(angleThresholdDeg, weighting);
+    }
+
+    /** Generates reference MikkTSpace tangent frames, as used by the realtime presets. */
+    public static MeshOp mikkTangents() {
+        return new MikkTangentsOp();
+    }
+
+    /** Generates fast Lengyel tangents and splits mirrored handedness. */
     public static MeshOp tangents() {
         return new RecalculateTangentsOp();
     }

@@ -7,14 +7,16 @@ import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexSchema;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GltfTangentConformanceTest {
-    @Test
-    void regeneratedTangentsMatchAuthoredMirrorTestCorners() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void regeneratedTangentsMatchAuthoredMirrorTestCorners(boolean mikk) throws Exception {
         var path = Path.of("../fixtures/khronos/NormalTangentMirrorTest/NormalTangentMirrorTest.glb");
         var authored = MeshLoaders.defaults().load(path);
         var indices = authored.indicesOrNull();
@@ -27,18 +29,18 @@ class GltfTangentConformanceTest {
             var from = authored.attribute(semantic, 0).rawFloatArrayOrNull();
             System.arraycopy(from, 0, stripped.attribute(semantic, 0).rawFloatArrayOrNull(), 0, from.length);
         }
-        var generated = MeshPipeline.run(stripped, Ops.tangents());
+        var generated = MeshPipeline.run(stripped, mikk ? Ops.mikkTangents() : Ops.tangents());
         var resultingIndices = generated.indicesOrNull();
         assertEquals(indices.length, resultingIndices.length);
 
         var uv = authored.attribute(UV, 0);
         var expected = authored.attribute(TANGENT, 0);
         var actual = generated.attribute(TANGENT, 0);
-        double minCosine = Math.cos(Math.toRadians(15));
-        int corners = 0, directionsMatched = 0;
+        double minCosine = Math.cos(Math.toRadians(mikk ? 1 : 15));
+        int corners = 0, directionsMatched = 0, jointMatches = 0;
         int[] authoredBySign = new int[2], matchedBySign = new int[2];
         for (int i = 0; i < indices.length; i += 3) {
-            if (uvArea(uv, indices[i], indices[i + 1], indices[i + 2]) == 0) continue;
+            if (!mikk && uvArea(uv, indices[i], indices[i + 1], indices[i + 2]) == 0) continue;
             for (int corner = i; corner < i + 3; corner++) {
                 int before = indices[corner], after = resultingIndices[corner];
                 corners++;
@@ -54,8 +56,15 @@ class GltfTangentConformanceTest {
                     actualLengthSq += b * b;
                 }
                 double cosine = dot / Math.sqrt(expectedLengthSq * actualLengthSq);
-                if (cosine >= minCosine) directionsMatched++;
+                if (cosine >= minCosine) {
+                    directionsMatched++;
+                    if (sign == actual.getFloat(after, 3)) jointMatches++;
+                }
             }
+        }
+        if (mikk) {
+            assertEquals(indices.length, corners);
+            assertTrue(jointMatches >= 0.999 * corners, jointMatches + "/" + corners + " within one degree and matching w");
         }
         assertTrue(directionsMatched >= .99 * corners, directionsMatched + "/" + corners + " directions within 15 degrees");
         // Fewer than 1% of the model's corners have negative w. Check each sign separately.

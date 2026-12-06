@@ -3,6 +3,9 @@ package org.dynamisengine.meshforge.bench;
 import org.dynamisengine.meshforge.api.Ops;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
+import org.dynamisengine.meshforge.ops.generate.NormalWeighting;
+import org.dynamisengine.meshforge.ops.generate.RepairGeneratedTangentsOp;
+import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -74,6 +77,29 @@ public class MeshOpsBenchmark {
     }
 
     @State(Scope.Thread)
+    public static class GeneratedRepairState {
+        MeshData working;
+        float[] tangents;
+
+        @Setup(Level.Trial)
+        public void prepare() {
+            working = BenchmarkFixtures.createRichGrid(256, 256);
+            var normals = working.attribute(AttributeSemantic.NORMAL, 0);
+            tangents = working.attribute(AttributeSemantic.TANGENT, 0).rawFloatArrayOrNull();
+            for (int v = 0; v < working.vertexCount(); v += 32) normals.set3f(v, 1, 0, 0);
+        }
+
+        @Setup(Level.Invocation)
+        public void restoreReferenceFallbacks() {
+            for (int t = 0; t < tangents.length; t += 32 * 4) {
+                tangents[t] = 1;
+                tangents[t+1] = 0;
+                tangents[t+2] = 0;
+            }
+        }
+    }
+
+    @State(Scope.Thread)
     public static class CacheState {
         MeshData template;
         MeshData working;
@@ -117,7 +143,27 @@ public class MeshOpsBenchmark {
     }
 
     @Benchmark
+    public void angleNormals(PositionState state, Blackhole bh) {
+        bh.consume(MeshPipeline.runOwned(state.working, Ops.normals(60f, NormalWeighting.ANGLE)));
+    }
+
+    @Benchmark
+    public void areaAngleNormals(PositionState state, Blackhole bh) {
+        bh.consume(MeshPipeline.runOwned(state.working, Ops.normals(60f, NormalWeighting.AREA_ANGLE)));
+    }
+
+    @Benchmark
     public void recalculateTangents(RichState state, Blackhole bh) {
+        bh.consume(MeshPipeline.runOwned(state.working, Ops.mikkTangents()));
+    }
+
+    @Benchmark
+    public void repairGeneratedTangents(GeneratedRepairState state, Blackhole bh) {
+        bh.consume(MeshPipeline.runOwned(state.working, new RepairGeneratedTangentsOp()));
+    }
+
+    @Benchmark
+    public void lengyelTangents(RichState state, Blackhole bh) {
         MeshData out = MeshPipeline.runOwned(state.working, Ops.tangents());
         bh.consume(out.attributeFormats().size());
     }

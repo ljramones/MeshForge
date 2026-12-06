@@ -291,11 +291,66 @@ class GeometryCorrectnessTest {
         }
     }
 
+    private static MeshData triangleWithCollapsedUvs() {
+        var mesh = mesh(new float[]{0, 0, 0, 0, 1, 0, 0, 0, 1}, 0, 1, 2);
+        mesh.addAttribute(UV, 0, VertexFormat.F32x2);
+        return mesh;
+    }
+
     @Test
     void fallbackTangentIsOrthogonal() {
-        var m = mesh(new float[]{0, 0, 0, 0, 1, 0, 0, 0, 1}, 0, 1, 2);
-        m.addAttribute(UV, 0, VertexFormat.F32x2);
-        MeshPipeline.run(Pipelines.realtime(m), Ops.validate());
+        MeshPipeline.run(Pipelines.realtime(triangleWithCollapsedUvs()), Ops.validate());
+    }
+
+    @Test
+    void rawMikkReturnsTheReferenceXAxisForCollapsedUvs() {
+        var raw = MeshPipeline.run(triangleWithCollapsedUvs(), Ops.normals(180), Ops.mikkTangents());
+        var tangents = raw.attribute(TANGENT, 0);
+        for (int vertex : raw.indicesOrNull()) {
+            assertEquals(1f, tangents.getFloat(vertex, 0));
+            assertEquals(0f, tangents.getFloat(vertex, 1));
+            assertEquals(0f, tangents.getFloat(vertex, 2));
+            assertEquals(1f, tangents.getFloat(vertex, 3));
+        }
+    }
+
+    @Test
+    void realtimePreservesEveryPassingMikkCornerBitForBit() {
+        var input = mesh(new float[]{0,0,0, 0,1,0, 0,0,1, 2,0,0, 3,1,0, 2,1,1}, 0,1,2, 3,4,5);
+        var uv = input.addAttribute(UV, 0, VertexFormat.F32x2);
+        uv.set2f(4, 0.8f, 0.2f);
+        uv.set2f(5, 0.3f, 0.9f);
+        input = MeshPipeline.run(input, Ops.normals(180));
+        var normals = input.attribute(NORMAL, 0);
+        // Both of these UV-degenerate corners get +X from C. Only the first fails validation.
+        normals.set3f(1, 0.6f, 0.8f, 0);
+        normals.set3f(2, 0.0005f, 0, (float) Math.sqrt(1 - 0.0005 * 0.0005));
+        var raw = MeshPipeline.run(input, Ops.mikkTangents());
+        var realtime = Pipelines.realtimeFast(input);
+        MeshPipeline.run(realtime, Ops.validate());
+        assertArrayEquals(raw.indicesOrNull(), realtime.indicesOrNull());
+        assertEquals(raw.vertexCount(), realtime.vertexCount());
+        var before = raw.attribute(TANGENT, 0);
+        var after = realtime.attribute(TANGENT, 0);
+        int valid = 0, repaired = 0;
+        for (int v : raw.indicesOrNull()) {
+            var n = raw.attribute(NORMAL, 0);
+            float dot = 0;
+            for (int k = 0; k < 3; k++) dot += n.getFloat(v,k) * before.getFloat(v,k);
+            assertEquals(before.getFloat(v,3), after.getFloat(v,3));
+            if (Math.abs(dot) > 1e-3f) {
+                assertNotEquals(before.getFloat(v,0), after.getFloat(v,0));
+                repaired++;
+            } else {
+                for (int k = 0; k < 4; k++)
+                    assertEquals(Float.floatToRawIntBits(before.getFloat(v,k)), Float.floatToRawIntBits(after.getFloat(v,k)));
+                valid++;
+            }
+        }
+        assertEquals(4, valid);
+        assertEquals(2, repaired);
+        assertEquals(0.8f, after.getFloat(1, 0), 1e-6f);
+        assertEquals(-0.6f, after.getFloat(1, 1), 1e-6f);
     }
 
     @Test

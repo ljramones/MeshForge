@@ -71,7 +71,10 @@ Milestone B depends on this phase, so it goes first.
   - **Comparison tool:** `tools/benchmarks/mikk-compare` compiles the reference C locally. Native
     code stays in `tools/`, as with meshoptimizer.
   - **Realtime default:** it becomes the realtime default (RD8), with a bake bump. The Lengyel
-    generator stays as the faster option.
+    generator stays as the faster option. `Ops.mikkTangents()` returns the reference result.
+    After splitting, the realtime presets repair only generated directions that fail validation.
+    They project onto the normal plane and fall back to a perpendicular axis, preserving
+    handedness and vertex splits. Report the number of repaired corners for each mesh.
 - **Acceptance:**
   - the roadmap's checks: within 1e-4 of the reference C output, splits included, on the corpus;
     and at least 99.9% corner agreement on `NormalTangentMirrorTest`;
@@ -139,7 +142,7 @@ Milestone C's clusters, so they stay on Codex 1's path.
 | Phase | IDs | PR | Merged | Notes |
 |---|---|---|---|---|
 | P1 | Restructure Phase 13, D5a | [DynamisGltf #2](https://github.com/ljramones/DynamisGltf/pull/2), [Animis #3](https://github.com/ljramones/animis/pull/3), [MeshForge #32](https://github.com/ljramones/MeshForge/pull/32) | See linked merge records | [DynamisGltf 1.0.0](https://github.com/ljramones/DynamisGltf/releases/tag/v1.0.0), SHA-256 `6c239ee7862b53bf3b43cc148c55f2c6e20c10a9f54e7791ac6ef855c2c94468`. All three A0 import CRCs matched. |
-| P2 | NRM-1, TAN-1 | | | |
+| P2 | NRM-1, TAN-1 | [MeshForge #37](https://github.com/ljramones/MeshForge/pull/37) | See linked merge record | Bake 13. Reference parity on the 14 acceptance meshes and three additional fixtures. MirrorTest 15,720/15,720. |
 | P3 | ANIM-1, ANIM-3 | | | |
 | P4 | STRM-2, ING-1 | | | |
 | P5 | Report | | | |

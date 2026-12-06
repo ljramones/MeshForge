@@ -36,7 +36,7 @@ public final class RuntimeStageProfile {
             if (step == Pipelines.VALIDATE) validateNs = elapsed;
             else if (step == Pipelines.DEGENERATES) removeDegeneratesNs = elapsed;
             else if (step == Pipelines.SMOOTH_NORMALS) normalsNs = elapsed;
-            else if (step == Pipelines.REPAIR || step == Pipelines.TANGENTS) tangentsNs = elapsed;
+            else if (step == Pipelines.REPAIR || step == Pipelines.TANGENTS || step == Pipelines.REPAIR_GENERATED) tangentsNs += elapsed;
             else if (step == Pipelines.BOUNDS) boundsNs = elapsed;
         }
         totalNs = System.nanoTime() - start;

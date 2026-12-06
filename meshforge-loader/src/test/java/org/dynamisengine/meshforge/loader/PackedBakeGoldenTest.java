@@ -9,12 +9,25 @@ import org.dynamisengine.meshforge.api.Pipelines;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class PackedBakeGoldenTest {
     @Test
     void packedObjMatchesBakeVersion() throws Exception {
         Path source = Path.of(getClass().getResource("/meshes/golden-bake.obj").toURI());
+        assertEquals(13, Pipelines.BAKE_VERSION, "record a packed golden for each bake version");
+        assertEquals(0xc0356e37L, packedCrc(source), "packed geometry CRC32C for bake 13");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"sponza,2289778905", "holodeck,3825110169"})
+    void packedRealtimeSceneIncludesMikkSplitsAndRepair(String name, long expected) throws Exception {
+        assertEquals(expected, packedCrc(Path.of("../fixtures", name, name + ".obj")));
+    }
+
+    private static long packedCrc(Path source) throws Exception {
         var packed = MeshPacker.pack(Pipelines.realtime(MeshLoaders.defaults().load(source)), Packers.realtime());
         var crc = new CRC32C();
         crc.update(packed.vertexBuffer());
@@ -23,8 +36,7 @@ class PackedBakeGoldenTest {
             String fields = draw.firstIndex() + "/" + draw.indexCount() + "/" + draw.materialId() + "\n";
             crc.update(fields.getBytes(StandardCharsets.UTF_8));
         }
-        assertEquals(12, Pipelines.BAKE_VERSION, "record a packed golden for each bake version");
-        assertEquals(3224727095L, crc.getValue(), "packed geometry CRC32C for bake 12");
+        return crc.getValue();
     }
 
     @Test
