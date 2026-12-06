@@ -5,10 +5,10 @@ import java.util.Arrays;
 /** Dense, range-local wedge indices. Storage and initialization depend only on the active range. */
 final class LocalMesh {
     final int[] indices, original, position, sibling;
-    final double[] xyz, values;
+    final float[] xyz, values;
     final byte[] flags;
     final int vertices, width;
-    final double extent;
+    final float extent;
     int size;
 
     LocalMesh(int[] input, int first, int count, float[] positions, float[] attributes,
@@ -32,14 +32,14 @@ final class LocalMesh {
         }
         vertices = used;
         original = Arrays.copyOf(global, used);
-        xyz = new double[Math.multiplyExact(used, 3)];
+        xyz = new float[Math.multiplyExact(used, 3)];
         width = weights == null ? 0 : weights.length;
-        values = new double[Math.multiplyExact(used, width)];
+        values = new float[Math.multiplyExact(used, width)];
         flags = new byte[used];
         position = new int[used];
         sibling = new int[used];
-        double[] min = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
-        double[] max = {Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
+        float[] min = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
+        float[] max = {Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
         Arrays.fill(slots, 0);
         for (int v = 0; v < used; v++) {
             int id = original[v];
@@ -72,11 +72,12 @@ final class LocalMesh {
             for (int k = 0; k < width; k++) {
                 float value = attributes[id * width + k];
                 if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite attribute at vertex " + id);
-                values[v * width + k] = (double) value * weights[k];
+                values[v * width + k] = value * weights[k];
             }
         }
         extent = used == 0 ? 0 : Math.max(max[0] - min[0], Math.max(max[1] - min[1], max[2] - min[2]));
-        for (int i = 0; i < xyz.length; i++) xyz[i] = extent == 0 ? 0 : (xyz[i] - min[i % 3]) / extent;
+        float scale = extent == 0 ? 0 : 1f / extent;
+        for (int i = 0; i < xyz.length; i++) xyz[i] = (xyz[i] - min[i % 3]) * scale;
     }
 
     private boolean samePosition(int a, int b) {

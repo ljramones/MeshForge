@@ -20,7 +20,7 @@ final class ComponentPruner {
         for (int i = 0; i < m.size; i++) {
             int v = topo.point(i), id = root(parent,v);
             count[id]++;
-            keep[id] |= m.flags[v] != 0 || lockBorder && topo.opposite[i] < 0;
+            keep[id] |= m.flags[v] != 0 || lockBorder && topo.loop[m.indices[i]] >= 0;
             for (int k = 0; k < 3; k++) {
                 double value = m.xyz[3*v+k];
                 box[6*id+k] = Math.min(box[6*id+k], value);

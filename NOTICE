@@ -26,6 +26,6 @@ Copyright (C) 2011 by Morten S. Mikkelsen
      misrepresented as being the original software.
   3. This notice may not be removed or altered from any source distribution.
 
-The simplifier's geometric and attribute quadric construction incorporates algorithms
-from meshoptimizer v1.0, copyright 2016–2025 Arseny Kapoulkine, under the MIT license.
+MeshForge’s index-only simplifier is adapted from simplifier.cpp in meshoptimizer v1.0
+as shipped with LWJGL 3.4.1, copyright 2016–2025 Arseny Kapoulkine (MIT).
 See the bundled META-INF/LICENSE-meshoptimizer.txt.
