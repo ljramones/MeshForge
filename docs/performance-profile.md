@@ -425,3 +425,8 @@ hashes matched, so 81 is the instrumented build’s count. The strict-float C++
 build provides a second comparison: all 14 per-mesh flagged-face counts meet the
 limit against that build. The face observer does not change which edges collapse.
 [Counts by ratio, mode and reference build](../tools/benchmarks/meshopt-compare/results/a1-flagged-faces.tsv)
+
+The public `RealMeshBenchmark.simplify` operation at 50% took 17.198 ms on bunny,
+59.528 ms on the baseline dragon and 100.397 ms on welded RevitHouse (diagnostic).
+The M4 Max run used two forks with five warmups and ten measurements each. The
+fixture gates use the same 20% tolerance as the other real-mesh operations.
