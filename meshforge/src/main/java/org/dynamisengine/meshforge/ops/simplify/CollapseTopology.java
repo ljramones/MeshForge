@@ -133,7 +133,8 @@ final class CollapseTopology {
             int a = remap[nextVertex[e]], b = remap[prevVertex[e]];
             if (a == dst || b == dst || a == b) continue;
             if (flips(mesh.xyz, 3*a, 3*b, 3*src, 3*dst)) return true;
-            assert keepsWinding(mesh.xyz, 3*a, 3*b, 3*src, 3*dst) : "collapse reverses a surviving face";
+            assert keepsWinding(mesh.sourcePositions, 3*mesh.original[a], 3*mesh.original[b],
+                    3*mesh.original[src], 3*mesh.original[dst]) : "collapse reverses a surviving source face";
             // MeshForge also retains a closed tetrahedral shell. Both surviving faces would coincide.
             if (offsets[src+1]-offsets[src] == 3 && offsets[dst+1]-offsets[dst] == 3) {
                 for (int j = offsets[dst]; j < offsets[dst+1]; j++)
@@ -143,7 +144,8 @@ final class CollapseTopology {
         return false;
     }
 
-    // Independent double-precision orientation audit; the adjacent vertices already include
+    // Check the original positions: normalization can round away the height of a sliver.
+    // The adjacent vertices already include
     // every collapse accepted earlier in this pass. Enabled with Java assertions.
     private static boolean keepsWinding(float[] p, int a, int b, int c, int d) {
         double x = (double)p[b]-p[a], y = (double)p[b+1]-p[a+1], z = (double)p[b+2]-p[a+2];

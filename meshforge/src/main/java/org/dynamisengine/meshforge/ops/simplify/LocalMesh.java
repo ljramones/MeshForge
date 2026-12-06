@@ -6,6 +6,7 @@ import java.util.Arrays;
 final class LocalMesh {
     final int[] indices, original, position, sibling;
     final float[] xyz, values;
+    final float[] sourcePositions; // Original coordinates for the assertion-only orientation audit.
     final byte[] flags;
     final int vertices, width;
     final float extent;
@@ -14,6 +15,7 @@ final class LocalMesh {
     LocalMesh(int[] input, int first, int count, float[] positions, float[] attributes,
               float[] weights, byte[] globalFlags) {
         size = count;
+        sourcePositions = positions;
         int limit = Math.min(positions.length / 3, count);
         int[] slots = new int[capacity(limit)];
         int[] global = new int[limit];
