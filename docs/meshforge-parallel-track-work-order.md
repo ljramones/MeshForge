@@ -142,7 +142,7 @@ Milestone C's clusters, so they stay on Codex 1's path.
 | Phase | IDs | PR | Merged | Notes |
 |---|---|---|---|---|
 | P1 | Restructure Phase 13, D5a | [DynamisGltf #2](https://github.com/ljramones/DynamisGltf/pull/2), [Animis #3](https://github.com/ljramones/animis/pull/3), [MeshForge #32](https://github.com/ljramones/MeshForge/pull/32) | See linked merge records | [DynamisGltf 1.0.0](https://github.com/ljramones/DynamisGltf/releases/tag/v1.0.0), SHA-256 `6c239ee7862b53bf3b43cc148c55f2c6e20c10a9f54e7791ac6ef855c2c94468`. All three A0 import CRCs matched. |
-| P2 | NRM-1, TAN-1 | | | |
+| P2 | NRM-1, TAN-1 | [MeshForge #37](https://github.com/ljramones/MeshForge/pull/37) | See linked merge record | Bake 13. Reference parity on the 14 acceptance meshes and three additional fixtures. MirrorTest 15,720/15,720. |
 | P3 | ANIM-1, ANIM-3 | | | |
 | P4 | STRM-2, ING-1 | | | |
 | P5 | Report | | | |

@@ -24,3 +24,15 @@ For the same source files, the full realtime weld produces these vertex counts.
 | BrainStem | 34,159 | 32,561 | 32,561 | 32,561 | 32,561 |
 
 Bake 12 preserves an empty index array as an indexed draw with zero elements. Sidecar version 6 records that binding. The golden OBJ CRC32C is 2227128858. All packing entry points return the same meshlet and vertex streams. Workspace results borrow their data until the next pack.
+
+Bake 13 uses MikkTSpace when realtime meshes have UVs and need tangents. It repairs
+generated directions that fail the normal-plane check, preserving their handedness
+and the MikkTSpace vertex splits. Use `Ops.mikkTangents()` for reference frames
+and `Ops.tangents()` for the fast Lengyel generator. `Ops.normals(angle, weighting)`
+accepts `AREA` (default), `ANGLE`, and `AREA_ANGLE`. The weighting enters the bake identity.
+
+| Packed realtime fixture | Bake 12 CRC32C | Bake 13 CRC32C |
+|---|---|---|
+| Golden OBJ | `c0356e37` | `c0356e37` |
+| Sponza OBJ | `fb3b086c` | `887b40d9` |
+| Holodeck OBJ | `07175161` | `e3fe8c99` |
