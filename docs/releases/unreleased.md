@@ -1,5 +1,13 @@
 # Unreleased changes
 
+## Material-preserving LOD chains
+
+Bake 15 adds opt-in index-only LODs to the realtime presets. MGI 2.1 stores their index
+streams, draw ranges, simplifier, stall reason and accumulated error in an optional LOD
+table. Existing 2.0 assets read with zero additional levels. The default OBJ bake CRC32C
+remains `c0356e37`. [API and wire layout](../../API.md)
+
+
 The latest release is [MeshForge 1.3.0](1.3.0.md).
 
 Bake 10 regenerates tangents with a UV-scale-relative cutoff. Independent changes in U and V

@@ -6,6 +6,9 @@ import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 import org.dynamisengine.meshforge.ops.generate.NormalWeighting;
 import org.dynamisengine.meshforge.ops.generate.RepairGeneratedTangentsOp;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
+import org.dynamisengine.meshforge.ops.lod.LodOptions;
+import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
+import org.dynamisengine.meshforge.ops.simplify.SloppySimplifier;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -152,6 +155,33 @@ public class MeshOpsBenchmark {
         public void invocationSetup() {
             working = BenchmarkFixtures.copyOf(template);
         }
+    }
+
+    @State(Scope.Thread)
+    public static class GridSimplificationState {
+        int[] input, output;
+        float[] positions;
+
+        @Setup(Level.Trial)
+        public void setup() {
+            var grid = BenchmarkFixtures.createPositionGrid(256, 256);
+            input = grid.indicesOrNull();
+            output = new int[input.length];
+            positions = grid.attribute(AttributeSemantic.POSITION, 0).rawFloatArrayOrNull();
+        }
+    }
+
+    @Benchmark
+    public MeshSimplifier.Result simplifySloppy(GridSimplificationState state, Blackhole bh) {
+        var result = SloppySimplifier.simplify(state.output, state.input, state.positions, null,
+            state.input.length / 6 * 3, Float.MAX_VALUE);
+        bh.consume(state.output);
+        return result;
+    }
+
+    @Benchmark
+    public MeshData lodChain(PositionState state) {
+        return MeshPipeline.runOwned(state.template, Ops.lodChain(LodOptions.DEFAULT));
     }
 
     @Benchmark

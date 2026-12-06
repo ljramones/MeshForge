@@ -86,20 +86,20 @@ public final class MgiPackedMeshCodec {
             require(width != 0, "LOD table requires an indexed base mesh");
             chunks.put(LOD_TABLE, MgiLodTable.encode(levels, mesh.submeshes(), mesh.vertexCount()));
         }
-        return MgiWriter.writeChunks(levels.isEmpty() ? MgiVersion.V2_0 : MgiVersion.LOD_VERSION, chunks);
+        return MgiWriter.writeChunks(levels.isEmpty() ? MgiVersion.V2_0 : MgiVersion.V2_1, chunks);
     }
 
     /** Reads a single owned packed mesh. The caller can release or modify the file bytes on return. */
     public static Decoded read(byte[] bytes) throws IOException {
         var file = new MgiReader().read(bytes);
-        require(file.header().version().isCompatibleWith(MgiVersion.V2_0, MgiVersion.LOD_VERSION) && file.header().meshCount() == 1, "expected one cooked MGI 2 mesh");
+        require(file.header().version().isCompatibleWith(MgiVersion.V2_0, MgiVersion.V2_1) && file.header().meshCount() == 1, "expected one cooked MGI 2 mesh");
         var chunks = new EnumMap<MgiChunkType, ByteBuffer>(MgiChunkType.class);
         for (var entry : file.chunks()) {
             var type = MgiChunkType.fromId(entry.type());
             if (type != null) chunks.put(type, ByteBuffer.wrap(bytes).slice((int)entry.offsetBytes(), (int)entry.lengthBytes()).order(ByteOrder.LITTLE_ENDIAN));
         }
         try {
-            require(!chunks.containsKey(LOD_TABLE) || file.header().version().equals(MgiVersion.LOD_VERSION), "LOD chunk requires the LOD format version");
+            require(!chunks.containsKey(LOD_TABLE) || file.header().version().equals(MgiVersion.V2_1), "LOD chunk requires the LOD format version");
             return decode(chunks);
         } catch (IllegalArgumentException | IllegalStateException | BufferUnderflowException | IndexOutOfBoundsException ex) {
             throw new MgiValidationException("Invalid cooked geometry", ex);
