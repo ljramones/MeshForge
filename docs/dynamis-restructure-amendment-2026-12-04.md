@@ -32,12 +32,20 @@ Source: the DynamisGPU library review (`DynamisGPU/docs/library-review-2026-12-0
 
 ## Execution order (replaces the table in the work order)
 
-| Chunk | Steps, in order | Review stop |
+The owner set the following order on 2026-12-06. Chunk 1, L2, B20/N0, L3 and Phase 12 have landed.
+NNJava #10 closes N1 with the ordinary copy-on-write fix. The three recording probes and the
+page-preparation proposal are parked in [NNJava #11](https://github.com/ljramones/NNJava/issues/11).
+
+| Order | Work | Release or review point |
 |---|---|---|
-| 1 | D0 (done) → L1 → **G0** → **G1** → **DynamisGPU 1.17.0** → five consumer upgrades → Phases 9, 10 and 11 (first MeshForge 2.0.0-alpha.N for the Phase 11 connector) | After Phase 11 |
-| 2 | L2 → **B20 move (with N0)** → L3 → **N1** → **G2** → Phases 12 and 13 → **GPU meshlet culling kernel**. Publish verified DynamisGPU 2.0.0-alpha.N pre-releases when NNJava CI needs them during the move. | After the culling kernel |
-| 3 | Phases 14 and 15 → **G3** | After G3 |
-| 4 | Phase 16 → coordinated **Dynamis 1.0** platform release | All release drafts verified together, before publication |
+| 1 | MeshForge Milestone A, measurement and simplification | Verified MeshForge 2.0.0-alpha.N bundle in A4, then owner review. [Milestone A work order](meshforge-milestone-a-work-order.md) |
+| 2 | Phase 13, DynamisGltf | Shared glTF reader |
+| 3 | MeshForge Milestone B | MeshForge 2.0.0 after B |
+| 4 | G3 and the GPU meshlet culling kernel | Metal and Vulkan culling parity |
+| 5 | MeshForge Milestones C and D, with Milestone E items alongside | Follow each milestone's work order |
+
+G2's CI lock-wait item remains active. The rest of G2, Phases 14 and 15, the engine-wide parts of
+Phase 16 and the Dynamis 1.0 platform release are on hold.
 
 ## Releases
 
@@ -71,21 +79,20 @@ builds entirely from release bundles.
 Once DynamisGPU `main` consumes MeshForge previews, cut the 1.17.x hotfix release branch from
 `v1.17.0`. Build hotfixes on that branch against published MeshForge 1.3.0.
 
-### DynamisGPU 2.0.0-alpha.N (Chunk 2)
+### DynamisGPU previews for NNJava
 
-Cut a GitHub pre-release only when NNJava CI needs an intermediate bundle containing
-`dynamis-gpu-kernels` after the ML primitives move out. Apply full release verification to each
-pre-release. Consumers outside NNJava stay on 1.17.0 during this move.
+NNJava pins the verified DynamisGPU 2.0.0-alpha.4 bundle. This concludes the NNJava preview releases.
 
-### Coordinated platform release (Phase 16, Chunk 4)
+### Coordinated platform release (Phase 16, on hold)
 
-Prepare all of the following as GitHub release drafts and verify the complete set against the BOM.
+MeshForge 2.0.0 ships after Milestone B. For the deferred engine-wide release, the following plan applies.
+
+When engine-wide work resumes, prepare these releases as GitHub drafts. Verify them against the BOM together with the MeshForge 2.0.0 bundle published after Milestone B.
 
 | Component | Release contents |
 |---|---|
 | DynamisGPU 2.0.0 | ML primitives moved to NNJava, `dynamis-gpu-kernels`, one Vulkan stack, a backend-neutral API module, device profiles, the reusable GPU CI workflow and the G2 fixes |
 | NNJava | Its first release built on DynamisGPU 2.0.0 |
-| MeshForge | 2.0.0 |
 | Other restructured libraries | A release of every library changed by the restructure |
 | `dynamis-bom` | Its first release, with the platform number **Dynamis 1.0**, pinning each library's own version and verified bundle SHA-256 |
 
@@ -246,7 +253,7 @@ Rename the NNJava GPU adapter artifact to `nnjava-backend-gpu`. Update the react
   - padding is asserted;
   - shape fuzzing covers tails, strides and page boundaries.
 
-## GPU meshlet culling kernel (end of Chunk 2)
+## GPU meshlet culling kernel (after MeshForge 2.0.0)
 
 This replaces the culling item in Phase 9.
 - Meshlet frustum and backface-cone culling is a compute kernel in `dynamis-gpu-kernels`, on the compute

@@ -1,7 +1,6 @@
 # MeshForge roadmap: AAA-class geometry in Java
 
-Status: Approved 2026-12-04, with every recommended default in RD1–RD9 accepted. Execution starts
-after Chunk 4 of the [restructure work order](dynamis-restructure-work-order.md).
+Status: Approved 2026-12-04, with every recommended default in RD1–RD9 accepted. Milestone A starts after NNJava #10 merges. Phase 13 follows A, and MeshForge 2.0.0 ships after B. [Execution order](dynamis-restructure-amendment-2026-12-04.md#execution-order-replaces-the-table-in-the-work-order)
 
 This roadmap replaces `docs/roadmap.md` (2026-02-23) and the priority order in
 `docs/meshforge-capability-priority.md`.
@@ -75,13 +74,12 @@ Reference measurements on the M4 Max at `223db1e`.
 
 ## Milestones
 
-The release numbers below are the original planning estimates. The restructure schedules
-MeshForge 2.0.0 before Milestone A. Each milestone's work order will set its release number.
+Milestone A ships a preview. Milestone B ends with MeshForge 2.0.0. Later release numbers are planning estimates.
 
 | Milestone | Items | Release | Size | Depends on |
 |---|---|---|---|---|
-| **A. Measure and simplify** | TOOL-1–3, SIMP-1–3, OPT-1, OPT-2 | 1.5.0 | L | Restructure Chunk 4 |
-| **B. Scale architecture** | ARCH-1–4, OPT-3 | 2.0.0 | L | A, RD2, RD7 |
+| **A. Measure and simplify** | TOOL-1–3, SIMP-1–3, OPT-1, OPT-2 | 2.0.0-alpha.N | L | NNJava #10 |
+| **B. Scale architecture** | ARCH-1–4, OPT-3 | 2.0.0 | L | A, Phase 13, RD2, RD7 |
 | **C. Virtualized geometry** | CLOD-1–4 | 2.1.0 | L | A (SIMP-1), B |
 | **D. Streaming** | STRM-1–5, ING-1 | 2.2.0 | L | B, C, RD3 |
 | **E. Content fidelity** | TAN-1, ANIM-1–3, ING-2, OPT-4 | 2.3.0, or interleaved | M | A |
@@ -414,7 +412,7 @@ request. Single-thread figures compare against meshoptimizer's single-thread tim
 
 | Milestone | Work order | Release | State |
 |---|---|---|---|
-| A. Measure and simplify | | 1.5.0 | Not started |
+| A. Measure and simplify | [Work order](meshforge-milestone-a-work-order.md) | 2.0.0-alpha.N | Issued |
 | B. Scale architecture | | 2.0.0 | Not started |
 | C. Virtualized geometry | | 2.1.0 | Not started |
 | D. Streaming | | 2.2.0 | Not started |
