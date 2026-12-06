@@ -320,7 +320,12 @@ class GeometryCorrectnessTest {
         var uv = input.addAttribute(UV, 0, VertexFormat.F32x2);
         uv.set2f(4, 0.8f, 0.2f);
         uv.set2f(5, 0.3f, 0.9f);
-        var raw = MeshPipeline.run(input, Ops.normals(180), Ops.mikkTangents());
+        input = MeshPipeline.run(input, Ops.normals(180));
+        var normals = input.attribute(NORMAL, 0);
+        // Both of these UV-degenerate corners get +X from C. Only the first fails validation.
+        normals.set3f(1, 0.6f, 0.8f, 0);
+        normals.set3f(2, 0.0005f, 0, (float) Math.sqrt(1 - 0.0005 * 0.0005));
+        var raw = MeshPipeline.run(input, Ops.mikkTangents());
         var realtime = Pipelines.realtimeFast(input);
         MeshPipeline.run(realtime, Ops.validate());
         assertArrayEquals(raw.indicesOrNull(), realtime.indicesOrNull());
@@ -342,8 +347,10 @@ class GeometryCorrectnessTest {
                 valid++;
             }
         }
-        assertEquals(3, valid);
-        assertEquals(3, repaired);
+        assertEquals(4, valid);
+        assertEquals(2, repaired);
+        assertEquals(0.8f, after.getFloat(1, 0), 1e-6f);
+        assertEquals(-0.6f, after.getFloat(1, 1), 1e-6f);
     }
 
     @Test
