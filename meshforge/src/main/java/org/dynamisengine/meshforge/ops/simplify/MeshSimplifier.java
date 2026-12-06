@@ -126,6 +126,7 @@ public final class MeshSimplifier {
                     edgeGoal++;
                     continue;
                 }
+                assert topology.keepsSourceWinding(ra, rb, remap);
                 remap[a] = b;
                 if (topology.kind[a] == CollapseTopology.SEAM)
                     remap[m.sibling[a]] = topology.seamTarget(a, b);
