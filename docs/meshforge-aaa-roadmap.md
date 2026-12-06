@@ -82,7 +82,7 @@ Milestone A ships a preview. Milestone B ends with MeshForge 2.0.0. Later releas
 | **B. Scale architecture** | ARCH-1–4, OPT-3 | 2.0.0 | L | A, Phase 13, RD2, RD7 |
 | **C. Virtualized geometry** | CLOD-1–4 | 2.1.0 | L | A (SIMP-1), B |
 | **D. Streaming** | STRM-1–5, ING-1 | 2.2.0 | L | B, C, RD3 |
-| **E. Content fidelity** | TAN-1, ANIM-1–3, ING-2, OPT-4 | 2.3.0, or interleaved | M | P1 (Phase 13) |
+| **E. Content fidelity** | NRM-1, TAN-1, ANIM-1, ANIM-3 | 2.3.0, or interleaved | M | P1 (Phase 13) |
 | **F. Differentiators** | GEN-1–5, ING-3 | When a consumer needs them | M each | Varies |
 
 The two sessions each follow a phased work order with acceptance checks and a status
@@ -172,17 +172,17 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
   - the material ranges are intact.
 
 **OPT-1: Overdraw optimizer and analyzers (review M2).**
-- Overdraw optimization with a vertex-cache threshold, plus overdraw, vertex-fetch and coverage
-  analyzers.
+- Overdraw optimization with a vertex-cache threshold, plus vertex-cache, vertex-fetch and
+  overdraw analyzers.
 - **Acceptance:**
   - at threshold 1.05, overdraw is within 2% of meshoptimizer's, and ACMR is at most 1.05× its
     value before the optimization;
   - the time is at most 2× meshoptimizer's.
 
 **OPT-2: Triangle order within meshlets.**
-- Reorder each meshlet's triangles for locality, and add a spatial meshlet builder for
-  ray-tracing workloads.
-- **References:** `optimizeMeshlet` and `buildMeshletsSpatial`.
+- Reorder each meshlet's triangles for locality against `optimizeMeshlet`.
+- **Spatial builder — when a consumer needs it.** The `spatial` comparison tool keeps
+  meshoptimizer's `buildMeshletsSpatial` reference for a future ray-tracing consumer.
 - **Acceptance:** locality metrics are at least as good as meshoptimizer's, and the meshlet
   invariants and zero false culls still hold.
 
@@ -346,7 +346,7 @@ pages and decodes them on the GPU.
 - **Acceptance:** weights sum exactly; the skinned-pose error on Khronos skins stays below a
   documented threshold.
 
-**ANIM-2: Morph-target compression.**
+**ANIM-2: Morph-target compression — when a consumer needs it.**
 - Sparse deltas that store only the vertices that move, with quantization.
 - **Acceptance:** lossless index round-trip, and a delta error within the quantization step.
 
@@ -358,11 +358,11 @@ pages and decodes them on the GPU.
 - **Acceptance:** no deformed geometry falls outside its bounds in the test poses, and sphere
   radius is at most 1.01× meshoptimizer's.
 
-**ING-2: `EXT_mesh_gpu_instancing`.**
+**ING-2: `EXT_mesh_gpu_instancing` — when a consumer needs it.**
 - Expose instance transforms as data, instead of baking copies of the mesh.
 - **Acceptance:** the instance count and transforms match the Khronos sample.
 
-**OPT-4: Spatial sort.**
+**OPT-4: Spatial sort — when a consumer needs it.**
 - Sort unordered triangles and points before welding and clustering.
 - **References:** `spatialSortRemap` and `spatialSortTriangles`.
 

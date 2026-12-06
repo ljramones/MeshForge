@@ -45,15 +45,15 @@ Each row gives the order within one session. The two sessions proceed in paralle
 | Codex 1 | 3 | G3 and the GPU meshlet culling kernel | Verify Metal and Vulkan culling parity. |
 | Codex 1 | 4 | Milestone C, then D's STRM-1 and STRM-3–5 | Build the cluster hierarchy and streaming pages. Consume the shared codec from P4. |
 | Codex 2 | P1 | Restructure Phase 13, DynamisGltf | Publish DynamisGltf 1.0.0. Keep MeshForge's public loader API stable for A. |
-| Codex 2 | P2–P3 | Milestone E, normals, tangents, animation, instancing and spatial sort | Coordinate the edits to existing core and ops code before ARCH-1. |
+| Codex 2 | P2–P3 | Milestone E, normal weighting, MikkTSpace, skin weights and bounds for deforming meshes | Coordinate the edits to existing core and ops code before ARCH-1. |
 | Codex 2 | P4–P5 | D's codec (STRM-2) and compressed glTF (ING-1), then track review | Publish the codec with DynamisGltf 1.1.0 and report P1–P4. |
 
 Codex 1 uses `milestone/*` and publishes MeshForge releases. Codex 2 uses `track/*`
 and publishes DynamisGltf releases. At the final rebase on main, each session sets any
 required bake and MGI version increments and refreshes the affected goldens. MGI chunk
 IDs start at `0x1200` for Codex 1 and `0x1300` for Codex 2. Both sessions use the
-same bounded benchmark lock. The parallel-track work order documents file ownership
-and the ARCH-1 handoff.
+same bounded benchmark lock. See the coordination section of
+`docs/meshforge-parallel-track-work-order.md` for file ownership and the ARCH-1 handoff.
 
 G2's CI lock-wait item remains active. The rest of G2, Phases 14 and 15, the engine-wide parts of
 Phase 16 and the Dynamis 1.0 platform release are on hold.

@@ -52,6 +52,8 @@ remaining restructure items that MeshForge doesn't need wait until after this mi
    chunk bumps the MGI minor version, and the reader keeps accepting files without the chunk.
    Allocate Codex 1's chunk IDs from `0x1200`. Set both version numbers against main at
    the final rebase. The examples below use 2.1 for the first minor increment from 2.0.
+9. **Findings outside the phase.** Open an issue in the owning repository with the
+   evidence. Fix the finding in the current phase only if it blocks that phase's acceptance.
 
 ## Phase A0. Measurement (TOOL-1, TOOL-2, TOOL-3)
 
@@ -100,10 +102,10 @@ Land this work order in `docs/` in this phase's PR.
   - `lod`;
   - `overdraw`, which prints the optimizer and all three analyzers;
   - `meshlet-order`, against `optimizeMeshlet`;
-  - `spatial`, against `buildMeshletsSpatial`.
+  - `spatial`, a reference-only comparison tool using `buildMeshletsSpatial`.
 
   Each mode prints both libraries side by side. Until its phase lands, the MeshForge column reads
-  `not implemented`.
+  `not implemented`. Spatial building remains a reference measurement until a consumer needs it.
 - **Deferred to the milestone that needs them:** `shadow` (Milestone E), `partition` and `clod`
   (C), `codec` (D).
 
@@ -211,7 +213,7 @@ Record the vertex-cache and meshlet ratios against meshoptimizer. The roadmap's 
 **OPT-1: overdraw optimizer and analyzers.**
 - **Optimizer:** `Ops.optimizeOverdraw(float threshold)`, after Sander, Nehab and Barczak (2007),
   as in meshoptimizer. It runs after vertex-cache optimization.
-- **Analyzers:** pure-Java analyzers for vertex cache, vertex fetch, overdraw and coverage. They
+- **Analyzers:** pure-Java analyzers for vertex cache, vertex fetch and overdraw. They
   let MeshForge measure itself without native code.
 - **Realtime presets:** add `optimizeOverdraw(1.05)` after vertex-cache optimization, and bump
   `BAKE_VERSION`.
@@ -226,12 +228,9 @@ Record the vertex-cache and meshlet ratios against meshoptimizer. The roadmap's 
 **OPT-2: meshlet locality.**
 - **Triangle order:** the meshlet builder reorders each meshlet's triangles and local vertices for
   locality by default, as `optimizeMeshlet` does. Bump `BAKE_VERSION`.
-- **Spatial builder:** a meshlet builder for ray-tracing workloads, against `buildMeshletsSpatial`.
 - **Acceptance:**
   - **triangle order:** per-meshlet ACMR, with a 16-entry FIFO, is at most meshoptimizer's, and
     local vertices appear in order of first use;
-  - **spatial builder:** the summed surface area of the meshlet bounds is at most 1.05×
-    meshoptimizer's;
   - **existing guarantees still hold:** the meshlet limits, zero false culls in the cone test,
     and meshlet counts within 1% of the Phase 3 values.
 
@@ -267,7 +266,7 @@ can depend on both. Neither library depends on the other.
 **Cook.** One command produces an output directory.
 - **Geometry:**
   - Load `sponza.obj` and its materials with MeshForge's loader.
-  - Bake it with the realtime preset, with meshlets and an LOD chain, into MGI 2.1.
+  - Bake it with the realtime preset, with meshlets and an LOD chain, into the MGI version published in A4.
 - **Textures:** cook each texture its MTL references with `TextureCooker`.
   - Diffuse textures with alpha (foliage, chains) use `COLOR_CUTOUT`, and the rest use `COLOR`.
   - `*_bump.png` files are height maps. Skip them until DynamisTexture can convert height to
@@ -302,16 +301,9 @@ comparison code into DynamisProving.
 through small JavaScript readers, so the page shows exactly what a GPU would receive.
 - **Self-check:** the page compares its parsed counts with `scene.json` and shows a red banner on
   any mismatch.
-- **Navigation:** an orbit camera and a fly camera.
-- **Views:**
-  - **LOD:** a fixed level, or chosen automatically by screen-space error. The selection logic
-    is the viewer's own; MeshForge only supplies each level's error.
-  - **Colouring:** by meshlet, by LOD level, or by mip level.
-  - **Texture inspector:** source PNG against the decoded BC7, with an amplified difference.
-  - **Statistics:** triangles drawn, meshlets drawn, and texture bytes.
-- **Without BC formats:** on a device without WebGPU's `texture-compression-bc`, the page uses
-  RGBA8 levels that the cook decoded from the BC7 blocks with `Bc7Decoder`. The pixels match
-  what BC7 hardware would sample, and the page says it is in this mode.
+- **Camera and LOD:** an orbit camera and a manual LOD level selector.
+- **Colouring:** by meshlet or by selected LOD level.
+- **Statistics:** one line showing triangles drawn, meshlets drawn and texture bytes.
 - **Size:** the viewer bundle is at most 60 MB, with no single file over 15 MB, so it can be
   published as a shareable page. If it doesn't fit, drop mip 0 for the viewer only and say so on
   the page. The full-resolution cook and scorecard are unaffected.
@@ -322,15 +314,13 @@ through small JavaScript readers, so the page shows exactly what a GPU would rec
 - build from bundles alone, in a fresh Maven repository;
 - cook twice and compare hashes;
 - validate every MGI with `MgiValidator`, and every KTX2 with `ktx validate`;
-- generate the scorecard without timings;
-- run the JavaScript readers in Node against the cook output, checking them against
-  `scene.json`.
+- generate the scorecard without timings.
 
 **Acceptance:**
 - Everything in CI passes.
-- The viewer runs on the M4 Max in Chrome and in Safari, in both BC and fallback modes.
-- The PR includes screenshots: three LOD settings, meshlet colouring, mip colouring, and a
-  close-up and a distant view of the cut-out foliage. The distant view shows mip levels keeping
+- The viewer runs in Chrome on the M4 Max and displays the cooked BC7 textures.
+- Capture three manual LOD settings, meshlet and LOD colouring, and close-up and distant
+  views of the cut-out foliage for the PR. The distant view shows mip levels keeping
   alpha coverage.
 - The self-check banner is green.
 - The scorecard is complete, and every skipped texture has its reason.
