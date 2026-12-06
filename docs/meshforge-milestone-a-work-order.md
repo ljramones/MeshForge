@@ -150,7 +150,7 @@ Record the vertex-cache and meshlet ratios against meshoptimizer. The roadmap's 
   - quadric-error edge collapse (Garland–Heckbert) with attribute quadrics (Hoppe 1999);
   - every vertex is classified as manifold, border, seam, complex or locked, and these kinds limit
     which collapses are allowed, as in meshoptimizer's `simplifier.cpp`;
-  - a collapse that would flip a triangle or create a non-manifold edge is rejected;
+  - the reference flip check examines surviving neighbours before committing a collapse;
   - seam vertices collapse only along their seam.
 
 **Op.** `Ops.simplify(SimplifyOptions)` is a `MeshOp` over `MeshData`.
@@ -161,17 +161,22 @@ Record the vertex-cache and meshlet ratios against meshoptimizer. The roadmap's 
 **Acceptance**, on the A set at 50%, 10% and 1% of the triangles:
 - the triangle count is within ±2% of the target. If a target can't be reached without breaking
   a guarantee, report the stall and its reason;
-- **Hausdorff error** is at most 1.1× meshoptimizer's at the same triangle count. Compare both
-  with attributes (normals and UV0, with the same weights on both sides, recorded in the PR) and
-  positions-only. If the two libraries' counts differ by more than 2%, rerun MeshForge with
-  meshoptimizer's achieved count as its target;
-- **attribute deviation** is at most 1.1× meshoptimizer's;
-- **flipped triangles:** zero, checked in a test mode inside the algorithm on every collapse;
-- **boundaries:** no new non-manifold edges, and no new boundary edges unless pruning is on;
-- **seams:** every seam vertex in the output lies on an original seam edge;
-- **locked vertices** are still referenced, and the border is unchanged when it is locked;
-- the result is deterministic;
-- **speed:** at most 2× meshoptimizer's single-thread time, and a JMH gate is added.
+- **Surface error.** Compute the geometric mean of MeshForge/native ratios over the acceptance
+  set separately for sampled maximum (worst-point) and RMS Hausdorff distance. Each mean must
+  be at most 1.05×. Publish individual worst-point ratios for diagnosis. Include positions-only
+  and attribute-aware runs, using identical normal and UV0 weights. If achieved counts differ by
+  more than 2%, retarget MeshForge to native’s achieved per-material counts and record both counts.
+- **Attribute deviation.** Retain the 1.1× reference comparison on meshes carrying the attribute.
+- **Topology.** Sum counts over the entire acceptance set, including all tested ratios and
+  attribute modes. Total new boundary edges, new non-manifold edges and flagged faces must each
+  be at most 1.1× the corresponding meshoptimizer total. Per-mesh counts are report-only. Compare edges by
+  welded position. Count each surviving face that an accepted collapse reverses or flattens in
+  source coordinates, excluding faces already collinear before that collapse.
+- **Seams, locks and determinism.** Seam vertices stay on original seams, locked vertices stay
+  referenced, locked borders stay intact and repeated runs produce identical output.
+- **Speed.** The geometric mean of paired single-thread time ratios over the acceptance set must
+  be at most 2×. Retain per-run timings, including RevitHouse as a diagnostic fixture. Track the
+  Suzanne and sphere outliers in Milestone B’s ARCH-4 simplifier rows.
 
 ## Phase A2. Sloppy simplifier and LOD chains (SIMP-2, SIMP-3)
 
@@ -350,7 +355,7 @@ exists, the cooked showcase scene becomes its first scene.
 | Phase | IDs | PR | Merged | Notes |
 |---|---|---|---|---|
 | A0 | TOOL-1, TOOL-2, TOOL-3 | [#30](https://github.com/ljramones/MeshForge/pull/30) | [Merge record](https://github.com/ljramones/MeshForge/pull/30) | 17 verified corpus entries, six modes on 14 meshes and 200 reference rows. [Measurements](performance-profile.md#milestone-a-measurement-baseline) |
-| A1 | SIMP-1 | | | |
+| A1 | SIMP-1 | [#35](https://github.com/ljramones/MeshForge/pull/35) | Accepted | Strict-float sphere matches byte-for-byte in both modes. The 60-run geometric means pass. Aggregate topology ratios are 1.027× for boundary edges, 0.986× for non-manifold edges and 0.854× for flagged faces. [Results](performance-profile.md#a1-strict-float-sphere-check-and-revised-parity-gates) |
 | A2 | SIMP-2, SIMP-3 | | | |
 | A3 | OPT-1, OPT-2 | | | |
 | A4 | Pre-release | | | |

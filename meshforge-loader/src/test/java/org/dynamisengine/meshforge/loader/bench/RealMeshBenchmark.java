@@ -40,6 +40,10 @@ public class RealMeshBenchmark {
         }
     }
 
+    @Benchmark public MeshData simplify() {
+        return MeshPipeline.runOwned(input, Ops.simplify(new org.dynamisengine.meshforge.ops.simplify.SimplifyOptions(.5)));
+    }
+
     @Benchmark public MeshData vertexCache() { return MeshPipeline.runOwned(input, Ops.optimizeVertexCache()); }
     @Benchmark public MeshData normals60() { return MeshPipeline.runOwned(input, Ops.normals(60)); }
     @Benchmark public MeshData weld() { return MeshPipeline.runOwned(input, Ops.weld(1e-6f)); }

@@ -84,7 +84,7 @@ RevitHouse input is welded with epsilon 1e-6 before either library sees it.
 
 | Mode | Native operation and output |
 |---|---|
-| simplify | Per-material simplify and simplifyWithAttributes at 50%, 10% and 1%. The attribute pass weights each supplied normal and UV0 component by one. |
+| simplify | Compare MeshForge and meshoptimizer per material at 50%, 10% and 1%, positions only and with unit weights on every supplied normal and UV0 component. If the output counts differ by more than 2%, retarget the Java call to each native material count. Report both achieved counts and the number of stalled Java ranges. |
 | sloppy | simplifySloppy at the same three targets. |
 | lod | Four successive half-size reductions, with triangle counts, cumulative reported error and sampled distance to the original surface. |
 | overdraw | Vertex-cache optimization by material, optimizeOverdraw at threshold 1.05, FIFO16 ACMR, vertex fetch, overdraw and directional coverage. |
@@ -114,3 +114,45 @@ count (1, 2, 8 and all available cores). It compares the ordered sequence of CRC
 and fails on the first mismatch. The cache probe hashes indices and the actual
 component bytes of every output attribute. Collect reported timings under the shared
 M4 Max benchmark lock.
+
+### A1 simplifier pass comparison
+
+The Java engine ports the index-only sparse simplifier from meshoptimizer 1.0 as
+vendored in LWJGL 3.4.1. Both implementations traverse each material independently.
+The ToyCar trace uses relative error with an unrestricted budget, pruning off, and
+either positions alone or unit weights for all three normal and both UV0 components.
+Each row lists the triangle count after each successful pass and an FNV-1a hash
+over the final ordered vertex indices. [ToyCar traces](results/a1-toycar-passes.tsv)
+
+To reproduce the native pass counts, print `result_count / 3` immediately after
+`result_count = remapIndexBuffer(...)` in the tagged source. Its unmodified SHA-256
+is `b1eaac72c40c674b7d79aab9dda137371d619621a6ee9cfbaf1a6c1b323df8ee`.
+The strict reference uses `clang++ -O2 -ffp-contract=off`, matching Java's float
+arithmetic. The ARM64 reference uses `clang++ -O2` with compiler contraction.
+The last columns come from the published LWJGL macOS ARM64 binary.
+The normal corpus timing and surface comparisons use the published native binary.
+[Simplifier source](https://github.com/LWJGL/lwjgl3/blob/3.4.1/modules/lwjgl/meshoptimizer/src/main/c/simplifier.cpp)
+
+MeshForge retains two protections in addition to the upstream strict-seam policy.
+A collapse cannot flatten a tetrahedron into a pair of coincident triangles. A
+disconnected final triangle goes through the component pruner, which respects explicit
+locks and the component diameter in the caller's error budget. The package-private
+pass observer and the native sheet goldens in `SimplifierPassTest` exercise the
+scheduler independently of corpus downloads.
+
+For the 50% sphere parity check, apply the same sparse, unlimited-error trace to
+`sphere-1m.ply`. Write the surviving **original** indices as little-endian uint32
+and compare the buffers directly. Both the positions-only and the five-component
+mode end with 1,500,000 indices. [Expected pass counts and SHA-256s](../../../docs/performance-profile.md#a1-strict-float-sphere-check-and-revised-parity-gates)
+
+The optional final observer on the package-private `MeshSimplifier.simplify`
+receives the number of flagged surviving faces for each accepted collapse having
+one or more flags. Sum its values across an entire material run. For an independent
+C++ measurement, observe immediately after the lock and flip checks in
+`performEdgeCollapses`, before updating the remap. In the welded one-ring of the
+source, map the two neighbours through the current pass remap. Exclude faces that
+collapse or had zero source area. Compute both cross products from the original
+positions (through `sparse_remap`) in double precision with FP contraction off
+and count nonpositive normal dot products. Keep the simplifier’s own build flags
+for selection. Compare each instrumented native output against the shipped binary;
+the evidence records how many material index hashes match.

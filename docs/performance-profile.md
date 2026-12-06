@@ -307,3 +307,130 @@ a parallel fallback at every 32nd vertex before each invocation. Each row allows
 the existing synthetic gate tolerance of 15%. The historical Lengyel baseline
 follows the explicit fast operation. The full realtime preset generates MikkTSpace
 only for a mesh with UVs and missing tangents. [C comparison](../tools/benchmarks/mikk-compare/README.md)
+
+## Phase A1 attribute-aware simplification
+
+Draft implementation at `7370e35`, 16-core M4 Max, Temurin 25.0.4 and LWJGL 3.4.1.
+The locked comparison used the A0 ToyCar input (108,936 triangles and three
+material ranges). Each timing is a median of seven single-threaded calls after
+three warmups in a fresh JVM. Distances come from the A0 symmetric surface sampler
+and are expressed in source bounding-box diagonals. The attribute pass weighs
+each normal and UV0 component by one. [Full results and current state](https://github.com/ljramones/MeshForge/pull/35)
+
+| At 50% | Triangles (Java / native) | Time (ms) | Time ratio | Maximum Hausdorff (Java / native) | Error ratio |
+|---|---:|---:|---:|---:|---:|
+| Positions | 54,470 / 54,468 | 116.963 / 18.934 | 6.18× | 0.001551020 / 0.000940781 | 1.65× |
+| Positions, normals and UV0 | 54,470 / 54,467 | 163.197 / 25.185 | 6.48× | 0.002114955 / 0.001295784 | 1.63× |
+
+The targets are 2× time and 1.1× maximum distance. At 50% with attributes, normal
+RMS was 5.889° / 5.664°, UV RMS was 0.02383 / 0.01983, and the A0 crack checker
+counted 0 / 1,071 new boundary edges (Java / native). At the 10% and 1% requests,
+retargeting to native material counts still left 20,878 / 11,256 and 19,354 / 9,546
+triangles. These last two pairs have different resolutions.
+
+In a separate JFR recording of 45 attribute-aware 50% reductions, 32.1% of 1,126
+main-thread samples fell in rebuilding/classifying topology, 20.6% in sorting
+candidates and 18.8% in enumerating and ranking them. The largest material's third
+pass accepted collapse errors from 0.0000193 through 0.431943 before rebuilding
+its candidates. Meshoptimizer cuts a pass short when its error rises above a
+goal derived from the remaining triangle budget. The trace identifies a difference
+in collapse selection. It does not isolate a single cause for the surface-error gap.
+
+The first draft stopped at ToyCar. The replacement below uses the same acceptance thresholds.
+
+### A1 meshoptimizer port
+
+On December 6, the M4 Max ran all 14 A-set assets at 50%, 10% and 1% through the
+ported kernel at `c289cff` and LWJGL 3.4.1’s published macOS ARM64 binary. The shared
+benchmark lock covered both libraries in the same process. Each time is the median of
+seven calls after three warmups. The 60 paired rows include 42 positions-only and 18
+attribute-aware comparisons. Normal and UV0 weights are one per component where present.
+[All counts, timings, surface errors, topology measurements and CRCs](../tools/benchmarks/meshopt-compare/results/a1-simplify.tsv)
+
+| Acceptance check | Result |
+|---|---|
+| Achieved triangles within 2% of the requested mesh-wide ratio | 44/60. Four comparisons triggered the prescribed per-material retarget. Only RevitHouse at 1% still differed from native by over 2% (17,198 versus 15,918). |
+| Sampled maximum Hausdorff ≤1.1× native | 47/59 comparable resolutions passed. RevitHouse’s unmatched row measured 0.55×. The worst was the million-triangle sphere at 50%, positions only, 0.000556516 versus 0.000200024 source diagonals (2.78×). |
+| Attribute-aware RMS ≤1.1× native | Normals passed 15/15 applicable rows. UV0 passed 14/15. On beast at 10%, UV RMS was 0.0997745 versus 0.0844407 (1.18×). |
+| Time ≤2× native | 36/57 gated rows passed. The three RevitHouse timings are diagnostic. Suzanne at 50% took 0.152 versus 0.059 ms (2.58×). The 50% positions-only sphere took 354.322 versus 145.614 ms (2.43×). |
+| Zero new boundary edges by welded endpoints | 29/60 rows added edges in MeshForge and 28/60 in native. The metric includes replacements of unlocked boundary segments. |
+| Zero new edges with more than two incident faces | 44/60 rows added edges in MeshForge and 46/60 in native. The input beast is a closed two-manifold. At 50% positions-only, Java produced an edge shared by four faces between source vertices 17,143 and 17,778. |
+| Winding retained at each accepted collapse | Source-space double-precision assertions flagged a reversed or flattened surviving face in 32/60 configurations. The audit stopped each failing material at its first violation and continued with the next material. There were 112 failing material runs. |
+| Determinism | Twelve fresh JVM runs of the public 50% ToyCar op produced CRC32C `ca33072b`, three runs each at 1, 2, 8 and 16 processors. |
+
+The ToyCar pass trace compares all three materials, both attribute modes and both border
+settings. With floating-point contraction disabled in the native source build, all 18
+locked-border runs matched Java after every pass and had identical final index hashes.
+With borders unlocked, 14/18 matched exactly. The four differences begin late in the
+largest material at the 10% and 1% requests. Adding only MeshForge’s two existing
+contract protections to a diagnostic C++ build reproduced every Java pass and hash.
+The trace also records the normal ARM64 C++ build and the index hashes from the shipped
+binary. [ToyCar pass evidence and method](../tools/benchmarks/meshopt-compare/README.md#a1-simplifier-pass-comparison)
+
+| ToyCar with normals and UV0 | Triangles, Java / native | Time, Java / native (ms) | Sampled maximum Hausdorff ratio |
+|---|---:|---:|---:|
+| 50% | 54,466 / 54,467 | 47.714 / 25.773 | 1.0995× |
+| 10% | 11,302 / 11,256 | 63.719 / 36.386 | 1.0102× |
+| 1% | 9,542 / 9,546 | 62.961 / 35.150 | 1.0000× |
+
+On the 50% positions-only beast, the strict-float C++ source and Java produced the
+same ordered indices (FNV-1a `836c9414`). Compiling that same C++ source with ARM64
+floating-point contraction reproduced the shipped binary’s indices (`ab4513f0`).
+The two collapse orders differ by two triangles. Sampled maximum Hausdorff was 1.79×,
+while RMS distance differed by about 1%. This experiment isolates the compiler’s
+arithmetic on this fixture. The upstream kind and flip checks also permit incidence above
+two. For the winding audit, the Java assertion checks only accepted collapses and uses
+original source positions, since coordinate normalization can change the orientation of
+a nearly collinear face.
+
+In a separate locked JFR run of 100 warmed ToyCar attribute reductions at 50%, the
+main thread contributed 1,300 execution samples. Candidate selection and ranking
+accounted for 386 leaf samples (29.7%), constructing attribute quadrics for 146
+(11.2%), and evaluating attribute error for 127 (9.8%). No new performance baseline
+was installed for this draft. A1 stopped at the full-corpus review.
+
+### A1 strict-float sphere check and revised parity gates
+
+The 50% sphere check used the generated 1,000,000-triangle PLY in sparse mode, with
+unlocked borders and pruning off. Each library received the same positions and indices;
+the attribute run also supplied three normal components and UV0 with unit weights.
+The C++ reference was the LWJGL 3.4.1 source compiled with
+`clang++ -O2 -ffp-contract=off`. Each pass count matched, and a byte comparison of
+all 1,500,000 little-endian output indices passed in both modes.
+
+| Mode | Triangles after each pass, same in Java and strict C++ | SHA-256 of each final index buffer |
+|---|---|---|
+| Positions | 769720, 662322, 594038, 549278, 522560, 509792, 503582, 500000 | `c79aff2428dfd8a96b5822ba93f2f9e366872988652396bc534f2ef43bb2a7be` |
+| Normals and UV0 | 784240, 663616, 588330, 540186, 517866, 500000 | `a526569851b3054d66a914e0463e8d55d3d409063e7fcfcfae9de6d043ea9f0a` |
+
+Identical source and output triangles give identical sampled distances. The original
+1.60× sphere RMS gap was against the shipped ARM64 binary, whose contracting
+floating-point arithmetic selects a different collapse order. Over the 60 paired
+rows, the geometric means of the Java/native ratios are **0.992838× maximum
+Hausdorff**, **0.976445× RMS Hausdorff** and **1.950913× time**. The respective
+owner limits are 1.05×, 1.05× and 2×. [All paired measurements](../tools/benchmarks/meshopt-compare/results/a1-simplify.tsv)
+
+All three topology totals across the 60 comparisons meet the 1.1× ceiling.
+
+| Measure | MeshForge | meshoptimizer | Ratio |
+|---|---:|---:|---:|
+| New boundary edges | 125,800 | 122,451 | 1.027× |
+| New non-manifold edges | 9,177 | 9,303 | 0.986× |
+| Flagged face events | 784 | 918 | 0.854× |
+
+Per-mesh counts are report-only. Dragon PLY had 47/37 new boundary edges.
+Cow, teapot and ToyCar had 3/2, 3/1 and 44/38 new non-manifold edges.
+[Per-mesh counts](../tools/benchmarks/meshopt-compare/results/a1-topology-by-mesh.tsv)
+
+The flagged-face observer counts each accepted collapse that reverses or flattens
+a surviving face once per affected face. Edge counts use the shipped LWJGL binary.
+Face counts use the instrumented ARM64 C++ build. Beast recorded 5/0 events and
+Sponza recorded 107/81. The instrumented reference matched all six shipped index
+hashes on beast and 2,008 of 2,430 on Sponza. As a cross-check, strict-float C++
+recorded 792 events across the acceptance set (784/792 = 0.990×).
+[Counts by ratio, mode and reference build](../tools/benchmarks/meshopt-compare/results/a1-flagged-faces.tsv)
+
+The public `RealMeshBenchmark.simplify` operation at 50% took 17.198 ms on bunny,
+59.528 ms on the baseline dragon and 100.397 ms on welded RevitHouse (diagnostic).
+The M4 Max run used two forks with five warmups and ten measurements each. The
+fixture gates use the same 20% tolerance as the other real-mesh operations.

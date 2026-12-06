@@ -6,6 +6,8 @@ import org.dynamisengine.meshforge.core.attr.*;
 import org.dynamisengine.meshforge.core.mesh.*;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
+import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
+import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.util.meshoptimizer.*;
 import static org.lwjgl.util.meshoptimizer.MeshOptimizer.*;
@@ -35,12 +37,15 @@ public class MilestoneCompare {
             try (var reference = new Reference(surface)) {
                 var input = new Groups(indices,groups);
                 switch (mode) {
-                    case "simplify", "sloppy" -> {
+                    case "simplify" -> {
                         for (double ratio : new double[]{0.5,0.1,0.01}) {
-                            reference.score(reference.reduce(input,ratio,mode),mode,ratio,0);
-                            if (mode.equals("simplify") && reference.width > 0)
-                                reference.score(reference.reduce(input,ratio,"attributes"),"attributes",ratio,0);
+                            reference.compareSimplifiers(input,ratio,"simplify");
+                            if (reference.width > 0) reference.compareSimplifiers(input,ratio,"attributes");
                         }
+                    }
+                    case "sloppy" -> {
+                        for (double ratio : new double[]{0.5,0.1,0.01})
+                            reference.score(reference.reduce(input,ratio,mode),mode,ratio,0);
                     }
                     case "lod" -> {
                         double accumulated = 0;
@@ -127,14 +132,76 @@ public class MilestoneCompare {
             } finally { MemoryUtil.memFree(error); MemoryUtil.memFree(dst); MemoryUtil.memFree(src); }
         }
 
+        void compareSimplifiers(Groups input, double ratio, String method) throws Exception {
+            Reduction nativeRun = reduce(input,ratio,method);
+            boolean weighted = method.equals("attributes");
+            float[] data = weighted ? new float[vc*width] : null;
+            float[] weightsArray = weighted ? new float[width] : null;
+            if (weighted) {
+                attributes.get(0,data);
+                Arrays.fill(weightsArray,1f);
+            }
+            int[] targets = new int[input.ranges.size()];
+            for (int i = 0; i < targets.length; i++) {
+                int triangles = input.ranges.get(i).indexCount()/3;
+                targets[i] = 3 * (triangles == 0 ? 0 : Math.max(1,(int)Math.round(ratio*triangles)));
+            }
+            JavaRun javaRun = runJava(input,data,weightsArray,targets);
+            int referenceCount = nativeRun.groups.indices.length;
+            boolean retarget = Math.abs(javaRun.reduction.groups.indices.length-referenceCount) > .02*referenceCount;
+            if (retarget) {
+                for (int i = 0; i < targets.length; i++) targets[i] = nativeRun.groups.ranges.get(i).indexCount();
+                javaRun = runJava(input,data,weightsArray,targets);
+            }
+            System.out.printf(Locale.ROOT,"%s target=%.4f retarget=%s stalled_ranges=%d%n",method,ratio,retarget,javaRun.stalled);
+            System.out.println("MeshForge     " + measurement(javaRun.reduction,0));
+            System.out.println("meshoptimizer " + measurement(nativeRun,0));
+            System.out.flush();
+        }
+
+        record JavaRun(Reduction reduction, int stalled) {}
+
+        JavaRun runJava(Groups input, float[] data, float[] componentWeights, int[] targets) throws Exception {
+            var results = new MeshSimplifier.Result[input.ranges.size()];
+            int[] temporary = new int[input.ranges.stream().mapToInt(Submesh::indexCount).max().orElse(0)];
+            var limits = new SimplifyOptions.Constraints(Float.MAX_VALUE,false,false,false);
+            int[] output = new int[input.indices.length];
+            double ms = Compare.medianMs(() -> {
+                int offset = 0;
+                for (int i = 0; i < results.length; i++) {
+                    var range = input.ranges.get(i);
+                    results[i] = MeshSimplifier.simplify(temporary,input.indices,range.firstIndex(),range.indexCount(),
+                        source.positions(),data,componentWeights,null,targets[i],limits);
+                    System.arraycopy(temporary,0,output,offset,results[i].indexCount());
+                    offset += results[i].indexCount();
+                }
+            });
+            var ranges = new ArrayList<Submesh>();
+            int count = 0, stalled = 0;
+            double error = 0;
+            for (int i = 0; i < results.length; i++) {
+                var r = results[i];
+                ranges.add(new Submesh(count,r.indexCount(),input.ranges.get(i).materialId()));
+                count += r.indexCount();
+                error = Math.max(error,r.error());
+                if (r.reason() != MeshSimplifier.StopReason.TARGET_REACHED) stalled++;
+            }
+            return new JavaRun(new Reduction(new Groups(Arrays.copyOf(output,count),ranges),error,ms),stalled);
+        }
+
         void score(Reduction r, String method, double target, double priorError) {
+            System.out.printf(Locale.ROOT,"not implemented | %s target=%.4f %s%n",method,target,measurement(r,priorError));
+        }
+
+        String measurement(Reduction r, double priorError) {
             var output = new SurfaceMetrics.Surface(source.positions(),r.groups.indices,source.normals(),source.uv());
-            System.out.printf(Locale.ROOT,"not implemented | %s target=%.4f triangles=%d ms=%.3f error=%.7g ",
-                method,target,output.indices().length/3,r.milliseconds,priorError+r.error);
-            if (output.indices().length == 0) { System.out.println("empty surface"); return; }
-            var m=SurfaceMetrics.measure(source,output);
-            System.out.printf(Locale.ROOT,"hausdorff_max=%.7g hausdorff_rms=%.7g normal_degrees_rms=%.7g uv_rms=%.7g new_boundary_edges=%d crc32c=%08x%n",
-                m.max(),m.rms(),m.normalDegreesRms(),m.uvRms(),SurfaceMetrics.newBoundaryEdges(source,output),SurfaceMetrics.crc(output));
+            String base = String.format(Locale.ROOT,"triangles=%d ms=%.3f error=%.7g ",
+                output.indices().length/3,r.milliseconds,priorError+r.error);
+            if (output.indices().length == 0) return base+"empty surface";
+            var m = SurfaceMetrics.measure(source,output);
+            var edges = SurfaceMetrics.edgeChanges(source, output);
+            return base+String.format(Locale.ROOT,"hausdorff_max=%.7g hausdorff_rms=%.7g normal_degrees_rms=%.7g uv_rms=%.7g new_boundary_edges=%d new_nonmanifold_edges=%d crc32c=%08x",
+                m.max(),m.rms(),m.normalDegreesRms(),m.uvRms(),edges.newBoundary(),edges.newNonManifold(),SurfaceMetrics.crc(output));
         }
 
         void overdraw(Groups input) throws Exception {
