@@ -38,7 +38,7 @@ page-preparation proposal are parked in [NNJava #11](https://github.com/ljramone
 
 | Order | Work | Release or review point |
 |---|---|---|
-| 1 | MeshForge Milestone A, measurement and simplification | Verified MeshForge 2.0.0-alpha.N bundle in A4, then owner review. [Milestone A work order](meshforge-milestone-a-work-order.md) |
+| 1 | MeshForge Milestone A, measurement and simplification | Verified MeshForge 2.0.0-alpha.N bundle in A4. Owner review follows the A5 Sponza showcase in DynamisProving using published DynamisTexture bundles. [Milestone A work order](meshforge-milestone-a-work-order.md) |
 | 2 | Phase 13, DynamisGltf | Shared glTF reader |
 | 3 | MeshForge Milestone B | MeshForge 2.0.0 after B |
 | 4 | G3 and the GPU meshlet culling kernel | Metal and Vulkan culling parity |
