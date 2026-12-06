@@ -4,15 +4,22 @@ import java.util.Arrays;
 
 /** Port of meshoptimizer 1.0 simplifier.cpp (MIT, Arseny Kapoulkine). */
 final class CollapseTopology {
-    static final byte MANIFOLD = 0, BORDER = 1, SEAM = 2, LOCKED = 3;
-    // Rows are source kinds, columns are destination kinds. MeshForge exposes strict seams.
+    static final byte MANIFOLD = 0, BORDER = 1, SEAM = 2, COMPLEX = 3, LOCKED = 4;
+    // Rows are source kinds, columns are destination kinds. COMPLEX is selected only
+    // by upstream's permissive option. The MeshForge API uses the strict seam policy.
     static final boolean[][] CAN_COLLAPSE = {
-        {true, true, true, true}, {false, true, false, true},
-        {false, false, true, true}, {false, false, false, false}
+        {true, true, true, true, true},
+        {false, true, false, false, true},
+        {false, false, true, false, true},
+        {false, false, false, true, true},
+        {false, false, false, false, false}
     };
     static final boolean[][] HAS_OPPOSITE = {
-        {true, true, true, true}, {true, false, true, false},
-        {true, true, true, true}, {true, false, true, false}
+        {true, true, true, true, true},
+        {true, false, true, false, false},
+        {true, true, true, false, true},
+        {true, false, false, false, false},
+        {true, false, true, false, false}
     };
     final LocalMesh mesh;
     final int[] loop, loopback, offsets, nextVertex, prevVertex;
