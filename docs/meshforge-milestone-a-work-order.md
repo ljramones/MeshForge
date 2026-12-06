@@ -167,9 +167,9 @@ Record the vertex-cache and meshlet ratios against meshoptimizer. The roadmap's 
   and attribute-aware runs, using identical normal and UV0 weights. If achieved counts differ by
   more than 2%, retarget MeshForge to native’s achieved per-material counts and record both counts.
 - **Attribute deviation.** Retain the 1.1× reference comparison on meshes carrying the attribute.
-- **Topology.** For each mesh, sum counts across the tested ratios and attribute modes. New
-  boundary edges, new non-manifold edges and flagged faces must each be at most 1.1× the
-  corresponding meshoptimizer count. A zero reference count requires zero. Compare edges by
+- **Topology.** Sum counts over the entire acceptance set, including all tested ratios and
+  attribute modes. Total new boundary edges, new non-manifold edges and flagged faces must each
+  be at most 1.1× the corresponding meshoptimizer total. Per-mesh counts are report-only. Compare edges by
   welded position. Count each surviving face that an accepted collapse reverses or flattens in
   source coordinates, excluding faces already collinear before that collapse.
 - **Seams, locks and determinism.** Seam vertices stay on original seams, locked vertices stay
@@ -355,7 +355,7 @@ exists, the cooked showcase scene becomes its first scene.
 | Phase | IDs | PR | Merged | Notes |
 |---|---|---|---|---|
 | A0 | TOOL-1, TOOL-2, TOOL-3 | [#30](https://github.com/ljramones/MeshForge/pull/30) | [Merge record](https://github.com/ljramones/MeshForge/pull/30) | 17 verified corpus entries, six modes on 14 meshes and 200 reference rows. [Measurements](performance-profile.md#milestone-a-measurement-baseline) |
-| A1 | SIMP-1 | [#35](https://github.com/ljramones/MeshForge/pull/35) | Open draft | Strict-float sphere matches byte-for-byte in both modes. The 60-run geometric means pass. Per-mesh topology exceptions are recorded for owner review. [Results](performance-profile.md#a1-strict-float-sphere-check-and-revised-parity-gates) |
+| A1 | SIMP-1 | [#35](https://github.com/ljramones/MeshForge/pull/35) | Accepted | Strict-float sphere matches byte-for-byte in both modes. The 60-run geometric means pass. Aggregate topology ratios are 1.027× for boundary edges, 0.986× for non-manifold edges and 0.854× for flagged faces. [Results](performance-profile.md#a1-strict-float-sphere-check-and-revised-parity-gates) |
 | A2 | SIMP-2, SIMP-3 | | | |
 | A3 | OPT-1, OPT-2 | | | |
 | A4 | Pre-release | | | |

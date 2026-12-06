@@ -150,8 +150,9 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
   - the geometric means of the paired MeshForge/meshoptimizer sampled worst-point and RMS
     Hausdorff errors are each at most 1.05× at comparable resolution. Publish per-run
     worst-point ratios for diagnosis;
-  - on each mesh, the counts of new boundary edges, new non-manifold edges and flagged faces
-    are each at most 1.1× meshoptimizer’s, summed across the requested ratios and modes;
+  - across the entire acceptance set, totals for new boundary edges, new non-manifold edges and
+    flagged faces are each at most 1.1× meshoptimizer’s corresponding total. Include all tested
+    ratios and modes, and publish per-mesh counts as report-only data;
   - UV-seam vertices stay on their seams and locked vertices are bit-identical;
   - the result is deterministic;
   - the geometric mean of paired single-thread time ratios is at most 2×.

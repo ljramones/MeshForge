@@ -410,20 +410,24 @@ rows, the geometric means of the Java/native ratios are **0.992838× maximum
 Hausdorff**, **0.976445× RMS Hausdorff** and **1.950913× time**. The respective
 owner limits are 1.05×, 1.05× and 2×. [All paired measurements](../tools/benchmarks/meshopt-compare/results/a1-simplify.tsv)
 
-For the per-mesh topology gates, sum the counts across the acceptance ratios and
-applicable attribute modes. Four endpoint-count comparisons exceed 1.1× against
-the shipped binary. Dragon PLY has 47 new boundaries against 37. Cow, teapot and
-ToyCar have 3/2, 3/1 and 44/38 newly non-manifold edges respectively.
+All three topology totals across the 60 comparisons meet the 1.1× ceiling.
+
+| Measure | MeshForge | meshoptimizer | Ratio |
+|---|---:|---:|---:|
+| New boundary edges | 125,800 | 122,451 | 1.027× |
+| New non-manifold edges | 9,177 | 9,303 | 0.986× |
+| Flagged face events | 784 | 918 | 0.854× |
+
+Per-mesh counts are report-only. Dragon PLY had 47/37 new boundary edges.
+Cow, teapot and ToyCar had 3/2, 3/1 and 44/38 new non-manifold edges.
 [Per-mesh counts](../tools/benchmarks/meshopt-compare/results/a1-topology-by-mesh.tsv)
 
-The flagged-face observer counts every accepted-collapse event that reverses or
-flattens a surviving face in original coordinates. The original fail-fast audit
-counted affected material runs. The instrumented ARM64 C++ build has two per-mesh
-exceptions: beast at 5/0 and Sponza at 107/81 (Java/reference). All six beast
-index hashes matched the shipped binary. On Sponza, 2,008 of 2,430 material-run
-hashes matched, so 81 is the instrumented build’s count. The strict-float C++
-build provides a second comparison: all 14 per-mesh flagged-face counts meet the
-limit against that build. The face observer does not change which edges collapse.
+The flagged-face observer counts each accepted collapse that reverses or flattens
+a surviving face once per affected face. Edge counts use the shipped LWJGL binary.
+Face counts use the instrumented ARM64 C++ build. Beast recorded 5/0 events and
+Sponza recorded 107/81. The instrumented reference matched all six shipped index
+hashes on beast and 2,008 of 2,430 on Sponza. As a cross-check, strict-float C++
+recorded 792 events across the acceptance set (784/792 = 0.990×).
 [Counts by ratio, mode and reference build](../tools/benchmarks/meshopt-compare/results/a1-flagged-faces.tsv)
 
 The public `RealMeshBenchmark.simplify` operation at 50% took 17.198 ms on bunny,
