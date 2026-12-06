@@ -44,6 +44,9 @@ public class MikkCompare {
                 var result = MeshPipeline.runOwned(mesh, Ops.mikkTangents());
                 System.out.printf("%s MikkTSpace crc32c=%08x%n",asset.getFileName(),
                     crc(result,result.attribute(TANGENT,0).rawFloatArrayOrNull()));
+                MeshPipeline.runOwned(result, new RepairGeneratedTangentsOp());
+                System.out.printf("%s repaired MikkTSpace crc32c=%08x%n",asset.getFileName(),
+                    crc(result,result.attribute(TANGENT,0).rawFloatArrayOrNull()));
             } else {
                 compare(args[0], asset, mesh, generatedUv);
             }
