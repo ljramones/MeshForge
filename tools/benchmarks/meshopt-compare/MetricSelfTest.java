@@ -25,6 +25,10 @@ public class MetricSelfTest {
         if (SurfaceMetrics.newBoundaryEdges(source, source) != 0
                 || SurfaceMetrics.newBoundaryEdges(source, new SurfaceMetrics.Surface(positions, new int[]{0,1,2}, normals, uv)) != 1)
             throw new AssertionError("opened diagonal");
+        var threeFacesOnDiagonal = new SurfaceMetrics.Surface(positions, new int[]{0,1,2, 0,2,3, 0,1,2}, normals, uv);
+        if (SurfaceMetrics.edgeChanges(source, threeFacesOnDiagonal).newNonManifold() != 1
+                || SurfaceMetrics.edgeChanges(threeFacesOnDiagonal, threeFacesOnDiagonal).newNonManifold() != 0)
+            throw new AssertionError("incidence three on the diagonal");
         int[] changed = indices.clone();
         changed[0] ^= 1;
         if (SurfaceMetrics.crc(source) == SurfaceMetrics.crc(new SurfaceMetrics.Surface(positions, changed, normals, uv)))

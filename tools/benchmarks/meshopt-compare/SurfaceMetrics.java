@@ -129,20 +129,33 @@ final class SurfaceMetrics {
         crc.update(value); crc.update(value>>>8); crc.update(value>>>16); crc.update(value>>>24);
     }
 
+    record EdgeChanges(int newBoundary, int newNonManifold) {}
+    private record EdgeSets(long[] boundary, long[] nonManifold) {}
+
     static int newBoundaryEdges(Surface source, Surface output) {
-        // Map positions into the same index space. A UV seam or compaction is not a crack.
+        return edgeChanges(source, output).newBoundary();
+    }
+
+    static EdgeChanges edgeChanges(Surface source, Surface output) {
+        // Compare undirected edges by position, including across attribute seams.
         Positions positions = new Positions(source.positions, output.positions);
-        long[] old = boundary(source.indices, positions.ids(0));
-        long[] now = boundary(output.indices, source.positions == output.positions ? positions.firstIds : positions.ids(1));
+        EdgeSets before = classifyEdges(source.indices, positions.ids(0));
+        int[] ids = source.positions == output.positions ? positions.firstIds : positions.ids(1);
+        EdgeSets after = classifyEdges(output.indices, ids);
+        return new EdgeChanges(newEdges(before.boundary, after.boundary),
+                newEdges(before.nonManifold, after.nonManifold));
+    }
+
+    private static int newEdges(long[] before, long[] after) {
         int missing = 0, j = 0;
-        for (long edge : now) {
-            while (j < old.length && old[j] < edge) ++j;
-            if (j == old.length || old[j] != edge) ++missing;
+        for (long edge : after) {
+            while (j < before.length && before[j] < edge) j++;
+            if (j == before.length || before[j] != edge) missing++;
         }
         return missing;
     }
 
-    private static long[] boundary(int[] indices, int[] ids) {
+    private static EdgeSets classifyEdges(int[] indices, int[] ids) {
         long[] edges = new long[indices.length];
         int n = 0;
         for (int i = 0; i < indices.length; i += 3) {
@@ -151,14 +164,19 @@ final class SurfaceMetrics {
             edges[n++] = edge(a,b); edges[n++] = edge(b,c); edges[n++] = edge(c,a);
         }
         Arrays.sort(edges, 0, n);
-        int out = 0;
+        int out = 0, singular = 0;
+        long[] nonManifold = new long[16];
         for (int i = 0; i < n;) {
             int j = i+1;
             while (j < n && edges[j] == edges[i]) ++j;
             if (j == i+1) edges[out++] = edges[i];
+            if (j-i > 2) {
+                if (singular == nonManifold.length) nonManifold = Arrays.copyOf(nonManifold, 2*singular);
+                nonManifold[singular++] = edges[i];
+            }
             i = j;
         }
-        return Arrays.copyOf(edges,out);
+        return new EdgeSets(Arrays.copyOf(edges,out), Arrays.copyOf(nonManifold,singular));
     }
 
     private static long edge(int a, int b) {

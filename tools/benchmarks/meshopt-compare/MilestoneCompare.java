@@ -199,8 +199,9 @@ public class MilestoneCompare {
                 output.indices().length/3,r.milliseconds,priorError+r.error);
             if (output.indices().length == 0) return base+"empty surface";
             var m = SurfaceMetrics.measure(source,output);
-            return base+String.format(Locale.ROOT,"hausdorff_max=%.7g hausdorff_rms=%.7g normal_degrees_rms=%.7g uv_rms=%.7g new_boundary_edges=%d crc32c=%08x",
-                m.max(),m.rms(),m.normalDegreesRms(),m.uvRms(),SurfaceMetrics.newBoundaryEdges(source,output),SurfaceMetrics.crc(output));
+            var edges = SurfaceMetrics.edgeChanges(source, output);
+            return base+String.format(Locale.ROOT,"hausdorff_max=%.7g hausdorff_rms=%.7g normal_degrees_rms=%.7g uv_rms=%.7g new_boundary_edges=%d new_nonmanifold_edges=%d crc32c=%08x",
+                m.max(),m.rms(),m.normalDegreesRms(),m.uvRms(),edges.newBoundary(),edges.newNonManifold(),SurfaceMetrics.crc(output));
         }
 
         void overdraw(Groups input) throws Exception {
