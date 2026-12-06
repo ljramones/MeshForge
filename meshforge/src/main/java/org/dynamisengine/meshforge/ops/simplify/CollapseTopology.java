@@ -126,6 +126,7 @@ final class CollapseTopology {
             int a = remap[nextVertex[e]], b = remap[prevVertex[e]];
             if (a == dst || b == dst || a == b) continue;
             if (flips(mesh.xyz, 3*a, 3*b, 3*src, 3*dst)) return true;
+            assert keepsWinding(mesh.xyz, 3*a, 3*b, 3*src, 3*dst) : "collapse reverses a surviving face";
             // MeshForge also retains a closed tetrahedral shell. Both surviving faces would coincide.
             if (offsets[src+1]-offsets[src] == 3 && offsets[dst+1]-offsets[dst] == 3) {
                 for (int j = offsets[dst]; j < offsets[dst+1]; j++)
@@ -133,6 +134,15 @@ final class CollapseTopology {
             }
         }
         return false;
+    }
+
+    // Independent double-precision orientation audit; the adjacent vertices already include
+    // every collapse accepted earlier in this pass. Enabled with Java assertions.
+    private static boolean keepsWinding(float[] p, int a, int b, int c, int d) {
+        double x = (double)p[b]-p[a], y = (double)p[b+1]-p[a+1], z = (double)p[b+2]-p[a+2];
+        double cx = (double)p[c]-p[a], cy = (double)p[c+1]-p[a+1], cz = (double)p[c+2]-p[a+2];
+        double dx = (double)p[d]-p[a], dy = (double)p[d+1]-p[a+1], dz = (double)p[d+2]-p[a+2];
+        return (y*cz-z*cy)*(y*dz-z*dy) + (z*cx-x*cz)*(z*dx-x*dz) + (x*cy-y*cx)*(x*dy-y*dx) > 0;
     }
 
     private static boolean flips(float[] p, int a, int b, int c, int d) {
