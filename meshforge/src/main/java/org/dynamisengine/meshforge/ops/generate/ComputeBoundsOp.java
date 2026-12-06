@@ -13,6 +13,9 @@ import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
  * Public class ComputeBoundsOp.
  */
 public final class ComputeBoundsOp implements MeshOp {
+    private static final DeformingBoundsOp DEFORMING =
+        new DeformingBoundsOp(java.util.List.of(), java.util.List.of());
+
     /**
      * Creates a bounds-generation operation.
      */
@@ -27,6 +30,8 @@ public final class ComputeBoundsOp implements MeshOp {
      * @return resulting value
      */
     public MeshData apply(MeshData mesh, MeshContext context) {
+        if (!mesh.morphTargets().isEmpty() || mesh.has(AttributeSemantic.WEIGHTS, 0))
+            return DEFORMING.apply(mesh, context);
         VertexAttributeView position = require(mesh, AttributeSemantic.POSITION, 0);
         float[] positions = requireFloat(position, "POSITION");
         int components = position.format().components();

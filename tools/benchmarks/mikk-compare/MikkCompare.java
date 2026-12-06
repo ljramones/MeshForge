@@ -1,3 +1,5 @@
+package org.dynamisengine.meshforge.bench;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -20,6 +22,13 @@ import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
 
 public class MikkCompare {
     public static void main(String[] args) throws Exception {
+        if (!args[0].equals("--crc") && args.length == 2 && args[1].equals("--time-grid")) {
+            for (int fork = 0; fork < 2; fork++) {
+                var grid = BenchmarkFixtures.createRichGrid(256, 256);
+                compare(args[0], Path.of("256x256-rich-grid"), grid, false, true);
+            }
+            return;
+        }
         boolean crcOnly = args[0].equals("--crc");
         for (int i = 1; i < args.length; i++) {
             Path asset = Path.of(args[i]);
@@ -49,7 +58,7 @@ public class MikkCompare {
                 System.out.printf("%s repaired MikkTSpace crc32c=%08x%n",asset.getFileName(),
                     crc(result,result.attribute(TANGENT,0).rawFloatArrayOrNull()));
             } else {
-                compare(args[0], asset, mesh, generatedUv);
+                compare(args[0], asset, mesh, generatedUv, false);
             }
         }
     }
@@ -89,14 +98,16 @@ public class MikkCompare {
         }
     }
 
-    private static void compare(String executable, Path asset, MeshData mesh, boolean generatedUv) throws Exception {
+    private static void compare(String executable, Path asset, MeshData mesh, boolean generatedUv, boolean timed) throws Exception {
         int[] source = mesh.indicesOrNull();
         int corners = source == null ? mesh.vertexCount() : source.length;
         Path input = Files.createTempFile("mikk-input-", ".bin");
         Path output = Files.createTempFile("mikk-output-", ".bin");
         try {
             writeInput(input, mesh, corners);
-            if (new ProcessBuilder(executable,input.toString(),output.toString()).inheritIO().start().waitFor() != 0)
+            var reference = new ProcessBuilder(executable, input.toString(), output.toString());
+            if (timed) reference.command().add("--time-grid");
+            if (reference.inheritIO().start().waitFor() != 0)
                 throw new IOException("Reference C failed on " + asset);
             if (Files.size(output) != 16L*corners) throw new IOException("Incomplete reference output");
             float[] authored = asset.getFileName().toString().equals("NormalTangentMirrorTest.glb")

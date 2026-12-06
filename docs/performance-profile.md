@@ -299,6 +299,7 @@ Times are milliseconds per operation.
 | Angle-weighted normals at 60° | 1.644 | 1.644 |
 | Area- and angle-weighted normals at 60° | 1.702 | 1.702 |
 | Raw MikkTSpace | 20.143 | 20.143 |
+| Upstream C MikkTSpace, same grid | 56.524 | Reference |
 | Fast Lengyel tangents | 1.104 | 1.123 |
 | Generated-frame repair | 0.404 | 0.404 |
 
@@ -307,6 +308,14 @@ a parallel fallback at every 32nd vertex before each invocation. Each row allows
 the existing synthetic gate tolerance of 15%. The historical Lengyel baseline
 follows the explicit fast operation. The full realtime preset generates MikkTSpace
 only for a mesh with UVs and missing tangents. [C comparison](../tools/benchmarks/mikk-compare/README.md)
+
+The C reference used the JMH rich-grid fixture directly (131,072 triangles)
+and Apple Clang 21.0.0 with `-O2 -ffp-contract=off`.
+Two fresh single-threaded processes averaged 56.418 and 56.631 ms/op on the M4
+Max under the shared lock. Each ran five 500 ms warmups and ten 800 ms
+measurements. The timer covers `genTangSpaceDefault` and in-memory corner writes.
+Java took 0.356× the C time. The comparison found zero component error and zero
+splits across all 393,216 corners in each run. [Timing command](../tools/benchmarks/mikk-compare/README.md)
 
 ## Phase A1 attribute-aware simplification
 
@@ -434,3 +443,21 @@ The public `RealMeshBenchmark.simplify` operation at 50% took 17.198 ms on bunny
 59.528 ms on the baseline dragon and 100.397 ms on welded RevitHouse (diagnostic).
 The M4 Max run used two forks with five warmups and ten measurements each. The
 fixture gates use the same 20% tolerance as the other real-mesh operations.
+### P3 skin preparation and deforming bounds
+
+The single-threaded JMH calibration used Temurin 25.0.4+7 on the M4 Max under
+the shared lock, with two forks, five warmups and ten measurements per fork.
+The fixture has 66,049 vertices, six positive influences split across two
+authored sets, and one position morph target.
+
+| Operation | Gate baseline (ms/op) | Tolerance |
+|---|---:|---:|
+| Four influences, renormalized float | 2.153 | 15% |
+| Four influences, exact-sum U8 | 2.453 | 15% |
+| Deforming AABB and sphere | 2.805 | 15% |
+
+Run `tools/benchmarks/meshopt-compare/spheres.sh` for the checked-in pose and morph
+fixtures. It tests the emitted U8 codes against independent float skinning at
+animation key times and midpoints, then compares both sphere fits on the same
+vertices, morph endpoints and supplied pose boxes. Pass `--geometry` followed by
+mesh paths for a comparison of the bind mesh and morphs alone.

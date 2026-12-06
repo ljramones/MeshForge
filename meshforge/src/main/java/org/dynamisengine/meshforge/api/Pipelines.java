@@ -16,16 +16,17 @@ import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
 /** Realtime preparation presets. Each preset returns independently editable geometry. */
 public final class Pipelines {
     /** Revision of the preparation and packing algorithms used in cooked asset stamps. */
-    public static final int BAKE_VERSION = 13;
+    public static final int BAKE_VERSION = 14;
 
     private Pipelines() {}
 
     enum Condition {
-        ALWAYS, MISSING_NORMAL, AUTHORED_TANGENT, UV_WITHOUT_TANGENT;
+        ALWAYS, MISSING_NORMAL, AUTHORED_TANGENT, UV_WITHOUT_TANGENT, SKINNED;
 
         boolean matches(MeshData mesh) {
             return switch (this) {
                 case ALWAYS -> true;
+                case SKINNED -> mesh.has(WEIGHTS, 0) || mesh.has(JOINTS, 0);
                 case MISSING_NORMAL -> !mesh.has(NORMAL, 0);
                 case AUTHORED_TANGENT -> mesh.has(TANGENT, 0);
                 case UV_WITHOUT_TANGENT -> !mesh.has(TANGENT, 0) && mesh.has(UV, 0);
@@ -49,13 +50,14 @@ public final class Pipelines {
     static final Step REPAIR = new Step(Condition.AUTHORED_TANGENT, new RepairTangentsOp());
     static final Step TANGENTS = new Step(Condition.UV_WITHOUT_TANGENT, Ops.mikkTangents());
     static final Step REPAIR_GENERATED = new Step(Condition.UV_WITHOUT_TANGENT, new RepairGeneratedTangentsOp());
+    static final Step SKIN = new Step(Condition.SKINNED, Ops.skinWeightsU8());
     static final Step BOUNDS = new Step(Ops.bounds());
     private static final List<Step> REALTIME = List.of(
-        VALIDATE, DEGENERATES, new Step(WeldVerticesOp.relativeToBounds(1e-6f)),
+        VALIDATE, SKIN, DEGENERATES, new Step(WeldVerticesOp.relativeToBounds(1e-6f)),
         new Step(Condition.MISSING_NORMAL, Ops.normals(60f)), REPAIR, TANGENTS, REPAIR_GENERATED,
         new Step(Ops.optimizeVertexCache()), BOUNDS);
-    static final List<Step> FAST = List.of(VALIDATE, DEGENERATES, SMOOTH_NORMALS, REPAIR, TANGENTS, REPAIR_GENERATED, BOUNDS);
-    static final List<Step> TRUSTED = List.of(SMOOTH_NORMALS, REPAIR, TANGENTS, REPAIR_GENERATED);
+    static final List<Step> FAST = List.of(VALIDATE, SKIN, DEGENERATES, SMOOTH_NORMALS, REPAIR, TANGENTS, REPAIR_GENERATED, BOUNDS);
+    static final List<Step> TRUSTED = List.of(SKIN, SMOOTH_NORMALS, REPAIR, TANGENTS, REPAIR_GENERATED);
 
     /** Includes the ordered conditions and configured identities of the actual realtime operations. */
     public static String realtimeIdentity() {

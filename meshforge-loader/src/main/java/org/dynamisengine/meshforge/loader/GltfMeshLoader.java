@@ -250,6 +250,21 @@ public final class GltfMeshLoader implements MeshFileLoader {
                     mesh.schema().format(key.semantic(), key.setIndex()).components());
             }
         }
+        var weightSets = inputs.keySet().stream().filter(k -> k.semantic() == AttributeSemantic.WEIGHTS)
+            .sorted(java.util.Comparator.comparingInt(AttributeKey::setIndex)).toList();
+        if (!weightSets.isEmpty()) {
+            if (weightSets.getFirst().setIndex() != 0) throw new IOException("Missing WEIGHTS_0");
+            float[][] weights = weightSets.stream().map(k -> mesh.attribute(k).rawFloatArrayOrNull()).toArray(float[][]::new);
+            for (int v = 0; v < vertexCount; v++) {
+                int p = v * 4;
+                double sum = 0;
+                for (float[] set : weights) for (int k = 0; k < 4; k++) sum += set[p+k];
+                if (sum == 0) weights[0][p] = 1;
+                else if (sum != 1) {
+                    for (float[] set : weights) for (int k = 0; k < 4; k++) set[p+k] = (float)(set[p+k] / sum);
+                }
+            }
+        }
         mesh.setMorphTargets(readMorphTargets(doc, primitiveRef, vertexCount));
 
         return mesh;
@@ -372,29 +387,13 @@ public final class GltfMeshLoader implements MeshFileLoader {
         }
         int type = accessor.componentType();
         if (type != 5126 && type != 5121 && type != 5123) throw new IOException("Unsupported WEIGHTS component type");
-        var view = mesh.attribute(AttributeSemantic.WEIGHTS, set);
+        var output = mesh.attribute(AttributeSemantic.WEIGHTS, set).rawFloatArrayOrNull();
         for (int i = 0; i < accessor.count(); i++) {
-            float w0 = accessor.getFloat(i, 0);
-            float w1 = accessor.getFloat(i, 1);
-            float w2 = accessor.getFloat(i, 2);
-            float w3 = accessor.getFloat(i, 3);
-            float sum = w0 + w1 + w2 + w3;
-            if (sum > 1.0e-8f) {
-                float inv = 1.0f / sum;
-                w0 *= inv;
-                w1 *= inv;
-                w2 *= inv;
-                w3 *= inv;
-            } else {
-                w0 = 1.0f;
-                w1 = 0.0f;
-                w2 = 0.0f;
-                w3 = 0.0f;
+            for (int k = 0; k < 4; k++) {
+                float w = accessor.getFloat(i, k);
+                if (!Float.isFinite(w) || w < 0) throw new IOException("Invalid WEIGHTS_" + set + " at vertex " + i);
+                output[4*i+k] = w;
             }
-            view.setFloat(i, 0, w0);
-            view.setFloat(i, 1, w1);
-            view.setFloat(i, 2, w2);
-            view.setFloat(i, 3, w3);
         }
     }
 

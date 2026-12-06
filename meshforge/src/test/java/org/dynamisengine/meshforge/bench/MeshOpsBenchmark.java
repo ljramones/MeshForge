@@ -77,6 +77,42 @@ public class MeshOpsBenchmark {
     }
 
     @State(Scope.Thread)
+    public static class DeformationState {
+        MeshData mesh;
+
+        @Setup(Level.Trial)
+        public void setup() {
+            mesh = BenchmarkFixtures.createRichGrid(256, 256);
+            var joints = mesh.addAttribute(AttributeSemantic.JOINTS, 1,
+                org.dynamisengine.meshforge.core.attr.VertexFormat.I32x4);
+            var weights = mesh.addAttribute(AttributeSemantic.WEIGHTS, 1,
+                org.dynamisengine.meshforge.core.attr.VertexFormat.F32x4);
+            float[] deltas = new float[3 * mesh.vertexCount()];
+            for (int v = 0; v < mesh.vertexCount(); v++) {
+                for (int k = 0; k < 4; k++) joints.setInt(v, k, 2 + k);
+                weights.set4f(v, .2f, .15f, .1f, .05f);
+                deltas[3*v + 2] = (v % 257) / 256f;
+            }
+            mesh.addMorphTarget(new org.dynamisengine.meshforge.core.mesh.MorphTarget("lift", deltas, null, null));
+        }
+    }
+
+    @Benchmark
+    public void skinWeightsU8(DeformationState state, Blackhole bh) {
+        bh.consume(MeshPipeline.runOwned(state.mesh, Ops.skinWeightsU8()));
+    }
+
+    @Benchmark
+    public void skinWeightsFloat(DeformationState state, Blackhole bh) {
+        bh.consume(MeshPipeline.runOwned(state.mesh, Ops.skinWeightsFloat()));
+    }
+
+    @Benchmark
+    public void deformingBounds(DeformationState state, Blackhole bh) {
+        bh.consume(MeshPipeline.runOwned(state.mesh, Ops.bounds()).boundsOrNull());
+    }
+
+    @State(Scope.Thread)
     public static class GeneratedRepairState {
         MeshData working;
         float[] tangents;

@@ -251,6 +251,33 @@ class GltfMeshLoaderTest {
     }
 
     @Test
+    void normalizesAcrossAllSkinSetsAndZeroFillsAbsentSecondarySets(@TempDir Path dir) throws Exception {
+        byte[] position = floatVec3Bytes(0,0,0, 1,0,0, 0,1,0);
+        byte[] joints = u8Vec4Bytes(0,1,2,3, 0,1,2,3, 0,1,2,3);
+        byte[] first = floatVec4Bytes(1,1,0,0, 1,0,0,0, 0,0,0,0);
+        byte[] second = floatVec4Bytes(6,0,0,0, 0,0,0,0, 0,0,0,0);
+        byte[] bin = concat(concat(position, joints), concat(first, second));
+        var file = Files.writeString(dir.resolve("sets.gltf"), """
+            {"asset":{"version":"2.0"},"buffers":[{"byteLength":144,"uri":"data:application/octet-stream;base64,%s"}],
+             "bufferViews":[{"buffer":0,"byteLength":144}],
+             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+                          {"bufferView":0,"byteOffset":36,"componentType":5121,"count":3,"type":"VEC4"},
+                          {"bufferView":0,"byteOffset":48,"componentType":5126,"count":3,"type":"VEC4"},
+                          {"bufferView":0,"byteOffset":96,"componentType":5126,"count":3,"type":"VEC4"}],
+             "skins":[{"joints":[0,1,2,3]}],"meshes":[{"primitives":[
+               {"skin":0,"attributes":{"POSITION":0,"WEIGHTS_1":3,"JOINTS_1":1,"JOINTS_0":1,"WEIGHTS_0":2}},
+               {"skin":0,"attributes":{"POSITION":0,"JOINTS_0":1,"WEIGHTS_0":2}}]}]}
+            """.formatted(Base64.getEncoder().encodeToString(bin)));
+        var mesh = MeshLoaders.defaults().load(file);
+        var primary = mesh.attribute(AttributeSemantic.WEIGHTS, 0);
+        var secondary = mesh.attribute(AttributeSemantic.WEIGHTS, 1);
+        assertEquals(.125f, primary.getFloat(0, 0));
+        assertEquals(.75f, secondary.getFloat(0, 0));
+        assertEquals(1f, primary.getFloat(2, 0));
+        for (int v = 1; v < 6; v++) assertEquals(0, secondary.getFloat(v, 0));
+    }
+
+    @Test
     void rejectsJointIndicesOutsideSkinJointCount(@TempDir Path tempDir) throws Exception {
         byte[] positions = floatVec3Bytes(0f, 0f, 0f);
         byte[] joints = u8Vec4Bytes(0, 1, 2, 4);

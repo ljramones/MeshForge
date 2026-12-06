@@ -10,6 +10,14 @@ tools/benchmarks/mikk-compare/run.sh fixtures/holodeck/holodeck.obj fixtures/spo
 python3 tools/benchmarks/meshopt-compare/determinism.py -- tools/benchmarks/mikk-compare/run.sh --crc fixtures/baseline/beast.obj
 ```
 
+Run `tools/benchmarks/mikk-compare/run.sh --time-grid` under the shared benchmark
+lock to time C on the exact 256 × 256 rich grid from `MeshOpsBenchmark`. Each of
+two fresh processes runs five 500 ms warmups and ten 800 ms measurements. The
+reported ms/op is the mean of the ten iteration means. Average the two process
+results for comparison with JMH. The reference writes frames to memory inside
+the timed call. The runner reads the mesh, writes the result file and compares
+every corner with Java outside that interval.
+
 Pass the paths from `tools/corpus/fetch.sh --list-a` to compare all fourteen
 acceptance meshes. Both implementations receive the same positions, normals, UVs
 and triangle order. RevitHouse uses the corpus epsilon weld. For assets missing

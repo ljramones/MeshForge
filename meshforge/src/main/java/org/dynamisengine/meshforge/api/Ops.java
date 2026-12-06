@@ -3,7 +3,12 @@ package org.dynamisengine.meshforge.api;
 import org.dynamisengine.meshforge.ops.optimize.OptimizeVertexCacheOp;
 import org.dynamisengine.meshforge.ops.optimize.ClusterizeMeshletsOp;
 import org.dynamisengine.meshforge.ops.optimize.OptimizeMeshletOrderOp;
+import java.util.List;
+import org.dynamisengine.meshforge.core.bounds.Aabbf;
+import org.dynamisengine.meshforge.core.bounds.MorphWeightRange;
 import org.dynamisengine.meshforge.ops.generate.ComputeBoundsOp;
+import org.dynamisengine.meshforge.ops.generate.DeformingBoundsOp;
+import org.dynamisengine.meshforge.ops.modify.SkinWeightsOp;
 import org.dynamisengine.meshforge.ops.generate.RecalculateNormalsOp;
 import org.dynamisengine.meshforge.ops.generate.NormalWeighting;
 import org.dynamisengine.meshforge.ops.generate.MikkTangentsOp;
@@ -76,6 +81,22 @@ public final class Ops {
      */
     public static MeshOp bounds() {
         return new ComputeBoundsOp();
+    }
+
+    /** Fit a tight sphere to the geometry, morph ranges and mesh-local posed boxes.
+     * An empty range list uses [0,1] independently for every target. */
+    public static MeshOp deformingBounds(List<MorphWeightRange> ranges, List<Aabbf> poseEnvelopes) {
+        return new DeformingBoundsOp(ranges, poseEnvelopes);
+    }
+
+    /** Limit to four joints and encode exact U8 units in the float authoring channel. */
+    public static MeshOp skinWeightsU8() {
+        return new SkinWeightsOp(true);
+    }
+
+    /** Limit to four joints and retain renormalized float precision. */
+    public static MeshOp skinWeightsFloat() {
+        return new SkinWeightsOp(false);
     }
 
     /**

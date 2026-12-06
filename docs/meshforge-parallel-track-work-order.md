@@ -85,12 +85,14 @@ Milestone B depends on this phase, so it goes first.
 
 As defined in the roadmap. Settled details:
 - **ANIM-1:**
-  - the default influence limit is 4, with 8 available;
-  - quantize to U8 or U16 with exact-sum rounding (largest remainder);
-  - palette splitting is opt-in.
+  - retain four influences and renormalize, with float and largest-remainder U8 paths;
+  - U8 weights sum to 255. After limiting and quantization, the maximum vertex displacement
+    on Khronos skin poses is at most 0.5% of the bind-pose bounding-box diagonal relative
+    to unlimited float skinning;
+  - eight influences, U16 weights and bone-palette splitting wait until a consumer needs them.
 - **ANIM-3:**
   - tight spheres with Vectrix's `BoundingVolumesf`;
-  - morph extents included;
+  - include simultaneous independent morph weights in [0, 1] by default, with caller-supplied per-target ranges;
   - skinned-pose envelopes are a parameter the caller supplies. Animis produces them later.
 - **Acceptance.** Apply the roadmap checks for ANIM-1 and ANIM-3. Compare the bounding
   spheres against meshoptimizer's `computeSphereBounds` in `meshopt-compare`.
@@ -143,6 +145,6 @@ Milestone C's clusters, so they stay on Codex 1's path.
 |---|---|---|---|---|
 | P1 | Restructure Phase 13, D5a | [DynamisGltf #2](https://github.com/ljramones/DynamisGltf/pull/2), [Animis #3](https://github.com/ljramones/animis/pull/3), [MeshForge #32](https://github.com/ljramones/MeshForge/pull/32) | See linked merge records | [DynamisGltf 1.0.0](https://github.com/ljramones/DynamisGltf/releases/tag/v1.0.0), SHA-256 `6c239ee7862b53bf3b43cc148c55f2c6e20c10a9f54e7791ac6ef855c2c94468`. All three A0 import CRCs matched. |
 | P2 | NRM-1, TAN-1 | [MeshForge #37](https://github.com/ljramones/MeshForge/pull/37) | See linked merge record | Bake 13. Reference parity on the 14 acceptance meshes and three additional fixtures. MirrorTest 15,720/15,720. |
-| P3 | ANIM-1, ANIM-3 | | | |
+| P3 | ANIM-1, ANIM-3 | [MeshForge #38](https://github.com/ljramones/MeshForge/pull/38) | See linked merge record | Bake 14. Four influences, exact-sum U8 and float weights. Independent morph ranges and caller-supplied pose envelopes. |
 | P4 | STRM-2, ING-1 | | | |
 | P5 | Report | | | |

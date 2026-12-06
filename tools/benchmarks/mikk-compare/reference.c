@@ -1,10 +1,12 @@
 /* Independent runner for the unmodified upstream MikkTSpace reference.
  * Input and output are native-order 32-bit words written by MikkCompare.java. */
+#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 #include <limits.h>
+#include <time.h>
 #include "mikktspace.h"
 
 typedef struct {
@@ -12,6 +14,7 @@ typedef struct {
     uint32_t *indices;
     float *vertices;
     FILE *output;
+    float *frames;
 } Mesh;
 
 static Mesh *mesh(const SMikkTSpaceContext *context) { return context->m_pUserData; }
@@ -39,8 +42,38 @@ static void tangent(const SMikkTSpaceContext *ctx, const float xyz[], float sign
     if (fwrite(frame, sizeof(float), 4, mesh(ctx)->output) != 4) exit(1);
 }
 
+/* Store complete frames in the timed path. File I/O takes place outside the clock. */
+static void bufferedTangent(const SMikkTSpaceContext *ctx, const float xyz[], float sign, int face, int corner) {
+    float *frame = mesh(ctx)->frames + ((size_t)face * 3 + corner) * 4;
+    memcpy(frame, xyz, 3 * sizeof(float));
+    frame[3] = -sign;
+}
+
+static double seconds(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) exit(1);
+    return (double)t.tv_sec + t.tv_nsec * 1e-9;
+}
+
+static int timeGrid(SMikkTSpaceContext *ctx) {
+    double sum = 0;
+    for (int iteration = 0; iteration < 15; iteration++) {
+        int runs = 0;
+        double start = seconds(), elapsed;
+        do {
+            if (!genTangSpaceDefault(ctx)) return 0;
+            ++runs;
+            elapsed = seconds() - start;
+        } while (elapsed < (iteration < 5 ? 0.5 : 0.8));
+        if (iteration >= 5) sum += 1000 * elapsed / runs;
+    }
+    printf("C reference mean %.6f ms/op (10 measurements)\n", sum / 10);
+    return 1;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 3) return 1;
+    int timed = argc == 4 && strcmp(argv[3], "--time-grid") == 0;
+    if (!timed && argc != 3) return 1;
     FILE *input = fopen(argv[1], "rb");
     Mesh data = {0};
     uint32_t count;
@@ -56,7 +89,16 @@ int main(int argc, char **argv) {
     if (!data.output) return 1;
     SMikkTSpaceInterface callbacks = {faces, corners, position, normal, uv, tangent, NULL};
     SMikkTSpaceContext ctx = {&callbacks, &data};
-    int ok = genTangSpaceDefault(&ctx);
+    int ok;
+    if (timed) {
+        data.frames = calloc(data.corners, 4 * sizeof(float));
+        if (!data.frames) return 1;
+        callbacks.m_setTSpaceBasic = bufferedTangent;
+        ok = timeGrid(&ctx) && fwrite(data.frames, 4 * sizeof(float), data.corners, data.output) == data.corners;
+        free(data.frames);
+    } else {
+        ok = genTangSpaceDefault(&ctx);
+    }
     free(data.vertices);
     free(data.indices);
     return fclose(data.output) == 0 && ok ? 0 : 1;
