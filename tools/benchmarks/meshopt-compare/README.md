@@ -139,3 +139,20 @@ disconnected final triangle goes through the component pruner, which respects ex
 locks and the component diameter in the caller's error budget. The package-private
 pass observer and the native sheet goldens in `SimplifierPassTest` exercise the
 scheduler independently of corpus downloads.
+
+For the 50% sphere parity check, apply the same sparse, unlimited-error trace to
+`sphere-1m.ply`. Write the surviving **original** indices as little-endian uint32
+and compare the buffers directly. Both the positions-only and the five-component
+mode end with 1,500,000 indices. [Expected pass counts and SHA-256s](../../../docs/performance-profile.md#a1-strict-float-sphere-check-and-revised-parity-gates)
+
+The optional final observer on the package-private `MeshSimplifier.simplify`
+receives the number of flagged surviving faces for each accepted collapse having
+one or more flags. Sum its values across an entire material run. For an independent
+C++ measurement, observe immediately after the lock and flip checks in
+`performEdgeCollapses`, before updating the remap. In the welded one-ring of the
+source, map the two neighbours through the current pass remap. Exclude faces that
+collapse or had zero source area. Compute both cross products from the original
+positions (through `sparse_remap`) in double precision with FP contraction off
+and count nonpositive normal dot products. Keep the simplifier’s own build flags
+for selection. Compare each instrumented native output against the shipped binary;
+the evidence records how many material index hashes match.

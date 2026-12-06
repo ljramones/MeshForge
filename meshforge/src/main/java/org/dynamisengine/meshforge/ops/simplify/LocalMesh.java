@@ -6,7 +6,7 @@ import java.util.Arrays;
 final class LocalMesh {
     final int[] indices, original, position, sibling;
     final float[] xyz, values;
-    final float[] sourcePositions; // Original coordinates for the assertion-only orientation audit.
+    final float[] sourcePositions; // Original coordinates for the optional source-space orientation audit.
     final byte[] flags;
     final int vertices, width;
     final float extent;

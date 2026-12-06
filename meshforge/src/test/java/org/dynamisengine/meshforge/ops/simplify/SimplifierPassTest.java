@@ -36,6 +36,22 @@ class SimplifierPassTest {
         for (int i = 0; i < 12; i++) assertEquals(i+12, output[i]);
     }
 
+    @Test void windingAuditCountsEachSurvivingFaceWithAReversedOrZeroNormal() {
+        // Moving 0 below the x axis reverses the first two faces. The third is
+        // already collinear, and the last disappears because it contains the target.
+        float[] positions = {0,1,0, -1,0,0, 0,0,0, 1,0,0, 0,2,0, 0,-1,0};
+        int[] faces = {0,1,2, 0,2,3, 0,2,4, 0,5,1};
+        var mesh = new LocalMesh(faces, 0, faces.length, positions, null, null, null);
+        var topology = new CollapseTopology(mesh, false);
+        topology.adjacency(true);
+        int[] identity = {0,1,2,3,4,5};
+        assertEquals(2, topology.flaggedFaces(0, 5, identity));
+        // The second vertex of each of the first two faces has already moved
+        // to the target in this pass, so both faces disappear.
+        int[] remap = {0,1,5,3,4,5};
+        assertEquals(0, topology.flaggedFaces(0, 5, remap));
+    }
+
     private static void compareSheet(boolean weighted, List<Integer> expectedPasses, int expectedHash) {
         int width = 17, height = 13;
         float[] positions = new float[3*width*height];
@@ -65,7 +81,7 @@ class SimplifierPassTest {
         var limits = new SimplifyOptions.Constraints(Float.MAX_VALUE, false, false, false);
         var reduced = MeshSimplifier.simplify(result, faces, 0, faces.length, positions,
                 weighted ? attributes : null, weighted ? new float[]{1,1,1,1,1} : null,
-                null, 38*3, limits, passes::add);
+                null, 38*3, limits, passes::add, null);
         assertEquals(expectedPasses, passes);
         int hash = 0x811c9dc5;
         for (int i = 0; i < reduced.indexCount(); i++) hash = (hash ^ result[i])*16777619;

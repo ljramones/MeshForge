@@ -142,22 +142,21 @@ final class CollapseTopology {
         return false;
     }
 
-    boolean keepsSourceWinding(int src, int dst, int[] remap) {
+    int flaggedFaces(int src, int dst, int[] remap) {
+        int count = 0;
         for (int e = offsets[src]; e < offsets[src+1]; e++) {
             int a = remap[nextVertex[e]], b = remap[prevVertex[e]];
             if (a == dst || b == dst || a == b) continue;
             if (!keepsWinding(mesh.sourcePositions, 3*mesh.original[a], 3*mesh.original[b],
                     3*mesh.original[src], 3*mesh.original[dst])) {
-                throw new AssertionError("collapse " + mesh.original[src] + " -> " + mesh.original[dst]
-                        + " reverses or flattens face opposite " + mesh.original[a] + ", " + mesh.original[b]);
+                count++;
             }
         }
-        return true;
+        return count;
     }
 
     // Check the original positions: normalization can round away the height of a sliver.
-    // The adjacent vertices already include
-    // every collapse accepted earlier in this pass. Enabled with Java assertions.
+    // The adjacent vertices include every earlier collapse in this pass.
     private static boolean keepsWinding(float[] p, int a, int b, int c, int d) {
         double x = (double)p[b]-p[a], y = (double)p[b+1]-p[a+1], z = (double)p[b+2]-p[a+2];
         double cx = (double)p[c]-p[a], cy = (double)p[c+1]-p[a+1], cz = (double)p[c+2]-p[a+2];

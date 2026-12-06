@@ -388,3 +388,40 @@ main thread contributed 1,300 execution samples. Candidate selection and ranking
 accounted for 386 leaf samples (29.7%), constructing attribute quadrics for 146
 (11.2%), and evaluating attribute error for 127 (9.8%). No new performance baseline
 was installed for this draft. A1 stopped at the full-corpus review.
+
+### A1 strict-float sphere check and revised parity gates
+
+The 50% sphere check used the generated 1,000,000-triangle PLY in sparse mode, with
+unlocked borders and pruning off. Each library received the same positions and indices;
+the attribute run also supplied three normal components and UV0 with unit weights.
+The C++ reference was the LWJGL 3.4.1 source compiled with
+`clang++ -O2 -ffp-contract=off`. Each pass count matched, and a byte comparison of
+all 1,500,000 little-endian output indices passed in both modes.
+
+| Mode | Triangles after each pass, same in Java and strict C++ | SHA-256 of each final index buffer |
+|---|---|---|
+| Positions | 769720, 662322, 594038, 549278, 522560, 509792, 503582, 500000 | `c79aff2428dfd8a96b5822ba93f2f9e366872988652396bc534f2ef43bb2a7be` |
+| Normals and UV0 | 784240, 663616, 588330, 540186, 517866, 500000 | `a526569851b3054d66a914e0463e8d55d3d409063e7fcfcfae9de6d043ea9f0a` |
+
+Identical source and output triangles give identical sampled distances. The original
+1.60× sphere RMS gap was against the shipped ARM64 binary, whose contracting
+floating-point arithmetic selects a different collapse order. Over the 60 paired
+rows, the geometric means of the Java/native ratios are **0.992838× maximum
+Hausdorff**, **0.976445× RMS Hausdorff** and **1.950913× time**. The respective
+owner limits are 1.05×, 1.05× and 2×. [All paired measurements](../tools/benchmarks/meshopt-compare/results/a1-simplify.tsv)
+
+For the per-mesh topology gates, sum the counts across the acceptance ratios and
+applicable attribute modes. Four endpoint-count comparisons exceed 1.1× against
+the shipped binary. Dragon PLY has 47 new boundaries against 37. Cow, teapot and
+ToyCar have 3/2, 3/1 and 44/38 newly non-manifold edges respectively.
+[Per-mesh counts](../tools/benchmarks/meshopt-compare/results/a1-topology-by-mesh.tsv)
+
+The flagged-face observer counts every accepted-collapse event that reverses or
+flattens a surviving face in original coordinates. The original fail-fast audit
+counted affected material runs. The instrumented ARM64 C++ build has two per-mesh
+exceptions: beast at 5/0 and Sponza at 107/81 (Java/reference). All six beast
+index hashes matched the shipped binary. On Sponza, 2,008 of 2,430 material-run
+hashes matched, so 81 is the instrumented build’s count. The strict-float C++
+build provides a second comparison: all 14 per-mesh flagged-face counts meet the
+limit against that build. The face observer does not change which edges collapse.
+[Counts by ratio, mode and reference build](../tools/benchmarks/meshopt-compare/results/a1-flagged-faces.tsv)

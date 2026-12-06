@@ -1,0 +1,15 @@
+asset	java_new_boundary	lwjgl_new_boundary	java_new_nonmanifold	lwjgl_new_nonmanifold	java_flagged_faces	strict_cpp_flagged_faces	arm_cpp_flagged_faces	arm_ranges_matching_lwjgl_index_hash	total_material_runs
+RevitHouse.obj	14708	13912	5047	4965	15	22	21	1332	1332
+beast.obj	0	0	35	41	5	5	0	6	6
+cow.obj	0	0	3	2	0	0	0	3	3
+lucy.obj	0	0	7	9	0	0	0	3	3
+nefertiti.obj	0	0	17	18	0	0	0	3	3
+stanford-bunny.obj	108	106	0	0	0	0	3	3	3
+suzanne.obj	48	48	1	1	0	0	0	6	6
+teapot.obj	83	78	3	1	0	0	0	3	3
+xyzrgb_dragon.obj	0	0	22	28	0	0	0	3	3
+dragon.ply	47	37	522	537	83	83	98	3	3
+NewSponza_Main_glTF_003.gltf	107239	104721	3161	3326	107	108	81	2008	2430
+ToyCar.glb	3567	3549	44	38	8	8	8	12	18
+ABeautifulGame.glb	0	0	285	302	517	517	642	189	294
+sphere-1m.ply	0	0	30	35	49	49	65	3	6

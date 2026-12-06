@@ -25,13 +25,13 @@ public final class MeshSimplifier {
     public static Result simplify(int[] output, int[] indices, int first, int count, float[] positions,
                                   float[] attributes, float[] weights, byte[] flags, int target,
                                   SimplifyOptions.Constraints limits) {
-        return simplify(output, indices, first, count, positions, attributes, weights, flags, target, limits, null);
+        return simplify(output, indices, first, count, positions, attributes, weights, flags, target, limits, null, null);
     }
 
-    // Optional pass trace for comparison with the tagged reference implementation.
+    // Optional observers for reference comparisons. Production calls bypass both diagnostics.
     static Result simplify(int[] output, int[] indices, int first, int count, float[] positions,
                            float[] attributes, float[] weights, byte[] flags, int target,
-                           SimplifyOptions.Constraints limits, IntConsumer trace) {
+                           SimplifyOptions.Constraints limits, IntConsumer trace, IntConsumer flaggedFaces) {
         Objects.requireNonNull(limits);
         Objects.checkFromIndexSize(first,count,indices.length);
         if (first % 3 != 0 || count % 3 != 0 || target < 0 || target > count || target % 3 != 0
@@ -51,7 +51,7 @@ public final class MeshSimplifier {
             var topology = new CollapseTopology(m, limits.lockBorder());
             var passes = new Passes(m,topology,budget*budget);
             while (m.size > target) {
-                if (!passes.contract(target)) {
+                if (!passes.contract(target, flaggedFaces)) {
                     double pruned = limits.prune() ? ComponentPruner.prune(m,topology,target,budget*budget,limits.lockBorder()) : -1;
                     if (pruned < 0) {
                         reason = passes.overBudget ? StopReason.ERROR_LIMIT : StopReason.TOPOLOGY;
@@ -94,7 +94,7 @@ public final class MeshSimplifier {
             order = new int[m.size];
         }
 
-        boolean contract(int target) {
+        boolean contract(int target, IntConsumer flaggedFaces) {
             topology.adjacency(true);
             length = 0;
             overBudget = false;
@@ -126,7 +126,10 @@ public final class MeshSimplifier {
                     edgeGoal++;
                     continue;
                 }
-                assert topology.keepsSourceWinding(ra, rb, remap);
+                if (flaggedFaces != null) {
+                    int flagged = topology.flaggedFaces(ra, rb, remap);
+                    if (flagged != 0) flaggedFaces.accept(flagged);
+                }
                 remap[a] = b;
                 if (topology.kind[a] == CollapseTopology.SEAM)
                     remap[m.sibling[a]] = topology.seamTarget(a, b);
