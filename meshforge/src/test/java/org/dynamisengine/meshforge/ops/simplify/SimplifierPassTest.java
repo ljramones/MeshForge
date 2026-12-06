@@ -17,6 +17,25 @@ class SimplifierPassTest {
         compareSheet(true, List.of(258, 152, 88, 57, 39, 37), 0x715e0442);
     }
 
+    @Test void lockingBordersStillAllowsPruningAClosedSplitShell() {
+        float[] corners = {0,0,0, 1,0,0, 0,1,0, 0,0,1};
+        int[] tetrahedron = {0,1,2, 0,3,1, 1,3,2, 2,3,0};
+        float[] positions = new float[2*12*3];
+        int[] faces = new int[24];
+        for (int i = 0; i < faces.length; i++) {
+            faces[i] = i; // Three distinct wedges at each corner, zero geometric border edges.
+            int corner = tetrahedron[i%12];
+            for (int k = 0; k < 3; k++) {
+                positions[3*i+k] = i < 12 ? corners[3*corner+k]*.01f : 2+corners[3*corner+k];
+            }
+        }
+        int[] output = new int[faces.length];
+        var result = MeshSimplifier.simplify(output, faces, 0, faces.length, positions, null, null, null,
+                12, new SimplifyOptions.Constraints(.02f, true, true, true));
+        assertEquals(12, result.indexCount());
+        for (int i = 0; i < 12; i++) assertEquals(i+12, output[i]);
+    }
+
     private static void compareSheet(boolean weighted, List<Integer> expectedPasses, int expectedHash) {
         int width = 17, height = 13;
         float[] positions = new float[3*width*height];

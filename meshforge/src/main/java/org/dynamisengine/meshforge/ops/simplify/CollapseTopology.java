@@ -67,6 +67,11 @@ final class CollapseTopology {
 
     int point(int corner) { return mesh.position[mesh.indices[corner]]; }
 
+    boolean onOpenEdge(int corner) {
+        int nextCorner = corner % 3 == 2 ? corner-2 : corner+1;
+        return !hasEdge(point(nextCorner), point(corner));
+    }
+
     void adjacency(boolean welded) {
         Arrays.fill(offsets, 0);
         for (int i = 0; i < mesh.size; i++) offsets[(welded ? point(i) : mesh.indices[i]) + 1]++;
