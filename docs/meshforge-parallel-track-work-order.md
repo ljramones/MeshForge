@@ -123,8 +123,9 @@ consumer. Codex 1 records their deferral in the roadmap.
     that malformed streams produce a controlled error.
 
 **ING-1:**
-- `gltfpack -cc` output of the corpus's glTF files loads to the same `MeshData` as the
-  uncompressed sources.
+- For each corpus glTF, compare a DynamisGltf load of its `gltfpack -cc` file with a
+  load of native meshoptimizer v1.0's expansion of that exact file. Require exact
+  `MeshData` equality. Report the authored-source CRC separately because gltfpack rewrites geometry.
 - `gltfpack` runs only in `tools/`.
 
 **Release:** DynamisGltf 1.1.0, bundling `dynamis-gltf` and `dynamis-meshopt-codec`.
