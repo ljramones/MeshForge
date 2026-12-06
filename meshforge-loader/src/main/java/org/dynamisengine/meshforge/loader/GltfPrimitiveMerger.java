@@ -90,7 +90,7 @@ final class GltfPrimitiveMerger {
                 part.fillFlatNormals(merged, firstVertex);
             }
             if (part.unique()) for (var key : formats.keySet()) {
-                if (key.semantic() == AttributeSemantic.WEIGHTS && !mesh.has(key)) {
+                if (key.semantic() == AttributeSemantic.WEIGHTS && key.setIndex() == 0 && !mesh.has(key)) {
                     var weights = merged.attribute(key);
                     for (int i = 0; i < part.vertexCount(); i++) weights.setFloat(firstVertex + i, 0, 1f);
                 }

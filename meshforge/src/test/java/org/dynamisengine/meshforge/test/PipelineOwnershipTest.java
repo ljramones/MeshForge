@@ -151,15 +151,18 @@ class PipelineOwnershipTest {
     @Test
     void realtimeIdentityDescribesSelectedOpsInOrderForEveryAttributeCombination() {
         var declared = Pipelines.realtimeIdentity().split(";");
-        for (int flags = 0; flags < 8; flags++) {
+        for (int flags = 0; flags < 16; flags++) {
             boolean normals = (flags & 1) != 0, tangents = (flags & 2) != 0, uv = (flags & 4) != 0;
             var schema = VertexSchema.builder().add(POSITION, VertexFormat.F32x3);
             if (normals) schema.add(NORMAL, VertexFormat.F32x3);
             if (tangents) schema.add(TANGENT, VertexFormat.F32x4);
             if (uv) schema.add(UV, VertexFormat.F32x2);
+            boolean skinned = (flags & 8) != 0;
+            if (skinned) schema.add(JOINTS, VertexFormat.I32x4).add(WEIGHTS, VertexFormat.F32x4);
             var input = new MeshData(schema.build(), 0);
             var fromIdentity = Arrays.stream(declared).map(s -> s.split(":", 2)).filter(parts -> switch (parts[0]) {
                 case "ALWAYS" -> true;
+                case "SKINNED" -> skinned;
                 case "MISSING_NORMAL" -> !normals;
                 case "AUTHORED_TANGENT" -> tangents;
                 case "UV_WITHOUT_TANGENT" -> uv && !tangents;

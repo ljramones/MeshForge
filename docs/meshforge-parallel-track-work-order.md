@@ -85,12 +85,14 @@ Milestone B depends on this phase, so it goes first.
 
 As defined in the roadmap. Settled details:
 - **ANIM-1:**
-  - the default influence limit is 4, with 8 available;
-  - quantize to U8 or U16 with exact-sum rounding (largest remainder);
-  - palette splitting is opt-in.
+  - retain four influences and renormalize, with float and largest-remainder U8 paths;
+  - U8 weights sum to 255. After limiting and quantization, the maximum vertex displacement
+    on Khronos skin poses is at most 0.5% of the bind-pose bounding-box diagonal relative
+    to unlimited float skinning;
+  - eight influences, U16 weights and bone-palette splitting wait until a consumer needs them.
 - **ANIM-3:**
   - tight spheres with Vectrix's `BoundingVolumesf`;
-  - morph extents included;
+  - include simultaneous independent morph weights in [0, 1] by default, with caller-supplied per-target ranges;
   - skinned-pose envelopes are a parameter the caller supplies. Animis produces them later.
 - **Acceptance.** Apply the roadmap checks for ANIM-1 and ANIM-3. Compare the bounding
   spheres against meshoptimizer's `computeSphereBounds` in `meshopt-compare`.

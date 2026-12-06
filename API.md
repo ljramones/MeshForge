@@ -145,6 +145,21 @@ When a parallel or zero direction has no projection, the presets use the first u
 triangle’s UV derivative, falling back to a perpendicular axis. They preserve authored handedness.
 Call `Ops.validate()` on the input to diagnose non-orthogonal authored frames before preparation.
 
+### Skin preparation and deforming bounds
+
+Both realtime presets combine duplicate joint IDs across all input sets, keep the four
+largest weights, and renormalize. Equal weights use ascending joint index. The U8 path
+uses largest-remainder rounding to 255 units and stores `code / 255f` in `WEIGHTS[0]`.
+The realtime packer writes those exact codes. For a float layout, use
+`Ops.skinWeightsFloat()` on the source mesh and select a float weight format at packing.
+
+`Ops.bounds()` fits a Vectrix Welzl sphere for skinned or morphed geometry. With morphs,
+the default covers all simultaneous weights in [0, 1] and the bind mesh. For other assets,
+pass one inclusive range per target to `Ops.deformingBounds(ranges, poseEnvelopes)`.
+Each pose envelope is a mesh-local `Aabbf` covering posed vertices; supply envelopes
+covering the full animation interval needed for culling. Empty ranges select the default.
+The returned mesh stores the resulting AABB and sphere in `boundsOrNull()`.
+
 ## Related Documentation
 
 - `TECHNOLOGY_EXPLAINER.md`

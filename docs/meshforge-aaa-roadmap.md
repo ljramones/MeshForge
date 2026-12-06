@@ -350,11 +350,11 @@ pages and decodes them on the GPU.
   - it becomes the realtime default (RD8).
 
 **ANIM-1: Skin weights (review M8).**
-- Limit influences to 4 or 8 with renormalization.
-- Quantize weights with exact-sum rounding.
-- Optionally split meshes by bone palette.
-- **Acceptance:** weights sum exactly; the skinned-pose error on Khronos skins stays below a
-  documented threshold.
+- Retain four influences and renormalize. Support float weights and largest-remainder U8.
+- Eight influences, U16 weights and bone-palette splitting wait until a consumer needs them.
+- **Acceptance:** U8 weights sum to 255. After limiting and quantization, the largest vertex
+  displacement from the unlimited float skin on Khronos poses is at most 0.5% of the
+  bind-pose bounding-box diagonal.
 
 **ANIM-2: Morph-target compression — when a consumer needs it.**
 - Sparse deltas that store only the vertices that move, with quantization.

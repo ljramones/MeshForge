@@ -123,8 +123,19 @@ public final class MeshData {
 
     /** Copies all editable geometry. Immutable bounds, morph streams and meshlets may be shared. */
     public MeshData copy() {
-        MeshData copy = new MeshData(topology, schema, vertexCount, indices, submeshes, morphTargets);
-        attributes.forEach((key, storage) -> storage.copyInto(copy.attributes.get(key)));
+        return copy(schema);
+    }
+
+    /** Copies geometry into a new schema. Channels with matching formats retain their values.
+     * Added or reformatted channels start at zero. Position format must be preserved. */
+    public MeshData copy(VertexSchema destination) {
+        if (schema.format(AttributeSemantic.POSITION, 0) != destination.format(AttributeSemantic.POSITION, 0))
+            throw new IllegalArgumentException("Geometry copies require the source position format");
+        MeshData copy = new MeshData(topology, destination, vertexCount, indices, submeshes, morphTargets);
+        attributes.forEach((key, storage) -> {
+            var target = copy.attributes.get(key);
+            if (target != null && target.format == storage.format) storage.copyInto(target);
+        });
         copy.bounds = bounds;
         copy.meshletPartition = meshletPartition;
         return copy;
