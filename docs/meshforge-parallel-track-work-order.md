@@ -26,6 +26,7 @@ from roughly 3–5 weeks to 2–3. The track covers:
      list them in the Phase 13 report.
    - DynamisTexture is a separate stream.
 3. **The coordination rules below bind both sessions.** Codex 1 follows them too.
+4. **Outside the current phase.** Open an issue with the evidence for each finding outside the current phase. Fix it only if the phase cannot pass without it.
 
 ## Coordination between the two sessions
 
@@ -33,6 +34,7 @@ from roughly 3–5 weeks to 2–3. The track covers:
 |---|---|
 | **Branches** | Codex 1 uses `milestone/*` and Codex 2 uses `track/*`. Each rebases on `main` immediately before merging and merges only with green CI. |
 | **Ownership** | Codex 1 owns `ops/simplify` (new), `ops/optimize`, the meshlet code, the packers, `tools/corpus` and `tools/benchmarks/meshopt-compare`. Codex 2 owns normals, tangents, skinning, morphs, bounds and the loaders. To change a file the other session owns, ask the owner first. |
+| **Cross-session repairs** | A change that breaks a file the other session owns fixes that file in the same PR, keeps the fix minimal, and names it in the report. |
 | **Milestone B storage rework (ARCH-1)** | Touches everything. Codex 2 merges its changes to existing `core` and `ops` code (P2 and P3) before Codex 1 opens the ARCH-1 branch. If Codex 2 isn't done by then, it pauses changes to existing MeshForge code until ARCH-1 merges, and works on P4 in DynamisGltf. |
 | **`Pipelines.BAKE_VERSION`** | Set it during the rebase just before merging: one more than the value on `main`. Never pick a number in advance. Whoever merges second also refreshes the golden bake CRCs. |
 | **MGI** | The minor version is also set during the final rebase. Chunk IDs from `0x1200` are Codex 1's (LOD and clusters), and from `0x1300` are Codex 2's (animation and instancing). |
@@ -76,26 +78,22 @@ Milestone B depends on this phase, so it goes first.
   - the Phase 5b tangent gate is re-baselined for MikkTSpace;
   - both generators get JMH rows.
 
-## Phase P3. Animation, instancing and spatial sort (ANIM-1–3, ING-2, OPT-4)
+## Phase P3. Skin weights and deforming bounds (ANIM-1, ANIM-3)
 
 As defined in the roadmap. Settled details:
 - **ANIM-1:**
   - the default influence limit is 4, with 8 available;
   - quantize to U8 or U16 with exact-sum rounding (largest remainder);
   - palette splitting is opt-in.
-- **ANIM-2:**
-  - sparse, quantized morph deltas in a new MGI chunk, from `0x1300`;
-  - dense deltas stay the in-memory form.
 - **ANIM-3:**
   - tight spheres with Vectrix's `BoundingVolumesf`;
   - morph extents included;
   - skinned-pose envelopes are a parameter the caller supplies. Animis produces them later.
-- **ING-2:** DynamisGltf exposes the `EXT_mesh_gpu_instancing` attributes. MeshForge's scene
-  import returns instance transforms as data instead of baking copies.
-- **OPT-4:** `spatialSortRemap` and `spatialSortTriangles` equivalents.
-- **Acceptance:** the roadmap's checks, with meshoptimizer comparisons in `meshopt-compare`
-  modes that Codex 2 adds. ANIM-3 is compared against `computeSphereBounds`; OPT-4 against both
-  spatial-sort functions.
+- **Acceptance.** Apply the roadmap checks for ANIM-1 and ANIM-3. Compare the bounding
+  spheres against meshoptimizer's `computeSphereBounds` in `meshopt-compare`.
+
+ANIM-2 (morph compression), ING-2 (instancing) and OPT-4 (spatial sorting) wait for a
+consumer. Codex 1 records their deferral in the roadmap.
 
 ## Phase P4. meshoptimizer codec and compressed glTF (STRM-2, ING-1)
 
@@ -112,12 +110,12 @@ As defined in the roadmap. Settled details:
   LWJGL 3.4.1's meshoptimizer writes.
 - **Acceptance:**
   - meshoptimizer-encoded data decodes bit-exactly;
-  - for the same version and level, the encoders' bytes are identical to meshoptimizer's. If a
-    case can't match, stop and report it. The fallback is a compression ratio within 5% of
-    meshoptimizer's;
+  - meshoptimizer correctly decodes Dynamis-encoded output. For the same input, version
+    and level, its compression ratio is within 5% of meshoptimizer's;
   - decoding reaches at least 1 GB/s per core, measured with JMH under the lock;
-  - corrupt or truncated input is rejected without reading out of bounds, under fuzzing (Jazzer)
-    of the decoders and the glTF reader. This is the loader fuzzing that moved out of A0.
+  - test the decoders and glTF reader on deterministic truncations and seeded random
+    bit flips across the corpus. Check that no read crosses an input boundary and
+    that malformed streams produce a controlled error.
 
 **ING-1:**
 - `gltfpack -cc` output of the corpus's glTF files loads to the same `MeshData` as the
@@ -130,7 +128,7 @@ As defined in the roadmap. Settled details:
 
 A report covering P1–P4, with:
 - the comparison tables;
-- the gates, determinism and fuzzing results;
+- the gates, determinism and corruption-test results;
 - every release with its SHA-256.
 
 Then wait for the next work order. Milestone D's remaining pieces (STRM-1, STRM-3–5) build on
@@ -142,6 +140,6 @@ Milestone C's clusters, so they stay on Codex 1's path.
 |---|---|---|---|---|
 | P1 | Restructure Phase 13, D5a | | | |
 | P2 | NRM-1, TAN-1 | | | |
-| P3 | ANIM-1–3, ING-2, OPT-4 | | | |
+| P3 | ANIM-1, ANIM-3 | | | |
 | P4 | STRM-2, ING-1 | | | |
 | P5 | Report | | | |
