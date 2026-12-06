@@ -91,6 +91,8 @@ public final class MgiMeshDataCodec {
         if (meshData == null) {
             throw new NullPointerException("meshData");
         }
+        if (!meshData.lodLevels().isEmpty())
+            throw new IllegalArgumentException("Use MgiPackedMeshCodec for meshes with LOD levels");
         if (meshData.topology() != Topology.TRIANGLES) {
             throw new IllegalArgumentException("MGI v1 static mesh codec requires TRIANGLES topology");
         }

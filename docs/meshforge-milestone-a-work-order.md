@@ -184,8 +184,11 @@ Record the vertex-cache and meshlet ratios against meshoptimizer. The roadmap's 
 - Grid-based vertex clustering that searches for the grid size reaching the target count, with
   locked vertices honoured.
 - **Acceptance** (from the roadmap):
-  - Hausdorff error at most 1.2× meshoptimizer's at the same triangle count;
-  - time at most 2× meshoptimizer's;
+  - use A1's paired geometric means over all 14 A-set meshes at 50%, 10% and 1%. At comparable
+    achieved triangle counts, the maximum and RMS sampled Hausdorff error means must each be at
+    most 1.2× meshoptimizer's. The single-thread time mean must be at most 2×;
+  - publish each mesh's measurements as report-only. If the time mean exceeds 2×, profile
+    allocations and copies in both implementations before changing the algorithm;
   - deterministic.
 
 **SIMP-3: LOD chains.** `Ops.lodChain(LodOptions)`.
@@ -348,8 +351,8 @@ viewer bundle.
 
 Codex 1 continues with Milestone B and MeshForge 2.0.0, then G3 and the GPU meshlet
 culling kernel, then C and D's remaining streaming work (STRM-1 and STRM-3–5).
-Before opening ARCH-1, Codex 1 confirms with the owner that Codex 2's edits to
-existing core and ops code have merged. In parallel, Codex 2 owns Phase 13
+The owner verified P2 and P3 have merged, satisfying the coordination prerequisite for
+Codex 1 to open ARCH-1 when Milestone B begins. In parallel, Codex 2 owns Phase 13
 (DynamisGltf), Milestone E and STRM-2 with compressed glTF (ING-1).
 [Execution order](dynamis-restructure-amendment-2026-12-04.md#execution-order-replaces-the-table-in-the-work-order)
 

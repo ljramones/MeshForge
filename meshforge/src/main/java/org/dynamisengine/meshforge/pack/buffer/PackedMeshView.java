@@ -16,6 +16,8 @@ public interface PackedMeshView {
     int indexCount();
     ByteBuffer indexBytes();
     List<PackedMesh.SubmeshRange> submeshes();
+    /** Additional index streams. Each level shares this view's vertex buffer. */
+    default List<PackedLodLevel> lodLevels() { return List.of(); }
     MeshletBufferView meshletsOrNull();
     ByteBuffer meshletDescriptorBufferOrNull();
     int meshletDescriptorStrideBytes();
@@ -31,8 +33,6 @@ public interface PackedMeshView {
 
     /** Returns an owned snapshot of the vertex, index, submesh and meshlet streams. */
     default PackedMesh copy() {
-        var indices = indexType() == null ? null : new PackedMesh.IndexBufferView(indexType(), indexBytes(), indexCount());
-        return new PackedMesh(layout(), vertexBuffer(), indices, submeshes(), meshletsOrNull(),
-            meshletDescriptorBufferOrNull(), meshletDescriptorStrideBytes());
+        return PackedMesh.snapshotOf(this);
     }
 }

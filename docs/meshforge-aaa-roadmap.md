@@ -160,8 +160,10 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
 **SIMP-2: Fast "sloppy" simplifier.**
 - Grid-based, for distant LODs and proxy meshes.
 - **Reference:** `simplifySloppy`.
-- **Acceptance:** the Hausdorff error is at most 1.2× meshoptimizer's at the same triangle
-  count, and the time is at most 2× meshoptimizer's.
+- **Acceptance:** over the full A set at 50%, 10% and 1%, use the geometric means of paired
+  MeshForge/meshoptimizer ratios. Both sampled maximum and RMS Hausdorff means are at most
+  1.2× at comparable triangle counts. Single-thread time is at most 2×. Per-mesh figures are
+  report-only.
 
 **SIMP-3: LOD chains.**
 - `Ops.lodChain(ratios…)` produces LODs that keep their material ranges, with the error of each
@@ -399,7 +401,7 @@ request. Single-thread figures compare against meshoptimizer's single-thread tim
 | Vertex cache, single thread | 2.19× | ≤ 2× in the same `meshopt-compare` run | B |
 | Meshlets, single thread | 2.26× | ≤ 2× in the same `meshopt-compare` run | B |
 | Simplification with attributes | — | Geometric means ≤ 2× time and ≤ 1.05× each for worst-point and RMS Hausdorff at comparable resolution | A |
-| Sloppy simplification | — | ≤ 2× time; ≤ 1.2× Hausdorff error at equal triangle count | A |
+| Sloppy simplification | — | geometric means ≤ 2× time and ≤ 1.2× sampled maximum and RMS Hausdorff error at equal triangle count | A |
 | Overdraw optimization | — | ≤ 2× time; overdraw within 2% | A |
 | Meshlets and simplification, all cores | — | ≥ 3× speed-up on 8+ cores; faster than meshoptimizer single-threaded | B |
 | Cluster hierarchy build | — | Within 10% of the reference on cluster and triangle totals; parallel | C |

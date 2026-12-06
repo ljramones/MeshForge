@@ -171,7 +171,7 @@ public final class RuntimeMeshPacker {
             weightsEntry,
             indices,
             spec.indexPolicy(),
-            mesh.submeshes(), meshlets, spec.alignmentBytes(), snapshot
+            mesh.submeshes(), mesh.lodLevels(), meshlets, spec.alignmentBytes(), snapshot
         );
     }
 
@@ -241,14 +241,16 @@ public final class RuntimeMeshPacker {
     public static void packIndexPayloadInto(RuntimePackPlan plan, RuntimePackWorkspace workspace) {
         writeIndices(plan.indices, plan.indexPolicy, workspace);
         workspace.setMeshlets(plan);
+        workspace.setLodLevels(plan.lodLevels);
     }
 
     public static void packIndexPayloadInto(MeshData mesh, PackSpec spec, RuntimePackWorkspace workspace) {
-        if (spec.meshletsEnabled()) {
+        if (spec.meshletsEnabled() || !mesh.lodLevels().isEmpty()) {
             packIndexPayloadInto(prepare(mesh, spec, workspace, false, null), workspace);
         } else {
             writeIndices(mesh.indicesOrNull(), spec.indexPolicy(), workspace);
             workspace.clearMeshlets();
+            workspace.setLodLevels(java.util.List.of());
         }
     }
 

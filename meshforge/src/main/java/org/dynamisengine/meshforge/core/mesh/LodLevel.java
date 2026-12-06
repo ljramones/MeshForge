@@ -6,7 +6,12 @@ import java.util.List;
 public final class LodLevel {
     public enum Method { ATTRIBUTE_AWARE, SLOPPY }
     public enum Status { TARGET_REACHED, TOPOLOGY, GRID_RESOLUTION, ERROR_LIMIT }
-    public record Draw(Submesh range, int targetIndices, Method method, Status status) {}
+    public record Draw(Submesh range, int targetIndices, Method method, Status status) {
+        public Draw {
+            if (range == null || targetIndices < 0 || targetIndices % 3 != 0 || method == null || status == null)
+                throw new IllegalArgumentException("Invalid LOD draw");
+        }
+    }
 
     private final int[] indices;
     private final double error;
@@ -19,10 +24,6 @@ public final class LodLevel {
         this.indices = indices.clone();
         this.error = error;
         this.draws = List.copyOf(draws);
-        for (Draw draw : this.draws) {
-            if (draw.targetIndices() < 0 || draw.targetIndices() % 3 != 0 || draw.method() == null || draw.status() == null)
-                throw new IllegalArgumentException("Invalid LOD draw");
-        }
         submeshes = this.draws.stream().map(Draw::range).toList();
         SubmeshRanges.ordered(submeshes, indices.length, true);
     }

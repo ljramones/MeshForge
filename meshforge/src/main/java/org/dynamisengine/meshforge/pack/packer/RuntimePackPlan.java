@@ -7,6 +7,8 @@ import org.dynamisengine.meshforge.pack.layout.VertexLayout;
 import org.dynamisengine.meshforge.pack.spec.PackSpec;
 
 import java.util.List;
+import org.dynamisengine.meshforge.core.mesh.LodLevel;
+import org.dynamisengine.meshforge.pack.buffer.PackedLodLevel;
 import java.nio.ByteBuffer;
 import org.dynamisengine.meshforge.pack.buffer.MeshletBufferView;
 import org.dynamisengine.meshforge.pack.buffer.MeshletBuffers;
@@ -41,6 +43,7 @@ public final class RuntimePackPlan {
     final int[] indices;
     final PackSpec.IndexPolicy indexPolicy;
     final List<Submesh> submeshes;
+    final List<PackedLodLevel> lodLevels;
 
     RuntimePackPlan(
         VertexLayout layout,
@@ -66,6 +69,7 @@ public final class RuntimePackPlan {
         int[] indices,
         PackSpec.IndexPolicy indexPolicy,
         List<Submesh> submeshes,
+        List<LodLevel> levels,
         MeshletBufferView meshlets,
         int alignment,
         boolean snapshot
@@ -104,6 +108,7 @@ public final class RuntimePackPlan {
         this.indices = snapshot && indices != null ? indices.clone() : indices;
         this.indexPolicy = indexPolicy;
         this.submeshes = List.copyOf(submeshes);
+        this.lodLevels = levels.isEmpty() ? List.of() : levels.stream().map(l -> IndexPacker.packLevel(l, indexPolicy)).toList();
     }
 
     /**

@@ -35,7 +35,7 @@ from roughly 3–5 weeks to 2–3. The track covers:
 | **Branches** | Codex 1 uses `milestone/*` and Codex 2 uses `track/*`. Each rebases on `main` immediately before merging and merges only with green CI. |
 | **Ownership** | Codex 1 owns `ops/simplify` (new), `ops/optimize`, the meshlet code, the packers, `tools/corpus` and `tools/benchmarks/meshopt-compare`. Codex 2 owns normals, tangents, skinning, morphs, bounds and the loaders. To change a file the other session owns, ask the owner first. |
 | **Cross-session repairs** | A change that breaks a file the other session owns fixes that file in the same PR, keeps the fix minimal, and names it in the report. |
-| **Milestone B storage rework (ARCH-1)** | Touches everything. Codex 2 merges its changes to existing `core` and `ops` code (P2 and P3) before Codex 1 opens the ARCH-1 branch. If Codex 2 isn't done by then, it pauses changes to existing MeshForge code until ARCH-1 merges, and works on P4 in DynamisGltf. |
+| **Milestone B storage rework (ARCH-1)** | The owner verified that P2 and P3 have merged. Codex 1 can open ARCH-1 when Milestone B begins. |
 | **`Pipelines.BAKE_VERSION`** | Set it during the rebase just before merging: one more than the value on `main`. Never pick a number in advance. Whoever merges second also refreshes the golden bake CRCs. |
 | **MGI** | The minor version is also set during the final rebase. Chunk IDs from `0x1200` are Codex 1's (LOD and clusters), and from `0x1300` are Codex 2's (animation and instancing). |
 | **Shared files** | `perf/baseline.csv`, `docs/performance-profile.md` and `NOTICE` only gain rows or sections. Resolve conflicts by keeping both sides. |

@@ -15,6 +15,8 @@ public record MgiVersion(int major, int minor) {
 
     public static final MgiVersion V2_0 = new MgiVersion(2, 0);
 
+    static final MgiVersion LOD_VERSION = V2_0;
+
     public MgiVersion {
         if (major <= 0) {
             throw new IllegalArgumentException("major must be > 0");

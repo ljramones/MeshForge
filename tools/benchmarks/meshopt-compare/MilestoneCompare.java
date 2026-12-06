@@ -51,7 +51,11 @@ public class MilestoneCompare {
                         for (double ratio : new double[]{0.5,0.1,0.01})
                             reference.compareSloppy(input, ratio);
                     }
-                    case "lod" -> reference.compareLevels(input, mesh.lodLevels());
+                    case "lod" -> {
+                        if (Boolean.getBoolean("lod.verifyOnly"))
+                            System.out.printf("shared_vertices crc32c=%08x%n", CacheOutputCrc.crc(mesh));
+                        reference.compareLevels(input, mesh.lodLevels());
+                    }
                     case "overdraw" -> reference.overdraw(input);
                     case "meshlet-order", "spatial" -> reference.meshlets(input, mode.equals("spatial"));
                     default -> throw new IllegalArgumentException("unknown mode " + mode);
@@ -137,10 +141,24 @@ public class MilestoneCompare {
                 for (var range : input.ranges)
                     draws.add(new GridDraw(source.positions(), input.indices, range, localIds, ratio));
                 System.out.printf(Locale.ROOT, "sloppy target=%.4f%n", ratio);
+                if (Boolean.getBoolean("sloppy.allocations")) {
+                    profileAllocations(draws, error);
+                    return;
+                }
                 for (boolean nativeRun : new boolean[]{false, true}) {
-                    double ms = Compare.medianMs(() -> {
-                        for (var draw : draws) draw.run(nativeRun, error);
-                    });
+                    Compare.Job run = () -> { for (var draw : draws) draw.run(nativeRun, error); };
+                    double ms;
+                    if (Boolean.getBoolean("sloppy.qualityOnly")) {
+                        run.run();
+                        ms = Double.NaN;
+                    } else {
+                        ms = Compare.medianMs(run);
+                    }
+                    if (Boolean.getBoolean("sloppy.timingsOnly")) {
+                        System.out.printf(Locale.ROOT, "%-13s triangles=%d ms=%.6f%n",
+                            nativeRun ? "meshoptimizer" : "MeshForge", draws.stream().mapToInt(d -> d.count).sum() / 3, ms);
+                        continue;
+                    }
                     int total = draws.stream().mapToInt(draw -> draw.count).sum();
                     int[] output = new int[total];
                     var ranges = new ArrayList<Submesh>();
@@ -159,6 +177,37 @@ public class MilestoneCompare {
             } finally {
                 draws.forEach(GridDraw::close);
                 MemoryUtil.memFree(error);
+            }
+        }
+
+        private static final class ProfileAllocator {
+            static final MeshoptAllocate ALLOCATE = MeshoptAllocate.create(MemoryUtil::nmemAllocChecked);
+            static final MeshoptDeallocate FREE = MeshoptDeallocate.create(MemoryUtil::nmemFree);
+        }
+
+        // Dedicated profiling JVM only. Keep callback overhead outside every timing measurement.
+        private static void profileAllocations(List<GridDraw> draws, FloatBuffer error) {
+            var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+            bean.setThreadAllocatedMemoryEnabled(true);
+            long[] nativeBytes = {0};
+            try (var allocate = MeshoptAllocate.create(bytes -> {
+                    nativeBytes[0] += bytes;
+                    return MemoryUtil.nmemAllocChecked(bytes);
+                });
+                 var free = MeshoptDeallocate.create(MemoryUtil::nmemFree)) {
+                meshopt_setAllocator(allocate, free);
+                try {
+                    for (int i = 0; i < 5; i++) for (var draw : draws) draw.run(false, error);
+                    long start = bean.getCurrentThreadAllocatedBytes();
+                    for (var draw : draws) draw.run(false, error);
+                    long heap = bean.getCurrentThreadAllocatedBytes() - start;
+                    for (var draw : draws) draw.run(true, error);
+                    System.out.printf("scratch_bytes MeshForge=%d meshoptimizer=%d%n", heap, nativeBytes[0]);
+                    for (int i = 0; i < Integer.getInteger("sloppy.profileRepeats", 0); i++)
+                        for (var draw : draws) draw.run(false, error);
+                } finally {
+                    meshopt_setAllocator(ProfileAllocator.ALLOCATE, ProfileAllocator.FREE);
+                }
             }
         }
 
@@ -279,6 +328,36 @@ public class MilestoneCompare {
         }
 
         void compareLevels(Groups base, List<LodLevel> levels) {
+            var prior = base;
+            double priorError = 0;
+            for (int n = 0; n < levels.size(); n++) {
+                var level = levels.get(n);
+                int[] indices = level.indices();
+                var seen = new int[vc];
+                int stalls = 0;
+                if (level.draws().size() != base.ranges.size() || level.error() < priorError)
+                    throw new AssertionError("LOD material count or accumulated error");
+                for (int i = 0; i < base.ranges.size(); i++) {
+                    var before = prior.ranges.get(i);
+                    var draw = level.draws().get(i);
+                    var range = draw.range();
+                    for (int j = 0; j < before.indexCount(); j++) seen[prior.indices[before.firstIndex()+j]] = i+1;
+                    for (int j = 0; j < range.indexCount(); j++)
+                        if (seen[indices[range.firstIndex()+j]] != i+1) throw new AssertionError("LOD changed material or restored a removed vertex");
+                    int goal = 3 * (int)Math.round(base.ranges.get(i).indexCount()/3 * LodOptions.DEFAULT.ratios().get(n));
+                    boolean onTarget = Math.abs(range.indexCount()-goal) <= .02*goal;
+                    if (draw.targetIndices() != goal || !Objects.equals(range.materialId(), before.materialId())
+                            || (draw.status() == LodLevel.Status.TARGET_REACHED) != onTarget)
+                        throw new AssertionError("LOD target, material or stall classification");
+                    if (!onTarget) stalls++;
+                }
+                var surface = new SurfaceMetrics.Surface(source.positions(), indices, source.normals(), source.uv());
+                System.out.printf("verified_lod=%d draws=%d stalls=%d crc32c=%08x%n",
+                    n+1, level.draws().size(), stalls, SurfaceMetrics.crc(surface));
+                prior = new Groups(indices, level.submeshes());
+                priorError = level.error();
+            }
+            if (Boolean.getBoolean("lod.verifyOnly")) return;
             int[][] previous = new int[base.ranges.size()][];
             for (int i = 0; i < previous.length; i++) {
                 var draw = base.ranges.get(i);

@@ -10,6 +10,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.AbstractList;
 import java.util.List;
+import org.dynamisengine.meshforge.pack.buffer.PackedLodLevel;
 import org.dynamisengine.meshforge.pack.buffer.MeshletBufferView;
 import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 
@@ -22,6 +23,7 @@ public final class RuntimePackWorkspace {
     private ByteBuffer indexBuffer = EMPTY.duplicate().order(ByteOrder.LITTLE_ENDIAN);
     private PackedMesh.IndexType indexType;
     private int indexCount;
+    private List<PackedLodLevel> lodLevels = List.of();
     private VertexLayout cachedLayout;
     private VertexFormat cachedUvFormat;
     private VertexFormat cachedJointsFormat;
@@ -51,6 +53,7 @@ public final class RuntimePackWorkspace {
         public int indexCount() { return indexCount; }
         public ByteBuffer indexBytes() { return indexBufferOrNull(); }
         public List<PackedMesh.SubmeshRange> submeshes() { return ranges; }
+        public List<PackedLodLevel> lodLevels() { return lodLevels; }
         public MeshletBufferView meshletsOrNull() { return meshlets; }
         public ByteBuffer meshletDescriptorBufferOrNull() { return readOnly(descriptors); }
         public int meshletDescriptorStrideBytes() { return descriptorStride; }
@@ -58,6 +61,8 @@ public final class RuntimePackWorkspace {
 
     /** Borrows the result of the most recent complete pack. */
     public PackedMeshView view() { return view; }
+
+    void setLodLevels(List<PackedLodLevel> levels) { lodLevels = levels; }
 
     void setLayout(VertexLayout layout) { packedLayout = layout; }
 
@@ -76,7 +81,7 @@ public final class RuntimePackWorkspace {
     // Used exclusively with a new, unshared workspace for the owned entry point.
     PackedMesh takeOwnership() {
         var indices = indexType == null ? null : PackedMesh.IndexBufferView.takeOwnership(indexType, indexBuffer, indexCount);
-        return PackedMesh.takeOwnership(packedLayout, vertexBuffer, indices, ranges, meshlets, descriptors, descriptorStride);
+        return PackedMesh.takeOwnership(packedLayout, vertexBuffer, indices, ranges, meshlets, descriptors, descriptorStride, lodLevels);
     }
 
     private static ByteBuffer readOnly(ByteBuffer buffer) {

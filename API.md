@@ -169,7 +169,16 @@ The returned mesh stores the resulting AABB and sphere in `boundsOrNull()`.
 
 ### Cooked geometry
 
-`MgiPackedMeshCodec.write(packed, bounds)` writes MGI 2.0 from a packed view, including its layout, aligned GPU streams, typed material ranges, model-space AABB and optional meshlets. `MgiPackedMeshCodec.read(bytes)` returns an owned `PackedMesh` and its bounds. The manifest type is `mesh.mgi.v2`. Use `Pipelines.BAKE_VERSION`, the selected preset's operation identity and `PackSpec.stableHash()` when tracking cooked assets.
+`MgiPackedMeshCodec.write(packed, bounds)` writes cooked MGI 2 from a packed view, including its layout, aligned GPU streams, typed material ranges, model-space AABB and optional meshlets. `MgiPackedMeshCodec.read(bytes)` returns an owned `PackedMesh` and its bounds. The manifest type is `mesh.mgi.v2`. Use `Pipelines.BAKE_VERSION`, the selected preset's operation identity and `PackSpec.stableHash()` when tracking cooked assets.
+
+Pass `RealtimeOptions.builder().lodChain(LodOptions.DEFAULT).build()` to a realtime preset, or use
+`Ops.lodChain(options)` directly. The default chain targets 1/2, 1/4, 1/8 and 1/16 of each base
+draw. Inspect `MeshData.lodLevels()` for attained draw ranges, target counts, simplifier, stall
+reason and accumulated model-space error. A packed or decoded `PackedMeshView.lodLevels()`
+contains each level's aligned index bytes and draw metadata. Bind the base vertex buffer and
+draw the selected level using that level's index width and ranges. LOD selection belongs to the
+consumer. Meshes with no levels still use the MGI 2.0 layout.
+
 
 `MgiMeshDataCodec` writes MGI 1.2 for meshlets and 1.1 for ordinary geometry, and reads 1.0 through 1.2. Invalid binary input raises
 `MgiValidationException`, a `RuntimeException`. Version 1.1 preserves skinning, tangents,

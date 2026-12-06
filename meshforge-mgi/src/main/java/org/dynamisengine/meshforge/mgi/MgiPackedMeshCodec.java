@@ -81,21 +81,27 @@ public final class MgiPackedMeshCodec {
             chunks.put(MESHLET_VERTEX_REMAP, MeshletBuffers.packVertices(clusters));
             chunks.put(MESHLET_TRIANGLES, MeshletBuffers.packTriangles(clusters));
         }
-        return MgiWriter.writeChunks(MgiVersion.V2_0, chunks);
+        var levels = mesh.lodLevels();
+        if (!levels.isEmpty()) {
+            require(width != 0, "LOD table requires an indexed base mesh");
+            chunks.put(LOD_TABLE, MgiLodTable.encode(levels, mesh.submeshes(), mesh.vertexCount()));
+        }
+        return MgiWriter.writeChunks(levels.isEmpty() ? MgiVersion.V2_0 : MgiVersion.LOD_VERSION, chunks);
     }
 
     /** Reads a single owned packed mesh. The caller can release or modify the file bytes on return. */
     public static Decoded read(byte[] bytes) throws IOException {
         var file = new MgiReader().read(bytes);
-        require(file.header().version().equals(MgiVersion.V2_0) && file.header().meshCount() == 1, "expected one cooked MGI 2 mesh");
+        require(file.header().version().isCompatibleWith(MgiVersion.V2_0, MgiVersion.LOD_VERSION) && file.header().meshCount() == 1, "expected one cooked MGI 2 mesh");
         var chunks = new EnumMap<MgiChunkType, ByteBuffer>(MgiChunkType.class);
         for (var entry : file.chunks()) {
             var type = MgiChunkType.fromId(entry.type());
             if (type != null) chunks.put(type, ByteBuffer.wrap(bytes).slice((int)entry.offsetBytes(), (int)entry.lengthBytes()).order(ByteOrder.LITTLE_ENDIAN));
         }
         try {
+            require(!chunks.containsKey(LOD_TABLE) || file.header().version().equals(MgiVersion.LOD_VERSION), "LOD chunk requires the LOD format version");
             return decode(chunks);
-        } catch (IllegalArgumentException | BufferUnderflowException | IndexOutOfBoundsException ex) {
+        } catch (IllegalArgumentException | IllegalStateException | BufferUnderflowException | IndexOutOfBoundsException ex) {
             throw new MgiValidationException("Invalid cooked geometry", ex);
         }
     }
@@ -123,8 +129,10 @@ public final class MgiPackedMeshCodec {
             chunks.get(MESHLET_TRIANGLES), ranges, vertices, width, ib, indices);
         var index = width == 0 ? null : PackedMesh.IndexBufferView.takeOwnership(
             width == 2 ? PackedMesh.IndexType.UINT16 : PackedMesh.IndexType.UINT32, owned(ib), indices);
+        require(!chunks.containsKey(LOD_TABLE) || width != 0, "LOD table requires an indexed base mesh");
+        var levels = MgiLodTable.decode(chunks.get(LOD_TABLE), ranges, vertices);
         var mesh = PackedMesh.takeOwnership(layout, owned(vb), index, ranges, meshlets,
-            descriptor == null ? null : owned(descriptor), descriptorStride);
+            descriptor == null ? null : owned(descriptor), descriptorStride, levels);
         return new Decoded(mesh, bounds);
     }
 
