@@ -186,6 +186,21 @@ The A0 cone rerun reproduced all four culling fractions above. On the dragon the
 stage rerun measured 2.424 ms for normals at 180°, 3.531 ms for realtimeFast and
 76.997 ms for realtime. The RevitHouse totals were 19.545, 34.034 and 176.985 ms.
 
+### RevitHouse timing variance
+
+Two runs with identical production code took 129.615 and 176.985 ms for realtime.
+Vertex-cache optimization and compaction rose from 76.734 to 104.780 ms (+28.046 ms),
+and normals rose from 6.731 to 16.434 ms (+9.703 ms). Weld moved from 41.764 to
+40.731 ms. Both runs ended at 325,341 vertices. Each stage and the full pipeline
+have separate medians, so the stage deltas do not sum to the 47.370 ms total delta.
+
+Five instrumented, locked JVMs at `7668e23` returned median pipeline times of
+125.49–132.12 ms in the original sampling window. Three used the default initial
+heap and two pre-touched a fixed 4 GiB heap. All five showed a median of zero
+milliseconds in safepoints during a measured pipeline. The original slow run lacks
+CPU and pause telemetry, and these controls did not reproduce it. RevitHouse is
+diagnostic only until the cause is established. [Stage traces and reproduction](https://github.com/ljramones/MeshForge/issues/31)
+
 ### Metric self-tests
 
 | Fixture or change | Result |

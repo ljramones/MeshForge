@@ -48,10 +48,12 @@ remaining restructure items that MeshForge doesn't need wait until after this mi
    - Every row of `perf/baseline.csv` and the 1.3 work order's guard table must hold, except
      where a phase below explicitly re-baselines a value.
    - Each new op adds its own row.
+   - Collect RevitHouse timings as diagnostics while the pipeline variance is under
+     investigation. [Measurements and tracking](https://github.com/ljramones/MeshForge/issues/31)
 8. **Format versions.** A change to baked bytes increments `Pipelines.BAKE_VERSION`. A new MGI
    chunk bumps the MGI minor version, and the reader keeps accepting files without the chunk.
    Allocate Codex 1's chunk IDs from `0x1200`. Set both version numbers against main at
-   the final rebase. The examples below use 2.1 for the first minor increment from 2.0.
+   the final rebase.
 9. **Findings outside the phase.** Open an issue in the owning repository with the
    evidence. Fix the finding in the current phase only if it blocks that phase's acceptance.
 
@@ -194,7 +196,8 @@ Record the vertex-cache and meshlet ratios against meshoptimizer. The roadmap's 
   - Each level's indices are optimized for the vertex cache. Vertex-fetch order is optimized for
     LOD 0.
 - **MGI and packing:**
-  - A new optional `LOD_TABLE` chunk, MGI 2.1. MGI 2.0 files without it still load.
+  - A new optional `LOD_TABLE` chunk. Set the MGI minor version at the final rebase.
+    MGI 2.0 files without the chunk still load.
   - The packed payload carries the level index ranges.
   - Bump `BAKE_VERSION`.
 - **Pipelines:** the realtime presets don't generate LODs unless `RealtimeOptions` asks for them.
