@@ -12,7 +12,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
+import org.dynamisengine.gltf.GltfDocument;
 
 import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
 
@@ -22,20 +22,20 @@ final class GltfScene {
 
     private record Visit(int node, Matrix4f parent) {}
 
-    static MeshData bake(Map<String, Object> document, List<MeshData> meshes, MeshLoadOptions options) throws IOException {
-        if (!document.containsKey("scenes") && !document.containsKey("nodes")) {
+    static MeshData bake(GltfDocument document, List<MeshData> meshes, MeshLoadOptions options) throws IOException {
+        if (!document.source().containsKey("scenes") && !document.source().containsKey("nodes")) {
             return combine(meshes, options);
         }
-        var nodes = GltfMeshLoader.listOfObjects(document.getOrDefault("nodes", List.of()), "nodes");
+        var nodes = document.nodes();
         List<Integer> roots;
-        if (document.containsKey("scenes")) {
-            var scenes = GltfMeshLoader.listOfObjects(document.get("scenes"), "scenes");
-            int scene = GltfMeshLoader.numberAsInt(document.get("scene"), "scene", 0);
+        if (document.source().containsKey("scenes")) {
+            var scenes = document.scenes();
+            int scene = document.defaultScene();
             if (scene < 0 || scene >= scenes.size()) throw new IOException("Invalid default scene");
-            roots = references(scenes.get(scene), "nodes", nodes.size());
+            roots = references(scenes.get(scene).nodes(), nodes.size());
         } else {
             boolean[] child = new boolean[nodes.size()];
-            for (var node : nodes) for (int id : references(node, "children", nodes.size())) child[id] = true;
+            for (var node : nodes) for (int id : references(node.children(), nodes.size())) child[id] = true;
             roots = new ArrayList<>();
             for (int id = 0; id < nodes.size(); id++) if (!child[id]) roots.add(id);
             if (!nodes.isEmpty() && roots.isEmpty()) throw new IOException("Cyclic glTF nodes");
@@ -53,8 +53,8 @@ final class GltfScene {
             seen[visit.node()] = true;
             var node = nodes.get(visit.node());
             var world = new Matrix4f(visit.parent()).mul(localTransform(node));
-            if (node.containsKey("mesh")) {
-                int index = GltfMeshLoader.requiredInt(node, "mesh");
+            if (node.mesh() != null) {
+                int index = node.mesh();
                 if (index < 0 || index >= meshes.size()) throw new IOException("Invalid node mesh index");
                 var mesh = meshes.get(index);
                 vertices += mesh.vertexCount();
@@ -64,7 +64,7 @@ final class GltfScene {
                 if (bytes > options.maxDecodedBytes()) throw new IOException("Scene exceeds decoded byte limit");
                 parts.add(transform(mesh, world, options));
             }
-            var children = references(node, "children", nodes.size());
+            var children = references(node.children(), nodes.size());
             for (int i = children.size() - 1; i >= 0; i--) queue.push(new Visit(children.get(i), world));
         }
         return combine(parts, options);
@@ -83,32 +83,21 @@ final class GltfScene {
         return mesh.vertexCount() * stride + (mesh.indicesOrNull() == null ? 0 : 4L * mesh.indicesOrNull().length);
     }
 
-    private static List<Integer> references(Map<String, Object> object, String field, int size) throws IOException {
-        if (!(object.getOrDefault(field, List.of()) instanceof List<?> values)) throw new IOException("Expected node references");
-        var refs = new ArrayList<Integer>(values.size());
-        for (var value : values) {
-            Integer id = GltfMeshLoader.numberAsInt(value, field);
-            if (id == null || id < 0 || id >= size) throw new IOException("Invalid node reference");
-            refs.add(id);
-        }
+    private static List<Integer> references(List<Integer> refs, int size) throws IOException {
+        for (int id : refs) if (id < 0 || id >= size) throw new IOException("Invalid node reference");
         return refs;
     }
 
-    private static Matrix4f localTransform(Map<String, Object> node) throws IOException {
-        if (node.containsKey("matrix")) return new Matrix4f().set(vector(node, "matrix", new float[16]));
-        float[] t = vector(node, "translation", new float[3]);
-        float[] r = vector(node, "rotation", new float[]{0,0,0,1});
-        float[] s = vector(node, "scale", new float[]{1,1,1});
+    private static Matrix4f localTransform(GltfDocument.Node node) {
+        if (!node.matrix().isEmpty()) return new Matrix4f().set(vector(node.matrix(), new float[16]));
+        var t = vector(node.translation(), new float[3]);
+        var r = vector(node.rotation(), new float[]{0, 0, 0, 1});
+        var s = vector(node.scale(), new float[]{1, 1, 1});
         return new Matrix4f().translationRotateScale(t[0], t[1], t[2], r[0], r[1], r[2], r[3], s[0], s[1], s[2]);
     }
 
-    private static float[] vector(Map<String, Object> node, String field, float[] out) throws IOException {
-        if (!node.containsKey(field)) return out;
-        if (!(node.get(field) instanceof List<?> values) || values.size() != out.length) throw new IOException("Invalid " + field);
-        for (int i = 0; i < out.length; i++) {
-            if (!(values.get(i) instanceof Number n) || !Float.isFinite(n.floatValue())) throw new IOException("Invalid " + field);
-            out[i] = n.floatValue();
-        }
+    private static float[] vector(List<Float> values, float[] out) {
+        for (int i = 0; i < values.size(); i++) out[i] = values.get(i);
         return out;
     }
 

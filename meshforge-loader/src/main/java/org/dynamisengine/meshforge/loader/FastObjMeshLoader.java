@@ -86,7 +86,7 @@ public final class FastObjMeshLoader {
         return parse(StandardCharsets.UTF_8.encode(text.toString()), MeshLoadOptions.defaults());
     }
 
-    private static MeshData parse(ByteBuffer data, MeshLoadOptions options) throws IOException {
+    static MeshData parse(ByteBuffer data, MeshLoadOptions options) throws IOException {
         var tokens = new Tokens(data);
         var positions = new FloatAccumulator();
         var uvs = new FloatAccumulator();

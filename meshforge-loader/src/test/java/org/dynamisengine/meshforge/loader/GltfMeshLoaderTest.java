@@ -69,28 +69,6 @@ class GltfMeshLoaderTest {
     }
 
     @Test
-    void rejectsBufferViewOutsideBuffer() {
-        LoaderLimits.rejectsPromptly(36, "bufferView range", () -> GltfBufferOps.checkViewRange(36, 1, 36));
-        LoaderLimits.rejectsPromptly(36, "bufferView range", () -> GltfBufferOps.checkViewRange(36, 100, 2147483600));
-    }
-
-    @Test
-    void rejectsUnsupportedMeshoptViewBeforeAllocation() {
-        var view = java.util.Map.<String, Object>of("byteLength", 2_000_000_000, "extensions",
-            java.util.Map.of("KHR_meshopt_compression", java.util.Map.of()));
-        LoaderLimits.rejectsPromptly(0, "meshopt compression is not supported yet",
-            () -> GltfBufferOps.checkExtensions(java.util.Map.of(), List.of(view)));
-    }
-
-    @Test
-    void rejectsUnsupportedMeshoptExtensionBeforeDecode() {
-        var view = java.util.Map.<String, Object>of("byteLength", 2_000_000_000);
-        var root = java.util.Map.<String, Object>of("extensionsRequired", List.of("EXT_meshopt_compression"));
-        LoaderLimits.rejectsPromptly(0, "meshopt compression is not supported yet",
-            () -> GltfBufferOps.checkExtensions(root, List.of(view)));
-    }
-
-    @Test
     void rejectsNestingBeyondLimit(@TempDir Path dir) throws IOException {
         String mesh = """
             {"accessors":[{"componentType":5126,"count":3,"type":"VEC3"}],

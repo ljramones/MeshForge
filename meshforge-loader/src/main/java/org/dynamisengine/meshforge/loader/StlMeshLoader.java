@@ -44,16 +44,7 @@ public final class StlMeshLoader {
 
     static MeshData load(Path path, MeshLoadOptions options) throws IOException {
         try (var input = new BufferedInputStream(Files.newInputStream(path))) {
-            long size = Files.size(path);
-            input.mark(84);
-            byte[] prefix = input.readNBytes(84);
-            input.reset();
-            if (prefix.length == 84 && size == 84L + 50L * Integer.toUnsignedLong(
-                    ByteBuffer.wrap(prefix).order(ByteOrder.LITTLE_ENDIAN).getInt(80))) {
-                return loadBinary(input, options);
-            }
-            for (byte b : prefix) if (b == 0) throw new IOException("Binary STL size differs from record count");
-            return load(new InputStreamReader(input, StandardCharsets.UTF_8), options);
+            return load(input, Files.size(path), options);
         } catch (IOException | RuntimeException ex) { throw new IOException(path + ": " + ex.getMessage(), ex); }
     }
 
@@ -63,19 +54,32 @@ public final class StlMeshLoader {
      * @return resulting value
      */
     public static MeshData load(InputStream input) throws IOException {
-        BufferedInputStream in = input instanceof BufferedInputStream buffered
-            ? buffered
-            : new BufferedInputStream(input);
+        return load(new BufferedInputStream(input), -1, MeshLoadOptions.defaults());
+    }
 
-        in.mark(BINARY_HEADER_BYTES + 4);
-        byte[] prefix = in.readNBytes(BINARY_HEADER_BYTES + 4);
-        in.reset();
-
-        if (looksLikeBinaryStl(prefix)) {
-            return loadBinary(in, MeshLoadOptions.defaults());
+    static MeshData load(BufferedInputStream input, long size, MeshLoadOptions options) throws IOException {
+        input.mark(84);
+        byte[] prefix = input.readNBytes(84);
+        input.reset();
+        if (prefix.length == 84) {
+            long declared = 84L + 50L * Integer.toUnsignedLong(ByteBuffer.wrap(prefix)
+                .order(ByteOrder.LITTLE_ENDIAN).getInt(80));
+            if (size == declared) return loadBinary(input, options);
+            if (size < 0) {
+                for (byte b : prefix) {
+                    if (b == 0) {
+                        var mesh = loadBinary(input, options);
+                        if (input.read() != -1) throw new IOException("Trailing binary STL data");
+                        return mesh;
+                    }
+                }
+                // An all-printable header can be ASCII or binary. Use the same length rule as a path.
+                byte[] bytes = input.readAllBytes();
+                return load(new BufferedInputStream(new java.io.ByteArrayInputStream(bytes)), bytes.length, options);
+            }
         }
-
-        return load(new InputStreamReader(in, StandardCharsets.UTF_8));
+        for (byte b : prefix) if (b == 0) throw new IOException("Binary STL size differs from record count");
+        return load(new InputStreamReader(input, StandardCharsets.UTF_8), options);
     }
 
     /**
@@ -175,20 +179,6 @@ public final class StlMeshLoader {
             throw new EOFException("Unexpected EOF while reading STL triangle count");
         }
         return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt();
-    }
-
-    private static boolean looksLikeBinaryStl(byte[] prefix) {
-        if (prefix.length < BINARY_HEADER_BYTES + 4) {
-            return false;
-        }
-
-        String firstBytes = new String(prefix, 0, Math.min(5, prefix.length), StandardCharsets.US_ASCII);
-        if (!"solid".equalsIgnoreCase(firstBytes)) {
-            return true;
-        }
-
-        for (byte value : prefix) if (value == 0) return true;
-        return false;
     }
 
     private static MeshData createMesh(float[] positions, int[] indices) {

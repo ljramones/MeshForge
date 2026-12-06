@@ -45,12 +45,13 @@ for artifact in lwjgl lwjgl-meshoptimizer; do
 done
 
 cd "$ROOT"
-if [[ ! -d meshforge/target/classes || ! -d meshforge-loader/target/classes ]]; then
-  mvn -q -DskipTests -pl meshforge,meshforge-loader -am compile
-fi
-mvn -q -pl meshforge dependency:build-classpath -Dmdep.includeScope=compile "-Dmdep.outputFile=$HERE/.core.cp" >/dev/null
-CP="$ROOT/meshforge/target/classes:$ROOT/meshforge-loader/target/classes:$(cat "$HERE/.core.cp")$lwjgl_cp"
-rm -f "$HERE/.core.cp"
+# Each reactor project writes its compile classpath. The requested loader runs last.
+classpath_file="$(mktemp)"
+trap 'rm -f "$classpath_file"' EXIT
+mvn -q "-Dmaven.repo.local=$M2" -pl :meshforge-loader -am compile \
+  org.codehaus.mojo:exec-maven-plugin:3.5.0:exec -Dexec.executable=echo \
+  -Dexec.classpathScope=compile '-Dexec.args=%classpath' "-Dexec.outputFile=$classpath_file"
+CP="$(cat "$classpath_file")$lwjgl_cp"
 
 if [[ $# -eq 0 ]]; then
   base="$ROOT/fixtures/baseline"
