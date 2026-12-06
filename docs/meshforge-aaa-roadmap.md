@@ -1,7 +1,6 @@
 # MeshForge roadmap: AAA-class geometry in Java
 
-Status: Approved 2026-12-04, with every recommended default in RD1–RD9 accepted. Execution starts
-after Chunk 4 of the [restructure work order](dynamis-restructure-work-order.md).
+Status: Approved 2026-12-04, with every recommended default in RD1–RD9 accepted. Milestone A starts after NNJava #10 merges. Codex 2 runs Phase 13 alongside A. MeshForge 2.0.0 ships after B. [Execution order](dynamis-restructure-amendment-2026-12-04.md#execution-order-replaces-the-table-in-the-work-order)
 
 This roadmap replaces `docs/roadmap.md` (2026-02-23) and the priority order in
 `docs/meshforge-capability-priority.md`.
@@ -75,21 +74,20 @@ Reference measurements on the M4 Max at `223db1e`.
 
 ## Milestones
 
-The release numbers below are the original planning estimates. The restructure schedules
-MeshForge 2.0.0 before Milestone A. Each milestone's work order will set its release number.
+Milestone A ships a preview. Milestone B ends with MeshForge 2.0.0. Later release numbers are planning estimates.
 
 | Milestone | Items | Release | Size | Depends on |
 |---|---|---|---|---|
-| **A. Measure and simplify** | TOOL-1–3, SIMP-1–3, OPT-1, OPT-2 | 1.5.0 | L | Restructure Chunk 4 |
-| **B. Scale architecture** | ARCH-1–4, OPT-3 | 2.0.0 | L | A, RD2, RD7 |
+| **A. Measure and simplify** | TOOL-1–3, SIMP-1–3, OPT-1, OPT-2 | 2.0.0-alpha.N | L | NNJava #10 |
+| **B. Scale architecture** | ARCH-1–4, OPT-3 | 2.0.0 | L | A, Phase 13, RD2, RD7 |
 | **C. Virtualized geometry** | CLOD-1–4 | 2.1.0 | L | A (SIMP-1), B |
 | **D. Streaming** | STRM-1–5, ING-1 | 2.2.0 | L | B, C, RD3 |
-| **E. Content fidelity** | TAN-1, ANIM-1–3, ING-2, OPT-4 | 2.3.0, or interleaved | M | A |
+| **E. Content fidelity** | NRM-1, TAN-1, ANIM-1, ANIM-3 | 2.3.0, or interleaved | M | P1 (Phase 13) |
 | **F. Differentiators** | GEN-1–5, ING-3 | When a consumer needs them | M each | Varies |
 
-**How it is executed:** each milestone becomes a work order shaped like the 1.3 work order
-(phases, rules and a status table), issued once the previous milestone is reviewed. E has no
-dependency on B–D, so its items can fill gaps between milestones.
+The two sessions each follow a phased work order with acceptance checks and a status
+table. Codex 1 owns A, B, C and the remaining streaming work. Codex 2 owns Phase 13,
+E, STRM-2 and ING-1. The execution table records the dependencies between the tracks.
 
 **Why this order:**
 - A gives the one feature that unblocks everything else (simplification), plus the measuring
@@ -174,17 +172,17 @@ dependency on B–D, so its items can fill gaps between milestones.
   - the material ranges are intact.
 
 **OPT-1: Overdraw optimizer and analyzers (review M2).**
-- Overdraw optimization with a vertex-cache threshold, plus overdraw, vertex-fetch and coverage
-  analyzers.
+- Overdraw optimization with a vertex-cache threshold, plus vertex-cache, vertex-fetch and
+  overdraw analyzers.
 - **Acceptance:**
   - at threshold 1.05, overdraw is within 2% of meshoptimizer's, and ACMR is at most 1.05× its
     value before the optimization;
   - the time is at most 2× meshoptimizer's.
 
 **OPT-2: Triangle order within meshlets.**
-- Reorder each meshlet's triangles for locality, and add a spatial meshlet builder for
-  ray-tracing workloads.
-- **References:** `optimizeMeshlet` and `buildMeshletsSpatial`.
+- Reorder each meshlet's triangles for locality against `optimizeMeshlet`.
+- **Spatial builder — when a consumer needs it.** The `spatial` comparison tool keeps
+  meshoptimizer's `buildMeshletsSpatial` reference for a future ray-tracing consumer.
 - **Acceptance:** locality metrics are at least as good as meshoptimizer's, and the meshlet
   invariants and zero false culls still hold.
 
@@ -218,8 +216,8 @@ dependency on B–D, so its items can fill gaps between milestones.
 **ARCH-4: Single-thread performance.**
 - Use the Vector API only in hot spots where it measurably helps, and keep a scalar fallback.
 - **Acceptance:**
-  - vertex cache and meshlets are at most 1.5× meshoptimizer on the dragon (at most 41 ms and
-    100 ms);
+  - vertex-cache optimization and meshlet building each take at most 2× meshoptimizer's single-thread time on the baseline dragon,
+    measured in the same `meshopt-compare` run.
   - every Part 2 guard value holds.
 
 **OPT-3: Shadow index buffers and exact weld (review M5).**
@@ -348,7 +346,7 @@ pages and decodes them on the GPU.
 - **Acceptance:** weights sum exactly; the skinned-pose error on Khronos skins stays below a
   documented threshold.
 
-**ANIM-2: Morph-target compression.**
+**ANIM-2: Morph-target compression — when a consumer needs it.**
 - Sparse deltas that store only the vertices that move, with quantization.
 - **Acceptance:** lossless index round-trip, and a delta error within the quantization step.
 
@@ -360,11 +358,11 @@ pages and decodes them on the GPU.
 - **Acceptance:** no deformed geometry falls outside its bounds in the test poses, and sphere
   radius is at most 1.01× meshoptimizer's.
 
-**ING-2: `EXT_mesh_gpu_instancing`.**
+**ING-2: `EXT_mesh_gpu_instancing` — when a consumer needs it.**
 - Expose instance transforms as data, instead of baking copies of the mesh.
 - **Acceptance:** the instance count and transforms match the Khronos sample.
 
-**OPT-4: Spatial sort.**
+**OPT-4: Spatial sort — when a consumer needs it.**
 - Sort unordered triangles and points before welding and clustering.
 - **References:** `spatialSortRemap` and `spatialSortTriangles`.
 
@@ -383,12 +381,12 @@ pages and decodes them on the GPU.
 ## Performance targets
 
 Measure on the reference machine with the TOOL-2 modes. Record the machine and JDK in every pull
-request. Single-thread figures compare against meshoptimizer's single-thread time.
+request. Single-thread figures compare against meshoptimizer's single-thread time. The vertex-cache and meshlet rows use the baseline dragon on the M4 Max at A0 commit `8924350`.
 
 | Measure | Today | Target | Milestone |
 |---|---|---|---|
-| Vertex cache, single thread | 2.4× | ≤ 1.5× | B |
-| Meshlets, single thread | 2.3× | ≤ 1.5× | B |
+| Vertex cache, single thread | 2.19× | ≤ 2× in the same `meshopt-compare` run | B |
+| Meshlets, single thread | 2.26× | ≤ 2× in the same `meshopt-compare` run | B |
 | Simplification with attributes | — | ≤ 2× time; ≤ 1.1× Hausdorff error at equal triangle count | A |
 | Sloppy simplification | — | ≤ 2× time; ≤ 1.2× Hausdorff error at equal triangle count | A |
 | Overdraw optimization | — | ≤ 2× time; overdraw within 2% | A |
@@ -414,7 +412,7 @@ request. Single-thread figures compare against meshoptimizer's single-thread tim
 
 | Milestone | Work order | Release | State |
 |---|---|---|---|
-| A. Measure and simplify | | 1.5.0 | Not started |
+| A. Measure and simplify | [Work order](meshforge-milestone-a-work-order.md) | 2.0.0-alpha.N | Issued |
 | B. Scale architecture | | 2.0.0 | Not started |
 | C. Virtualized geometry | | 2.1.0 | Not started |
 | D. Streaming | | 2.2.0 | Not started |

@@ -50,3 +50,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y ripgrep
       - name: Check default dependency boundaries
         run: scripts/ci_guardrails.sh
+      - name: Test benchmark corpus and metrics
+        run: |
+          python3 tools/corpus/test_corpus.py
+          tools/benchmarks/meshopt-compare/run.sh self-test

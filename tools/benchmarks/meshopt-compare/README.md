@@ -2,7 +2,7 @@
 
 Runs MeshForge and [meshoptimizer](https://github.com/zeux/meshoptimizer) on the same meshes, and
 measures both libraries' output with the same analyzers. meshoptimizer is called through LWJGL's
-`lwjgl-meshoptimizer` bindings. The script downloads them into `~/.m2` for this tool only. No
+`lwjgl-meshoptimizer` bindings. The script downloads them into the Maven repository selected by `MAVEN_REPO` or `MAVEN_REPOSITORY` (default `~/.m2/repository`) for this tool only. No
 MeshForge module depends on LWJGL, so the dependency guardrails still pass.
 
 ```bash
@@ -74,3 +74,43 @@ Good next candidates:
 - `meshopt_simplify` against a future MeshForge simplifier.
 - `meshopt_generateShadowIndexBuffer` for normals.
 - `meshopt_encodeVertexBuffer` sizes against the `.mfgc` cache.
+
+## Milestone A comparisons
+
+Fetch the corpus once with `tools/corpus/fetch.sh`. With no paths the six modes below
+read the A set from the manifest. Each file goes through the MeshForge loader. The
+RevitHouse input is welded with epsilon 1e-6 before either library sees it.
+[Manifest and credits](../../corpus/README.md)
+
+| Mode | Native operation and output |
+|---|---|
+| simplify | Per-material simplify and simplifyWithAttributes at 50%, 10% and 1%. The attribute pass weights each supplied normal and UV0 component by one. |
+| sloppy | simplifySloppy at the same three targets. |
+| lod | Four successive half-size reductions, with triangle counts, cumulative reported error and sampled distance to the original surface. |
+| overdraw | Vertex-cache optimization by material, optimizeOverdraw at threshold 1.05, FIFO16 ACMR, vertex fetch, overdraw and directional coverage. |
+| meshlet-order | optimizeMeshlet on 64/124 meshlets, local FIFO16 ACMR and summed box surface area. The original local indices and vertices are restored before every timed run. |
+| spatial | buildMeshletsSpatial with 64 vertices, 32 minimum and 124 maximum triangles, and fill weight 0.5. Reports count, local FIFO16 ACMR and summed box surface area. |
+
+Medians cover seven single-threaded invocations after three warmups. The measurements
+exclude corpus loading, distance queries and allocation of input and output buffers.
+The MeshForge column identifies each operation awaiting its implementation phase.
+
+The distance sampler draws uniform points by triangle area, using seed 42 and
+`clamp(4 × triangles, 100000, 4000000)` points in each direction. It queries a
+triangle BVH and reports the maximum and combined RMS as fractions of the source
+bounding-box diagonal. Attribute scores project samples from the output onto the
+source and interpolate both surfaces' normals and UV0. A missing stream yields
+`NaN` for its score. The boundary checker welds positions by exact coordinate equality
+for edge counting, including vertices duplicated by UV seams.
+
+```sh
+tools/benchmarks/meshopt-compare/run.sh self-test
+python3 tools/benchmarks/meshopt-compare/determinism.py -- \
+  tools/benchmarks/meshopt-compare/run.sh cache-crc fixtures/baseline/cow.obj
+```
+
+The determinism driver reruns the operation in fresh JVMs three times per thread
+count (1, 2, 8 and all available cores). It compares the ordered sequence of CRC32Cs
+and fails on the first mismatch. The cache probe hashes indices and the actual
+component bytes of every output attribute. Collect reported timings under the shared
+M4 Max benchmark lock.
