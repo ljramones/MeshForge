@@ -206,6 +206,8 @@ Replace the attention and GEMM name checks in DynamisGPU while its Apple jobs co
 
 Measure compact and staged attention on Metal and MoltenVK at 512, 1,024, 2,048, 4,096 and 8,192 tokens in fresh JVMs under the shared lock. Register the consistent winners by backend, kernel and size range as NNJava profile data. Remove a staged variant that never wins. Update the dispatch assertions and primitive documentation with the measurements.
 
+Rename the NNJava GPU adapter artifact to `nnjava-backend-gpu`. Update the reactor, BOM, release inventory, examples, tools and documentation together.
+
 6. **Fused decode.** It must handle long grouped-query contexts. Either lift the split cap or make
    `fusedSupports` reject those shapes. Test 64/8 heads at 128K keys.
 7. **KV cache.** `PagedKvCache` writes enforce copy-on-write after `fork` and `truncate`.
@@ -227,6 +229,8 @@ Measure compact and staged attention on Metal and MoltenVK at 512, 1,024, 2,048,
   - double frees, generation wrap and error-path leaks are fixed;
   - interop barrier documentation is added.
 - **Kernel CI:**
+  - give `with-benchmark-lock.py` a maximum wait well inside the CI job timeout. On expiry it must fail with the PID and command holding the lock, leaving time for CI to record the failure;
+  - measure conformance with and without the lock to determine which steps require exclusive access. Hold it only for the measurements that need it. CI must enforce this independently of the local retry monitor;
   - compile every Metal kernel ahead of time in CI (an offline metallib), and measure the compile cost;
   - a pinned `slangc` runs the kernel-staleness rebuild on Linux PRs;
   - the source hash covers includes, `kernels.list` and `ShaderBuild`;
