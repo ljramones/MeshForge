@@ -14,6 +14,7 @@ module org.dynamisengine.meshforge {
     exports org.dynamisengine.meshforge.ops.modify;
     exports org.dynamisengine.meshforge.ops.optimize;
     exports org.dynamisengine.meshforge.ops.pipeline;
+    exports org.dynamisengine.meshforge.ops.simplify;
     exports org.dynamisengine.meshforge.ops.weld;
     exports org.dynamisengine.meshforge.pack.buffer;
     exports org.dynamisengine.meshforge.pack.layout;
