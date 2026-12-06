@@ -36,13 +36,24 @@ The owner set the following order on 2026-12-06. Chunk 1, L2, B20/N0, L3 and Pha
 NNJava #10 closes N1 with the ordinary copy-on-write fix. The three recording probes and the
 page-preparation proposal are parked in [NNJava #11](https://github.com/ljramones/NNJava/issues/11).
 
-| Order | Work | Release or review point |
-|---|---|---|
-| 1 | MeshForge Milestone A, measurement and simplification | Verified MeshForge 2.0.0-alpha.N bundle in A4. Owner review follows the A5 Sponza showcase in DynamisProving using published DynamisTexture bundles. [Milestone A work order](meshforge-milestone-a-work-order.md) |
-| 2 | Phase 13, DynamisGltf | Shared glTF reader |
-| 3 | MeshForge Milestone B | MeshForge 2.0.0 after B |
-| 4 | G3 and the GPU meshlet culling kernel | Metal and Vulkan culling parity |
-| 5 | MeshForge Milestones C and D, with Milestone E items alongside | Follow each milestone's work order |
+Each row gives the order within one session. The two sessions proceed in parallel.
+
+| Session | Order | Work | Dependency or review point |
+|---|---:|---|---|
+| Codex 1 | 1 | MeshForge Milestone A, measurement and simplification | Publish the verified MeshForge preview in A4. Owner review follows the A5 Sponza showcase with a published DynamisTexture bundle. [Milestone A work order](meshforge-milestone-a-work-order.md) |
+| Codex 1 | 2 | Milestone B, scale architecture | Requires A and Phase 13. Confirm with the owner that Codex 2's P2/P3 edits to existing core and ops code have merged before opening ARCH-1. Publish MeshForge 2.0.0 after B. |
+| Codex 1 | 3 | G3 and the GPU meshlet culling kernel | Verify Metal and Vulkan culling parity. |
+| Codex 1 | 4 | Milestone C, then D's STRM-1 and STRM-3–5 | Build the cluster hierarchy and streaming pages. Consume the shared codec from P4. |
+| Codex 2 | P1 | Restructure Phase 13, DynamisGltf | Publish DynamisGltf 1.0.0. Keep MeshForge's public loader API stable for A. |
+| Codex 2 | P2–P3 | Milestone E, normals, tangents, animation, instancing and spatial sort | Coordinate the edits to existing core and ops code before ARCH-1. |
+| Codex 2 | P4–P5 | D's codec (STRM-2) and compressed glTF (ING-1), then track review | Publish the codec with DynamisGltf 1.1.0 and report P1–P4. |
+
+Codex 1 uses `milestone/*` and publishes MeshForge releases. Codex 2 uses `track/*`
+and publishes DynamisGltf releases. At the final rebase on main, each session sets any
+required bake and MGI version increments and refreshes the affected goldens. MGI chunk
+IDs start at `0x1200` for Codex 1 and `0x1300` for Codex 2. Both sessions use the
+same bounded benchmark lock. The parallel-track work order documents file ownership
+and the ARCH-1 handoff.
 
 G2's CI lock-wait item remains active. The rest of G2, Phases 14 and 15, the engine-wide parts of
 Phase 16 and the Dynamis 1.0 platform release are on hold.

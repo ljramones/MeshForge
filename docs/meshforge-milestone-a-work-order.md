@@ -50,6 +50,8 @@ remaining restructure items that MeshForge doesn't need wait until after this mi
    - Each new op adds its own row.
 8. **Format versions.** A change to baked bytes increments `Pipelines.BAKE_VERSION`. A new MGI
    chunk bumps the MGI minor version, and the reader keeps accepting files without the chunk.
+   Allocate Codex 1's chunk IDs from `0x1200`. Set both version numbers against main at
+   the final rebase. The examples below use 2.1 for the first minor increment from 2.0.
 
 ## Phase A0. Measurement (TOOL-1, TOOL-2, TOOL-3)
 
@@ -339,9 +341,12 @@ viewer bundle.
 
 ## After this milestone
 
-The order follows the amendment's execution table: Phase 13 (DynamisGltf), Milestone B, then
-MeshForge 2.0.0, G3 and the GPU meshlet culling kernel, and Milestones C and D. Milestone E items
-can fill gaps between them.
+Codex 1 continues with Milestone B and MeshForge 2.0.0, then G3 and the GPU meshlet
+culling kernel, then C and D's remaining streaming work (STRM-1 and STRM-3–5).
+Before opening ARCH-1, Codex 1 confirms with the owner that Codex 2's edits to
+existing core and ops code have merged. In parallel, Codex 2 owns Phase 13
+(DynamisGltf), Milestone E and STRM-2 with compressed glTF (ING-1).
+[Execution order](dynamis-restructure-amendment-2026-12-04.md#execution-order-replaces-the-table-in-the-work-order)
 
 The showcase grows with each milestone: B adds scale, with Bistro next to Sponza; C adds the
 cluster hierarchy with continuous LOD; D adds streaming pages. When the new Dynamis renderer

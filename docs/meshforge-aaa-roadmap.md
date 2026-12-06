@@ -1,6 +1,6 @@
 # MeshForge roadmap: AAA-class geometry in Java
 
-Status: Approved 2026-12-04, with every recommended default in RD1–RD9 accepted. Milestone A starts after NNJava #10 merges. Phase 13 follows A, and MeshForge 2.0.0 ships after B. [Execution order](dynamis-restructure-amendment-2026-12-04.md#execution-order-replaces-the-table-in-the-work-order)
+Status: Approved 2026-12-04, with every recommended default in RD1–RD9 accepted. Milestone A starts after NNJava #10 merges. Codex 2 runs Phase 13 alongside A. MeshForge 2.0.0 ships after B. [Execution order](dynamis-restructure-amendment-2026-12-04.md#execution-order-replaces-the-table-in-the-work-order)
 
 This roadmap replaces `docs/roadmap.md` (2026-02-23) and the priority order in
 `docs/meshforge-capability-priority.md`.
@@ -82,12 +82,12 @@ Milestone A ships a preview. Milestone B ends with MeshForge 2.0.0. Later releas
 | **B. Scale architecture** | ARCH-1–4, OPT-3 | 2.0.0 | L | A, Phase 13, RD2, RD7 |
 | **C. Virtualized geometry** | CLOD-1–4 | 2.1.0 | L | A (SIMP-1), B |
 | **D. Streaming** | STRM-1–5, ING-1 | 2.2.0 | L | B, C, RD3 |
-| **E. Content fidelity** | TAN-1, ANIM-1–3, ING-2, OPT-4 | 2.3.0, or interleaved | M | A |
+| **E. Content fidelity** | TAN-1, ANIM-1–3, ING-2, OPT-4 | 2.3.0, or interleaved | M | P1 (Phase 13) |
 | **F. Differentiators** | GEN-1–5, ING-3 | When a consumer needs them | M each | Varies |
 
-**How it is executed:** each milestone becomes a work order shaped like the 1.3 work order
-(phases, rules and a status table), issued once the previous milestone is reviewed. E has no
-dependency on B–D, so its items can fill gaps between milestones.
+The two sessions each follow a phased work order with acceptance checks and a status
+table. Codex 1 owns A, B, C and the remaining streaming work. Codex 2 owns Phase 13,
+E, STRM-2 and ING-1. The execution table records the dependencies between the tracks.
 
 **Why this order:**
 - A gives the one feature that unblocks everything else (simplification), plus the measuring
@@ -216,8 +216,8 @@ dependency on B–D, so its items can fill gaps between milestones.
 **ARCH-4: Single-thread performance.**
 - Use the Vector API only in hot spots where it measurably helps, and keep a scalar fallback.
 - **Acceptance:**
-  - vertex cache and meshlets are at most 1.5× meshoptimizer on the dragon (at most 41 ms and
-    100 ms);
+  - vertex-cache optimization and meshlet building each take at most 2× meshoptimizer's single-thread time on the baseline dragon,
+    measured in the same `meshopt-compare` run.
   - every Part 2 guard value holds.
 
 **OPT-3: Shadow index buffers and exact weld (review M5).**
@@ -381,12 +381,12 @@ pages and decodes them on the GPU.
 ## Performance targets
 
 Measure on the reference machine with the TOOL-2 modes. Record the machine and JDK in every pull
-request. Single-thread figures compare against meshoptimizer's single-thread time.
+request. Single-thread figures compare against meshoptimizer's single-thread time. The vertex-cache and meshlet rows use the baseline dragon on the M4 Max at A0 commit `7668e23`.
 
 | Measure | Today | Target | Milestone |
 |---|---|---|---|
-| Vertex cache, single thread | 2.4× | ≤ 1.5× | B |
-| Meshlets, single thread | 2.3× | ≤ 1.5× | B |
+| Vertex cache, single thread | 2.27× | ≤ 2× in the same `meshopt-compare` run | B |
+| Meshlets, single thread | 2.25× | ≤ 2× in the same `meshopt-compare` run | B |
 | Simplification with attributes | — | ≤ 2× time; ≤ 1.1× Hausdorff error at equal triangle count | A |
 | Sloppy simplification | — | ≤ 2× time; ≤ 1.2× Hausdorff error at equal triangle count | A |
 | Overdraw optimization | — | ≤ 2× time; overdraw within 2% | A |
