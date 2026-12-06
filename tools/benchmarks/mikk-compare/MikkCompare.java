@@ -5,6 +5,7 @@ import java.nio.FloatBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.zip.CRC32C;
 import org.dynamisengine.meshforge.api.Ops;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
@@ -44,7 +45,7 @@ public class MikkCompare {
                 var result = MeshPipeline.runOwned(mesh, Ops.mikkTangents());
                 System.out.printf("%s MikkTSpace crc32c=%08x%n",asset.getFileName(),
                     crc(result,result.attribute(TANGENT,0).rawFloatArrayOrNull()));
-                MeshPipeline.runOwned(result, new RepairGeneratedTangentsOp());
+                result = MeshPipeline.runOwned(result, new RepairGeneratedTangentsOp());
                 System.out.printf("%s repaired MikkTSpace crc32c=%08x%n",asset.getFileName(),
                     crc(result,result.attribute(TANGENT,0).rawFloatArrayOrNull()));
             } else {
@@ -144,8 +145,13 @@ public class MikkCompare {
             if (referenceForOutput[dest] != group+1 || (indices == null ? group : indices[group]) != dest) badSplits++;
         }
         float[] raw = tangents.rawFloatArrayOrNull().clone();
-        MeshPipeline.runOwned(actual, new RepairGeneratedTangentsOp());
-        var normals = actual.attribute(NORMAL, 0);
+        int vertexCount = actual.vertexCount();
+        int[] rawIndices = indices == null ? null : indices.clone();
+        var realtime = MeshPipeline.runOwned(actual, new RepairGeneratedTangentsOp());
+        if (realtime.vertexCount() != vertexCount || !Arrays.equals(rawIndices, realtime.indicesOrNull()))
+            throw new AssertionError("Realtime repair changed the split partition on " + asset);
+        tangents = realtime.attribute(TANGENT, 0);
+        var normals = realtime.attribute(NORMAL, 0);
         int repaired = 0, authoredMatches = 0;
         double minCosine = Math.cos(Math.toRadians(1));
         for (int c = 0; c < corners; c++) {
