@@ -2,8 +2,8 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here/../../.."
-if [[ $# == 0 || ( "$1" == --crc && $# == 1 ) ]]; then
-    echo "Usage: $0 [--crc] MESH..." >&2
+if [[ $# == 0 || ( "$1" == --crc && $# == 1 ) || ( "$1" == --time-grid && $# != 1 ) ]]; then
+    echo "Usage: $0 --time-grid | [--crc] MESH..." >&2
     exit 2
 fi
 scratch="$(mktemp -d)"
@@ -16,5 +16,8 @@ if [[ "$1" != --crc ]]; then
         "$here/upstream/mikktspace.c" -lm -o "$scratch/reference"
     set -- "$scratch/reference" "$@"
 fi
-java --enable-preview --add-modules jdk.incubator.vector -Xmx16g -cp "$(cat "$scratch/classpath")" \
-    "$here/MikkCompare.java" "$@"
+classpath="$(cat "$scratch/classpath")"
+javac --enable-preview --release 25 --add-modules jdk.incubator.vector -cp "$classpath" -d "$scratch" \
+    meshforge/src/test/java/org/dynamisengine/meshforge/bench/BenchmarkFixtures.java "$here/MikkCompare.java"
+java --enable-preview --add-modules jdk.incubator.vector -Xmx16g -cp "$scratch:$classpath" \
+    org.dynamisengine.meshforge.bench.MikkCompare "$@"
