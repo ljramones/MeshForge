@@ -2,6 +2,9 @@ package org.dynamisengine.meshforge.ops.weld;
 
 import java.nio.FloatBuffer;
 import java.util.Arrays;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
+import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
@@ -12,6 +15,10 @@ final class VertexIdentity {
     private VertexIdentity() {}
 
     static ExactWeldOp.Remap remap(MeshData mesh, boolean positionOnly, int[] shadow) {
+        return remap(mesh, positionOnly, shadow, ForkJoinPool.commonPool());
+    }
+
+    static ExactWeldOp.Remap remap(MeshData mesh, boolean positionOnly, int[] shadow, Executor executor) {
         int vertices = mesh.vertexCount();
         int[] indices = mesh.indicesOrNull();
         int corners = indices == null ? vertices : indices.length;
@@ -26,12 +33,24 @@ final class VertexIdentity {
         while (capacity < slots) capacity <<= 1;
         int[] table = new int[capacity]; // representative index + 1
         int mask = capacity - 1;
+        // Hash independently in vertex order. Insert in corner order to preserve the native remap.
+        int[] hashes = null;
+        int blocks = MeshRegions.vertexBlocks(vertices);
+        if (blocks > 1 && !positionOnly) {
+            int[] computed = new int[vertices];
+            MeshRegions.run(executor, blocks, r -> {
+                int start = r * MeshRegions.BLOCK;
+                int end = start + Math.min(MeshRegions.BLOCK, vertices - start);
+                for (int v = start; v < end; v++) computed[v] = words.hash(v);
+            });
+            hashes = computed;
+        }
         int unique = 0;
         for (int i = 0; i < corners; i++) {
             int vertex = indices == null ? i : indices[i];
             int mapped = remap[vertex];
             if (mapped == -1) {
-                int slot = words.hash(vertex) & mask;
+                int slot = (hashes == null ? words.hash(vertex) : hashes[vertex]) & mask;
                 for (int step = 1; ; step++) {
                     int other = table[slot] - 1;
                     if (other == -1) {

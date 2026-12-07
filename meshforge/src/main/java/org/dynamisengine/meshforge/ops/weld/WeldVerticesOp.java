@@ -9,6 +9,7 @@ import org.dynamisengine.meshforge.ops.optimize.CompactVerticesOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
+import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -80,60 +81,36 @@ public final class WeldVerticesOp implements MeshOp {
                 maxCoordinate = Math.max(maxCoordinate, Math.abs(pos[i + axis]));
             }
         }
-        // A bounds-relative epsilon is one millionth of the mesh extent. Wider cells
-        // keep isolated vertices away from cell borders, reducing empty neighbor probes.
-        double width = Math.max(relativeToBounds ? 16 * epsilon : epsilon, Math.scalb(maxCoordinate, -20));
+        // Center grid-aligned positions and keep the signed coordinates inside 21 bits,
+        // including both ends of each epsilon search interval.
+        double width = Math.max(16 * epsilon, Math.scalb(maxCoordinate, -19));
         int capacity = tableCapacityFor(Math.multiplyExact(vertexCount, 2));
         int mask = capacity - 1;
-        var cached = WORK_BUFFERS.get();
-        WeldWorkBuffers work = cached == null ? null : cached.get();
-        if (work == null) {
-            work = new WeldWorkBuffers();
-            WORK_BUFFERS.set(new java.lang.ref.WeakReference<>(work));
-        }
+        WeldWorkBuffers work = buffers();
         work.ensure(vertexCount, capacity);
-        Arrays.fill(work.tableCellIndex, 0, capacity, -1);
-        int cellCount = 0;
+        Arrays.fill(work.head, 0, capacity, 0);
         int[] representative = new int[vertexCount];
         VertexSeams seams = posComps == 3 && mesh.schema().attributeCount() == 1 && mesh.morphTargets().isEmpty()
             ? null : new VertexSeams(mesh, position);
-
-        for (int vertex = 0; vertex < vertexCount; vertex++) {
-            int p = vertex * posComps;
-            double x = pos[p], y = pos[p + 1], z = pos[p + 2];
-            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
-                representative[vertex] = vertex;
-                continue;
+        var grid = new Grid(pos, posComps, width, epsilon, epsilonSquared, work, mask, seams);
+        int blocks = MeshRegions.vertexBlocks(vertexCount);
+        if (blocks == 1) {
+            for (int v = 0; v < vertexCount; v++) {
+                representative[v] = grid.firstMatch(v, null, false);
+                if (representative[v] == v) grid.insert(v);
             }
-            int best = vertex;
-            long endX = cell(x + epsilon, width), endY = cell(y + epsilon, width), endZ = cell(z + epsilon, width);
-            for (long ix = cell(x - epsilon, width); ix <= endX; ix++) {
-                for (long iy = cell(y - epsilon, width); iy <= endY; iy++) {
-                    for (long iz = cell(z - epsilon, width); iz <= endZ; iz++) {
-                        int bucket = findCell(ix, iy, iz, work.tableHashes, work.tableCellIndex, mask,
-                            work.cellQx, work.cellQy, work.cellQz);
-                        if (bucket < 0) continue;
-                        for (int other = work.cellHead[bucket]; other >= 0; other = work.vertexNext[other]) {
-                            if (other >= best) continue;
-                            int q = other * posComps;
-                            double dx = x - pos[q], dy = y - pos[q + 1], dz = z - pos[q + 2];
-                            if (dx * dx + dy * dy + dz * dz <= epsilonSquared && (seams == null || seams.match(vertex, other))) {
-                                best = other;
-                            }
-                        }
-                    }
-                }
-            }
-            representative[vertex] = best;
-            if (best == vertex) {
-                long ix = cell(x, width), iy = cell(y, width), iz = cell(z, width);
-                int bucket = getOrInsertCell(ix, iy, iz, hashCell(ix, iy, iz), work.tableHashes, work.tableCellIndex,
-                    mask, work.cellQx, work.cellQy, work.cellQz, cellCount);
-                if (bucket == cellCount) {
-                    work.cellHead[cellCount++] = -1;
-                }
-                work.vertexNext[vertex] = work.cellHead[bucket];
-                work.cellHead[bucket] = vertex;
+        } else {
+            // Immutable cell lists, ascending by source ID. Find the first possible representative
+            // independently, then resolve only non-transitive chains in source order.
+            for (int v = vertexCount - 1; v >= 0; v--) grid.insert(v);
+            MeshRegions.run(context.executor(), blocks, r -> {
+                int start = r * MeshRegions.BLOCK;
+                int end = start + Math.min(MeshRegions.BLOCK, vertexCount - start);
+                for (int v = start; v < end; v++) representative[v] = grid.firstMatch(v, null, true);
+            });
+            for (int v = 0; v < vertexCount; v++) {
+                int first = representative[v];
+                if (representative[first] != first) representative[v] = grid.firstMatch(v, representative, true);
             }
         }
 
@@ -174,6 +151,90 @@ public final class WeldVerticesOp implements MeshOp {
         return RemoveDegeneratesOp.removeCollapsed(compacted);
     }
 
+    private static WeldWorkBuffers buffers() {
+        var cached = WORK_BUFFERS.get();
+        WeldWorkBuffers work = cached == null ? null : cached.get();
+        if (work == null) {
+            work = new WeldWorkBuffers();
+            WORK_BUFFERS.set(new java.lang.ref.WeakReference<>(work));
+        }
+        return work;
+    }
+
+    private static final class Grid {
+        final float[] pos;
+        final int posComps, mask;
+        final double scale, epsilon, epsilonSquared;
+        final WeldWorkBuffers work;
+        final VertexSeams seams;
+
+        Grid(float[] pos, int posComps, double width, double epsilon, double epsilonSquared,
+             WeldWorkBuffers work, int mask, VertexSeams seams) {
+            this.pos = pos;
+            this.posComps = posComps;
+            this.scale = 1.0 / width;
+            this.epsilon = epsilon;
+            this.epsilonSquared = epsilonSquared;
+            this.work = work;
+            this.mask = mask;
+            this.seams = seams;
+        }
+
+        int firstMatch(int vertex, int[] survivors, boolean sorted) {
+            int p = vertex * posComps;
+            double x = pos[p], y = pos[p + 1], z = pos[p + 2];
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+                return vertex;
+            }
+            int best = vertex;
+            int endX = cell(x + epsilon), endY = cell(y + epsilon), endZ = cell(z + epsilon);
+            int startY = cell(y - epsilon), startZ = cell(z - epsilon);
+            for (int ix = cell(x - epsilon); ix <= endX; ix++) {
+                for (int iy = startY; iy <= endY; iy++) {
+                    for (int iz = startZ; iz <= endZ; iz++) {
+                        int slot = slot(key(ix, iy, iz));
+                        for (int link = work.head[slot]; link != 0; link = work.next[link - 1]) {
+                            int other = link - 1;
+                            if (sorted && other >= best) break;
+                            if (other >= best || survivors != null && survivors[other] != other) continue;
+                            int q = other * posComps;
+                            double dx = x - pos[q], dy = y - pos[q + 1], dz = z - pos[q + 2];
+                            if (dx * dx + dy * dy + dz * dz <= epsilonSquared && (seams == null || seams.match(vertex, other))) {
+                                best = other;
+                            }
+                        }
+                    }
+                }
+            }
+            return best;
+        }
+
+        void insert(int vertex) {
+            int p = vertex * posComps;
+            double x = pos[p], y = pos[p + 1], z = pos[p + 2];
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+            long key = key(cell(x), cell(y), cell(z));
+            int slot = slot(key);
+            work.keys[slot] = key;
+            work.next[vertex] = work.head[slot];
+            work.head[slot] = vertex + 1;
+        }
+
+        private int cell(double coordinate) {
+            return (int) Math.floor(coordinate * scale + 0.5);
+        }
+
+        private static long key(int x, int y, int z) {
+            return ((long) x << 42) | ((y & 0x1fffffL) << 21) | (z & 0x1fffffL);
+        }
+
+        private int slot(long key) {
+            int slot = mixToIndex(key, mask);
+            while (work.head[slot] != 0 && work.keys[slot] != key) slot = (slot + 1) & mask;
+            return slot;
+        }
+    }
+
     private static void publishIdentity(MeshContext context, int[] remap) {
         java.util.Arrays.setAll(remap, i -> i);
         context.put("weld.vertexRemap", remap);
@@ -203,83 +264,6 @@ public final class WeldVerticesOp implements MeshOp {
             throw new IllegalStateException("Weld table capacity overflow");
         }
         return cap;
-    }
-
-    private static int getOrInsertCell(
-        long qx,
-        long qy,
-        long qz,
-        long hash,
-        long[] tableHashes,
-        int[] tableCellIndex,
-        int mask,
-        long[] cellQx,
-        long[] cellQy,
-        long[] cellQz,
-        int nextCell
-    ) {
-        int slot = mixToIndex(hash, mask);
-        while (true) {
-            int cell = tableCellIndex[slot];
-            if (cell == -1) {
-                tableCellIndex[slot] = nextCell;
-                tableHashes[slot] = hash;
-                cellQx[nextCell] = qx;
-                cellQy[nextCell] = qy;
-                cellQz[nextCell] = qz;
-                return nextCell;
-            }
-            if (tableHashes[slot] == hash &&
-                cellQx[cell] == qx &&
-                cellQy[cell] == qy &&
-                cellQz[cell] == qz) {
-                return cell;
-            }
-            slot = (slot + 1) & mask;
-        }
-    }
-
-    private static int findCell(
-        long qx,
-        long qy,
-        long qz,
-        long[] tableHashes,
-        int[] tableCellIndex,
-        int mask,
-        long[] cellQx,
-        long[] cellQy,
-        long[] cellQz
-    ) {
-        long hash = hashCell(qx, qy, qz);
-        int slot = mixToIndex(hash, mask);
-        while (true) {
-            int cell = tableCellIndex[slot];
-            if (cell == -1) {
-                return -1;
-            }
-            if (tableHashes[slot] == hash &&
-                cellQx[cell] == qx &&
-                cellQy[cell] == qy &&
-                cellQz[cell] == qz) {
-                return cell;
-            }
-            slot = (slot + 1) & mask;
-        }
-    }
-
-    private static long cell(double coordinate, double width) {
-        return (long) Math.floor(coordinate / width);
-    }
-
-    private static long hashCell(long x, long y, long z) {
-        long h = 0x9e3779b97f4a7c15L;
-        h ^= x;
-        h *= 0x100000001b3L;
-        h ^= y;
-        h *= 0x100000001b3L;
-        h ^= z;
-        h *= 0x100000001b3L;
-        return h;
     }
 
     private static int mixToIndex(long hash, int mask) {
@@ -365,26 +349,16 @@ public final class WeldVerticesOp implements MeshOp {
     }
 
     private static final class WeldWorkBuffers {
-        long[] tableHashes;
-        int[] tableCellIndex;
-        long[] cellQx;
-        long[] cellQy;
-        long[] cellQz;
-        int[] cellHead;
-        int[] vertexNext;
+        long[] keys;
+        int[] head;
+        int[] next;
 
-        void ensure(int vertexCount, int tableCapacity) {
-            if (tableHashes == null || tableHashes.length < tableCapacity) {
-                tableHashes = new long[tableCapacity];
-                tableCellIndex = new int[tableCapacity];
+        void ensure(int vertices, int slots) {
+            if (keys == null || keys.length < slots) {
+                keys = new long[slots];
+                head = new int[slots];
             }
-            if (cellHead == null || cellHead.length < vertexCount) {
-                cellQx = new long[vertexCount];
-                cellQy = new long[vertexCount];
-                cellQz = new long[vertexCount];
-                cellHead = new int[vertexCount];
-                vertexNext = new int[vertexCount];
-            }
+            if (next == null || next.length < vertices) next = new int[vertices];
         }
     }
 }

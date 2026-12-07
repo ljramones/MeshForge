@@ -1,6 +1,8 @@
 package org.dynamisengine.meshforge.ops.generate;
 
 import java.util.Arrays;
+import java.util.concurrent.Executor;
+import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 
 /** Positions in different ranges are independent. Within a position, visit faces in source order. */
@@ -13,9 +15,9 @@ final class CreaseNormals {
     final Range[] ranges;
 
     static MeshData generate(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices,
-                             int count, double threshold, NormalWeighting weighting) {
+                             int count, double threshold, NormalWeighting weighting, Executor executor) {
         var pass = new CreaseNormals(points, stride, shadow, indices, count, threshold, weighting);
-        pass.compute();
+        pass.compute(executor);
         return pass.finish(mesh);
     }
 
@@ -27,36 +29,29 @@ final class CreaseNormals {
         cornerCount = count;
         this.threshold = threshold;
         this.weighting = weighting;
-        // Coarse vertex ranges amortize task dispatch and keep neighboring triangle data local.
-        int tasks = Math.min(Runtime.getRuntime().availableProcessors(), Math.max(1, shadow.length / 8192));
-        int block = Math.max(1, Math.ceilDiv(shadow.length, tasks));
-        shift = 32 - Integer.numberOfLeadingZeros(block - 1);
-        int size = 1 << shift;
-        ranges = new Range[Math.max(1, Math.ceilDiv(shadow.length, size))];
-        for (int i = 0; i < ranges.length; i++)
-            ranges[i] = new Range(i, Math.min(size, shadow.length - i * size), count / (3 * ranges.length));
+        int blocks = MeshRegions.vertexBlocks(shadow.length);
+        int size = blocks == 1 ? Math.max(1, shadow.length) : MeshRegions.BLOCK;
+        shift = 32 - Integer.numberOfLeadingZeros(size - 1);
+        ranges = new Range[blocks];
+        for (int i = 0; i < blocks; i++)
+            ranges[i] = new Range(i, Math.min(size, shadow.length - i * size));
         heads = new int[shadow.length];
         firstGroup = new int[shadow.length];
         splitHeads = new int[shadow.length];
         remapped = indices == null ? null : indices.clone();
     }
 
-    private void compute() {
+    private void compute(Executor executor) {
         if (ranges.length == 1) {
             for (int k = 0; k + 2 < cornerCount; k += 3) ranges[0].face(k);
             ranges[0].normalize();
             return;
         }
-        for (int k = 0; k + 2 < cornerCount; k += 3) {
-            int a = shadow[vertex(k)] >>> shift;
-            int b = shadow[vertex(k+1)] >>> shift;
-            int c = shadow[vertex(k+2)] >>> shift;
-            ranges[a].enqueue(k);
-            if (b != a) ranges[b].enqueue(k);
-            if (c != a && c != b) ranges[c].enqueue(k);
-        }
-        Arrays.stream(ranges).parallel().forEach(range -> {
-            for (int f = 0; f < range.faceCount; f++) range.face(range.faces[f]);
+        var incident = new VertexFaceRanges(shadow, indices, cornerCount, ranges.length);
+        MeshRegions.run(executor, ranges.length, r -> {
+            int[] faces = incident.faces(r);
+            Range range = ranges[r];
+            for (int f = 0; f < incident.sizes[r]; f++) range.face(faces[f]);
             range.normalize();
         });
     }
@@ -95,23 +90,17 @@ final class CreaseNormals {
 
     private final class Range {
         final int id;
-        int[] faces, next;
+        int[] next;
         double[] frames;
-        int faceCount, groupCount, splitCount;
+        int groupCount, splitCount;
         int[] firstCorners = new int[16], splitGroups = new int[16], splitNext = new int[16];
 
-        Range(int id, int vertices, int faceCapacity) {
+        Range(int id, int vertices) {
             this.id = id;
-            faces = ranges.length > 1 ? new int[Math.max(1, faceCapacity)] : null;
             int capacity = 1 + vertices + vertices / 8;
             next = new int[capacity];
             frames = new double[Math.multiplyExact(6, capacity)];
             frames[4] = 1; // Unused group zero supplies the normal for isolated vertices.
-        }
-
-        void enqueue(int corner) {
-            if (faceCount == faces.length) faces = Arrays.copyOf(faces, faceCount + 1 + faceCount / 2);
-            faces[faceCount++] = corner;
         }
 
         void face(int k) {

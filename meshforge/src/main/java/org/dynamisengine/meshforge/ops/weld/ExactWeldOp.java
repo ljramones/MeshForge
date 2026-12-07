@@ -4,6 +4,7 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.ops.optimize.CompactVerticesOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
+import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
 
 /** Welds bit-identical attribute and morph rows in first-reference order. */
 public final class ExactWeldOp implements MeshOp {
@@ -24,12 +25,16 @@ public final class ExactWeldOp implements MeshOp {
 
     @Override
     public MeshData apply(MeshData mesh, MeshContext context) {
-        Remap remap = generateRemap(mesh);
+        Remap remap = VertexIdentity.remap(mesh, false, null, context.executor());
         int[] source = mesh.indicesOrNull();
         int[] indices = new int[source == null ? mesh.vertexCount() : source.length];
-        for (int i = 0; i < indices.length; i++) {
-            indices[i] = remap.oldToNew[source == null ? i : source[i]];
-        }
+        var regions = MeshRegions.faces(mesh);
+        MeshRegions.run(context.executor(), regions.count(), r -> {
+            int end = r + 1 == regions.count() ? indices.length : 3 * regions.end(r);
+            for (int i = 3 * regions.start(r); i < end; i++) {
+                indices[i] = remap.oldToNew[source == null ? i : source[i]];
+            }
+        });
         context.put("weld.vertexRemap", remap.oldToNew);
         MeshData welded = CompactVerticesOp.reorderAndCompact(mesh, indices, remap.oldToNew, remap.uniqueVertices);
         welded.setBounds(null); // An unused source vertex may have defined an extremum.

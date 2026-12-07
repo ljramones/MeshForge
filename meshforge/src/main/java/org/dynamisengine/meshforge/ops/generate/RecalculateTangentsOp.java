@@ -9,6 +9,9 @@ import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
 import java.util.Arrays;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
+import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
 
 /** Builds a tangent frame per vertex, splitting shared vertices at changes of handedness. */
 public final class RecalculateTangentsOp implements MeshOp {
@@ -81,15 +84,15 @@ public final class RecalculateTangentsOp implements MeshOp {
 
     /** Generates tangents using caller-owned scratch, or thread-local scratch when workspace is null. */
     public MeshData applyWithWorkspace(MeshData mesh, MeshContext context, Workspace workspace) {
-        return generate(mesh, workspace == null ? LOCAL.get() : workspace);
+        return generate(mesh, workspace == null ? LOCAL.get() : workspace, context.executor());
     }
 
     /** Generates tangents with caller-owned, thread-confined scratch. */
     public MeshData applyRuntime(MeshData mesh, Workspace workspace) {
-        return generate(mesh, java.util.Objects.requireNonNull(workspace, "workspace"));
+        return generate(mesh, java.util.Objects.requireNonNull(workspace, "workspace"), ForkJoinPool.commonPool());
     }
 
-    private static MeshData generate(MeshData mesh, Workspace work) {
+    private static MeshData generate(MeshData mesh, Workspace work, Executor executor) {
         if (mesh.has(TANGENT) && mesh.attribute(TANGENT).format() != VertexFormat.F32x4) {
             throw new IllegalStateException("TANGENT[0] must be F32x4");
         }
@@ -153,14 +156,20 @@ public final class RecalculateTangentsOp implements MeshOp {
         }
         var tangent = mesh.has(TANGENT) ? mesh.attribute(TANGENT) : mesh.addAttribute(AttributeSemantic.TANGENT, 0, VertexFormat.F32x4);
         float[] out = tangent.rawFloatArrayOrNull();
-        for (int v = 0; v < mesh.vertexCount(); v++) {
-            int original = v < work.vertexCount ? v : work.originals[v - work.vertexCount];
-            int sign = work.signs[original];
-            int n = original * normalWidth, t = v * 3;
-            TangentFrame.write(out, v * 4, normals[n], normals[n + 1], normals[n + 2],
-                work.sums[t], work.sums[t + 1], work.sums[t + 2]);
-            out[v * 4 + 3] = (v < work.vertexCount ? sign : -sign) < 0 ? -1f : 1f;
-        }
+        int vertexCount = mesh.vertexCount();
+        int blocks = MeshRegions.vertexBlocks(vertexCount);
+        MeshRegions.run(executor, blocks, r -> {
+            int start = r * MeshRegions.BLOCK;
+            int end = blocks == 1 ? vertexCount : start + Math.min(MeshRegions.BLOCK, vertexCount - start);
+            for (int v = start; v < end; v++) {
+                int original = v < work.vertexCount ? v : work.originals[v - work.vertexCount];
+                int sign = work.signs[original];
+                int n = original * normalWidth, t = v * 3;
+                TangentFrame.write(out, v * 4, normals[n], normals[n + 1], normals[n + 2],
+                    work.sums[t], work.sums[t + 1], work.sums[t + 2]);
+                out[v * 4 + 3] = (v < work.vertexCount ? sign : -sign) < 0 ? -1f : 1f;
+            }
+        });
         return mesh;
     }
 

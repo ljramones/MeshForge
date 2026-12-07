@@ -4,6 +4,8 @@ import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
+import java.util.concurrent.Executor;
+import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
@@ -43,37 +45,21 @@ public final class RecalculateNormalsOp implements MeshOp {
         int[] shadow = shadowIndices(points, n, stride);
         int[] indices = mesh.indicesOrNull();
         int count = indices == null ? n : indices.length;
-        if (cosine <= -1) return smooth(mesh, points, stride, shadow, indices, count);
+        if (cosine <= -1) return smooth(mesh, points, stride, shadow, indices, count, context.executor());
 
-        return CreaseNormals.generate(mesh, points, stride, shadow, indices, count, cosine - 1e-12, weighting);
+        return CreaseNormals.generate(mesh, points, stride, shadow, indices, count, cosine - 1e-12, weighting, context.executor());
     }
 
-    private MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count) {
+    private MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count, Executor executor) {
         double[] sums = new double[Math.multiplyExact(3, shadow.length)];
         boolean[] used = new boolean[shadow.length];
-        for (int i = 0; i + 2 < count; i += 3) {
-            int va = indices == null ? i : indices[i], vb = indices == null ? i+1 : indices[i+1],
-                vc = indices == null ? i+2 : indices[i+2];
-            int a = va*stride, b = vb*stride, c = vc*stride;
-            double ux = (double)points[b]-points[a], uy = (double)points[b+1]-points[a+1], uz = (double)points[b+2]-points[a+2];
-            double vx = (double)points[c]-points[a], vy = (double)points[c+1]-points[a+1], vz = (double)points[c+2]-points[a+2];
-            double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
-            if (x == 0 && y == 0 && z == 0) continue;
-            used[va] = used[vb] = used[vc] = true;
-            if (weighting == NormalWeighting.AREA) {
-                accumulate(sums, 3*shadow[va], x,y,z);
-                accumulate(sums, 3*shadow[vb], x,y,z);
-                accumulate(sums, 3*shadow[vc], x,y,z);
-            } else {
-                double length = Math.sqrt(x*x + y*y + z*z);
-                double dot = ux*vx + uy*vy + uz*vz;
-                double sa = weighting.cornerScale(length, dot);
-                double sb = weighting.cornerScale(length, ux*ux + uy*uy + uz*uz - dot);
-                double sc = weighting.cornerScale(length, vx*vx + vy*vy + vz*vz - dot);
-                accumulate(sums, 3*shadow[va], sa*x, sa*y, sa*z);
-                accumulate(sums, 3*shadow[vb], sb*x, sb*y, sb*z);
-                accumulate(sums, 3*shadow[vc], sc*x, sc*y, sc*z);
-            }
+        int blocks = MeshRegions.vertexBlocks(shadow.length);
+        if (blocks == 1) {
+            sumFaces(points, stride, shadow, indices, sums, used, null, count / 3, -1);
+        } else {
+            var incident = new VertexFaceRanges(shadow, indices, count, blocks);
+            MeshRegions.run(executor, blocks, r ->
+                sumFaces(points, stride, shadow, indices, sums, used, incident.faces(r), incident.sizes[r], r));
         }
         var normals = normals(mesh);
         for (int i = 0; i < shadow.length; i++) {
@@ -83,6 +69,40 @@ public final class RecalculateNormalsOp implements MeshOp {
             else normals.set3f(i, 0, 1, 0);
         }
         return mesh;
+    }
+
+    private void sumFaces(float[] points, int stride, int[] shadow, int[] indices, double[] sums,
+                          boolean[] used, int[] faces, int faceCount, int region) {
+        for (int f = 0; f < faceCount; f++) {
+            int i = faces == null ? 3 * f : faces[f];
+            int va = indices == null ? i : indices[i], vb = indices == null ? i+1 : indices[i+1],
+                vc = indices == null ? i+2 : indices[i+2];
+            int a = va*stride, b = vb*stride, c = vc*stride;
+            double ux = (double)points[b]-points[a], uy = (double)points[b+1]-points[a+1], uz = (double)points[b+2]-points[a+2];
+            double vx = (double)points[c]-points[a], vy = (double)points[c+1]-points[a+1], vz = (double)points[c+2]-points[a+2];
+            double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
+            if (x == 0 && y == 0 && z == 0) continue;
+            boolean ownA = region < 0 || shadow[va] / MeshRegions.BLOCK == region;
+            boolean ownB = region < 0 || shadow[vb] / MeshRegions.BLOCK == region;
+            boolean ownC = region < 0 || shadow[vc] / MeshRegions.BLOCK == region;
+            if (ownA) used[va] = true;
+            if (ownB) used[vb] = true;
+            if (ownC) used[vc] = true;
+            if (weighting == NormalWeighting.AREA) {
+                if (ownA) accumulate(sums, 3*shadow[va], x,y,z);
+                if (ownB) accumulate(sums, 3*shadow[vb], x,y,z);
+                if (ownC) accumulate(sums, 3*shadow[vc], x,y,z);
+            } else {
+                double length = Math.sqrt(x*x + y*y + z*z);
+                double dot = ux*vx + uy*vy + uz*vz;
+                double sa = weighting.cornerScale(length, dot);
+                double sb = weighting.cornerScale(length, ux*ux + uy*uy + uz*uz - dot);
+                double sc = weighting.cornerScale(length, vx*vx + vy*vy + vz*vz - dot);
+                if (ownA) accumulate(sums, 3*shadow[va], sa*x, sa*y, sa*z);
+                if (ownB) accumulate(sums, 3*shadow[vb], sb*x, sb*y, sb*z);
+                if (ownC) accumulate(sums, 3*shadow[vc], sc*x, sc*y, sc*z);
+            }
+        }
     }
 
     private static void normalize(double[] sums, int p) {
