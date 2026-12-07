@@ -836,3 +836,20 @@ Both implementations ran 150 untimed calls before seven timed calls in each fres
 | Exact remap, cow / Suzanne / teapot | 3.304× (3) | — |
 
 All 42 sloppy simplifier pairs reproduced the recorded triangle counts. The shadow indices and exact remaps matched native output entry by entry and matched all 28 B1 fingerprints.
+
+## B3 regional meshlet construction
+
+At `e783680`, draws with at least 262,144 triangles group triangle centroids on a 32 × 32 × 32 grid. A stable Morton ordering keeps nearby triangles together before splitting the draw into regions of up to 65,536 triangles. Region boundaries and descriptor order depend only on the input. Smaller draws retain the B2 builder.
+
+On the full Stanford dragon (7,219,045 triangles), each timing is the median of three fresh JVMs on the M4 Max with Temurin 25.0.4+7 under the shared benchmark lock. Each process loaded the same index and position arrays, warmed the entire operation once, then timed one call. In every timing JVM, `availableProcessors()` returned 16. The coordinating call ran on the supplied fixed-size pool, including in the one-worker baseline. Region ordering, construction and assembly are timed. The native row uses the existing single-thread meshoptimizer comparison through LWJGL 3.4.1, including its buffer copies and result summary. [Raw samples](../tools/benchmarks/meshopt-compare/results/b3-meshlet-scaling.tsv)
+
+| Builder | Workers | Median ms | Speed-up over one region worker | Meshlets |
+|---|---:|---:|---:|---:|
+| MeshForge regions | 1 | 4,086.127 | 1.00× | 76,270 |
+| MeshForge regions | 8 | 736.811 | 5.55× | 76,270 |
+| MeshForge regions | 16 | 537.113 | 7.61× | 76,270 |
+| meshoptimizer | 1 | 2,119.487 | — | 74,256 |
+
+The B2 builder produced 75,579 meshlets on this input. Spatial grouping increased the count by 0.914%, within the 1% limit. An earlier trial that split the original triangle order produced 79,098 meshlets (+4.66%). The spatial builder's packed descriptors, vertex remaps and local triangles had CRC32C `43b028ec` at 1, 2, 8 and 16 workers. A separate two-worker audit tested two seeded camera positions per meshlet. Of 152,540 samples, cone culling rejected 42,012, and a triangle-facing check found zero false culls.
+
+On the one-million-triangle sphere, TOOL-2 ran three fresh JVMs at each of 1, 2, 8 and 16 active processors through the default pipeline. All twelve runs produced CRC32Cs `a863f297` for cache-ordered geometry, `d3b3d69f` for clustered geometry and `20c7ef8e` for packed meshlets. The clean reactor passed all 374 tests with BrainStem present, including the five bake goldens. Parallel vertex-cache optimization, simplification and scheduling across draws are still pending in B3. [Benchmark procedure](../tools/benchmarks/meshopt-compare/README.md#b3-meshlet-scaling)

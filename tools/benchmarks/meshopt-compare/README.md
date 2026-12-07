@@ -221,3 +221,10 @@ Set `-Dordering.verifyOnly=true` to run the checks without collecting timings.
 Run `run.sh meshlet-scaling regions WORKERS /path/to/dragon.ply` under the shared benchmark lock. Use the full Stanford dragon and collect three fresh processes each at one, eight and all workers. Use `run.sh meshlet-scaling native 1 /path/to/dragon.ply` on the same input for the single-thread meshoptimizer reference. Each process warms the whole operation once and times one further call. Report the median per setting and divide the one-worker region median by the corresponding multi-worker median.
 
 The driver submits the coordinating call to the fixed-size executor that runs its region jobs. Every process uses the host JVM processor count. The time includes region preparation and partition assembly. Loading and hashing the packed descriptors, remaps and triangle streams run outside the timer. Set `-Dmeshlet.auditCulling=true` to check every rejected meshlet against its individual triangles for two seeded cameras per meshlet, one inside and one outside its sphere. The optional `before` mode calls the original public partition signature and is for running the compiled driver with the pre-B3 MeshForge classes first on the runtime classpath.
+
+For the separate TOOL-2 correctness run, use the cache and meshlet pipeline on a draw above the threshold. For example, after building the reactor, run the following with the pinned corpus available.
+
+```bash
+JAVA_TOOL_OPTIONS=-Dcache.verifyMeshlets=true python3 tools/benchmarks/meshopt-compare/determinism.py -- \
+  bash tools/benchmarks/meshopt-compare/run.sh cache-crc "$MESHFORGE_CORPUS/sphere-1m.ply"
+```
