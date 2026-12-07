@@ -222,15 +222,20 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
 - **Acceptance:**
   - vertex-cache optimization and meshlet building each take at most 2× meshoptimizer's single-thread time on the baseline dragon,
     measured in the same `meshopt-compare` run.
-  - track the A1 simplifier outliers and the A2 sloppy simplifier in the same single-thread comparison.
+  - track the A1 simplifier outliers, A2 sloppy simplifier and A3 small-mesh warm-up in the same single-thread comparison.
 
-    | Fixture and targets | Simplifier mode | MeshForge / meshoptimizer (ms) | Ratio |
+    | Fixture and targets | Operation or mode | MeshForge / meshoptimizer (ms) | Ratio |
     |---|---|---:|---:|
     | Suzanne at 50% | Positions only | 0.152 / 0.059 | 2.58× |
     | Million-triangle sphere at 50% | Positions only | 354.322 / 145.614 | 2.43× |
     | Million-triangle sphere at 50% | Normals and UV0 | 524.189 / 217.788 | 2.41× |
     | Full Stanford dragon, 50%, 10% and 1% | Sloppy | 312.693 / 125.827 | 2.485× |
     | 16 asset/target pairs with meshoptimizer time >5 ms | Sloppy | 71.131 / 27.573 | 2.58× |
+    | 9 pairs with meshoptimizer time ≤5 ms | Overdraw, 1.05 | 1.150 / 0.373 | 3.085× |
+    | Suzanne (smallest local reorder) | Meshlet locality | 0.402 / 0.113 | 3.548× |
+
+    A3's larger pairs pass on both operations. Track the short-run warm-up here.
+    [A3 measurements](performance-profile.md#a3-overdraw-and-meshlet-locality)
 
     The sloppy rows use geometric means of paired timings. The 2× gate covers the full
     A set. JVM warm-up accounts for most of the small-mesh gap. At the 50% target,

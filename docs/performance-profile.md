@@ -550,3 +550,33 @@ with SIMD and floating-point contraction disabled. Across the three glTF assets 
 largest M4 Max NEON difference was one signed-normal quantization step. In the filter
 vectors, octahedral and colour outputs differed by at most one step, quaternion by
 zero steps, and exponential by zero ULPs. [Comparison tool](https://github.com/ljramones/DynamisGltf/tree/v1.1.0/tools/meshopt-reference)
+
+## A3 overdraw and meshlet locality
+
+Measured on an Apple M4 Max with Temurin 25.0.4+7. The two ordering kernels are at
+`a8f46cf`. Each pair used identical input in a fresh JVM under the shared benchmark
+lock. The reported times are the median of seven single-threaded runs after three
+warm-ups. The split uses meshoptimizer's measured time for each operation separately.
+
+| MeshForge time / meshoptimizer time | All 14 | Native >5 ms (5) | Native ≤5 ms (9) |
+|---|---:|---:|---:|
+| Overdraw, threshold 1.05 | 1.565× | 0.461× | 3.085× |
+| Meshlet-local ordering, 64 vertices / 124 triangles | 1.544× | 1.501× | 1.568× |
+
+Overdraw decreased on all 14 inputs. Its geometric mean fell 3.45% from the cache-only
+order while FIFO-16 ACMR rose 3.90%. The largest ACMR increase was 4.56% on the full
+Stanford dragon, within the 5% limit. The largest relative overdraw difference from
+meshoptimizer was 0.000833% on RevitHouse, within the 2% limit. MeshForge computes
+the model centroid once for all material draws and reuses the vertex-cache workspace.
+This matters on RevitHouse (444 draws) and the Intel Sponza scene. Short-run warm-up
+is tracked under ARCH-4. [All 14 overdraw comparisons](../tools/benchmarks/meshopt-compare/results/a3-overdraw.tsv)
+
+Both orderings produced identical local triangle and vertex streams for all 157,306
+paired meshlets (14,583,141 triangles), hence identical FIFO-16 ACMR on every meshlet.
+Each local vertex was numbered in order of first use. On the production partitions,
+bunny, Lucy, dragon and Nefertiti kept their earlier counts (733, 1,047, 2,609 and
+1,034) and cone rejection rates (30.8%, 8.2%, 12.2% and 22.8%). Five meshes passed the
+independent membership, winding, draw, stream, limit and sphere checks with zero false
+culls in 100,000 camera tests. On Suzanne and ToyCar, TOOL-2 reproduced both output
+CRCs three times at each of 1, 2, 8 and 16 threads.
+[All 14 locality comparisons](../tools/benchmarks/meshopt-compare/results/a3-meshlet-order.tsv)

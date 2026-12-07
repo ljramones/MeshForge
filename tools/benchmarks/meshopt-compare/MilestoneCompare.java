@@ -529,6 +529,17 @@ public class MilestoneCompare {
                 }
                 var output = new SurfaceMetrics.Surface(source.positions(), javaResult[0], source.normals(), source.uv());
                 System.out.printf(" crc32c=%08x%n", SurfaceMetrics.crc(output));
+                try (var coverage = MeshoptCoverageStatistics.calloc()) {
+                    meshopt_analyzeCoverage(out, pos, vc, 12, coverage);
+                    float[] views = new float[coverage.coverage().remaining()];
+                    coverage.coverage().get(views);
+                    System.out.printf(Locale.ROOT, "fetch32 input=%.6f java=%.6f native=%.6f "
+                        + "reference_extent=%.7g reference_coverage=%s%n",
+                        MeshAnalyzers.vertexFetch(before, vc, 32).overfetch(),
+                        MeshAnalyzers.vertexFetch(javaResult[0], vc, 32).overfetch(),
+                        MeshAnalyzers.vertexFetch(nativeResult, vc, 32).overfetch(),
+                        coverage.extent(), Arrays.toString(views));
+                }
             } finally {
                 MemoryUtil.memFree(out);
                 MemoryUtil.memFree(cached);
@@ -556,10 +567,12 @@ public class MilestoneCompare {
                         part.verify(crc);
                         tris += part.local.length / 3;
                         misses += fifo16(part.job.triangles, part.descriptor);
+                        area += boxArea(part.job.vertices, part.descriptor);
                     }
                     System.out.printf(Locale.ROOT,
                         "locality_result\t%.6f\t%.6f\t%d\t%d\t%.9f crc32c=%08x%n",
                         javaMs, nativeMs, partitions.size(), tris, (double)misses / tris, crc.getValue());
+                    System.out.printf(Locale.ROOT, "summed_aabb_area=%.8g%n", area);
                     return;
                 }
                 double time = Compare.medianMs(() -> {
