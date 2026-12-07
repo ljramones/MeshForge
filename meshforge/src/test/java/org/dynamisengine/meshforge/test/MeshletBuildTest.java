@@ -16,6 +16,9 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -23,6 +26,60 @@ class MeshletBuildTest {
     private static MeshData mesh(int vertices, int[] indices, VertexFormat format, List<Submesh> draws) {
         return new MeshData(Topology.TRIANGLES, VertexSchema.builder().add(AttributeSemantic.POSITION, 0, format).build(),
             vertices, indices, draws);
+    }
+
+    @Test
+    void largeDrawUsesIdenticalRegionsOnOneAndEightWorkers() throws Exception {
+        int side = 364;
+        int[] indices = new int[(side - 1) * (side - 1) * 6 + 3];
+        int at = 3; // Keep an uncovered triangle before the material draw.
+        for (int y = 0; y < side - 1; y++) {
+            for (int x = 0; x < side - 1; x++) {
+                int v = y * side + x;
+                indices[at++] = v;
+                indices[at++] = v + 1;
+                indices[at++] = v + side;
+                indices[at++] = v + 1;
+                indices[at++] = v + side + 1;
+                indices[at++] = v + side;
+            }
+        }
+        var source = mesh(side * side, indices, VertexFormat.F32x4,
+            List.of(new Submesh(3, indices.length - 3, "grid")));
+        var positions = source.attribute(AttributeSemantic.POSITION, 0);
+        for (int v = 0; v < side * side; v++) positions.set4f(v, v % side, v / side, 0, 1);
+        try (var one = new ForkJoinPool(1); var eight = new ForkJoinPool(8)) {
+            var submissions = new AtomicInteger();
+            var context = new MeshContext(task -> { submissions.incrementAndGet(); one.execute(task); });
+            var serial = one.submit(() -> MeshPipeline.run(source, context, Ops.clusterizeMeshlets())).get();
+            var parallel = MeshPipeline.run(source, new MeshContext(eight), Ops.clusterizeMeshlets());
+            assertTrue(submissions.get() > 1);
+            assertArrayEquals(serial.indicesOrNull(), parallel.indicesOrNull());
+            assertEquals(serial.meshletPartitionOrNull().meshlets(), parallel.meshletPartitionOrNull().meshlets());
+            assertArrayEquals(new int[3], java.util.Arrays.copyOf(serial.indicesOrNull(), 3));
+            // On this grid the first vertex and diagonal identify the original oriented face.
+            var seen = new java.util.BitSet((indices.length - 3) / 3);
+            int[] ordered = serial.indicesOrNull();
+            for (int i = 3; i < ordered.length; i += 3) {
+                int v = ordered[i];
+                boolean upper = ordered[i + 2] == v + side - 1;
+                int corner = upper ? v - 1 : v;
+                assertTrue(corner >= 0 && corner % side < side - 1 && corner / side < side - 1);
+                assertEquals(upper ? v + side : v + 1, ordered[i + 1]);
+                assertEquals(upper ? v + side - 1 : v + side, ordered[i + 2]);
+                int face = 2 * (corner / side * (side - 1) + corner % side) + (upper ? 1 : 0);
+                assertFalse(seen.get(face));
+                seen.set(face);
+            }
+            assertEquals((indices.length - 3) / 3, seen.cardinality());
+            int first = 3;
+            for (var meshlet : serial.meshletPartitionOrNull().meshlets()) {
+                assertEquals(first, meshlet.firstIndex());
+                assertEquals(0, meshlet.submeshIndex());
+                first += meshlet.indexCount();
+            }
+            assertEquals(indices.length, first);
+        }
     }
 
     @Test

@@ -215,3 +215,9 @@ the two times, meshlet count, triangle count and FIFO-16 ACMR. The harness check
 both output streams against meshoptimizer for every meshlet from the same partition
 and verifies first-use vertex numbering. Both modes emit an output CRC32C.
 Set `-Dordering.verifyOnly=true` to run the checks without collecting timings.
+
+## B3 meshlet scaling
+
+Run `run.sh meshlet-scaling regions WORKERS /path/to/dragon.ply` under the shared benchmark lock. Use the full Stanford dragon and collect three fresh processes each at one, eight and all workers. Use `run.sh meshlet-scaling native 1 /path/to/dragon.ply` on the same input for the single-thread meshoptimizer reference. Each process warms the whole operation once and times one further call. Report the median per setting and divide the one-worker region median by the corresponding multi-worker median.
+
+The driver submits the coordinating call to the fixed-size executor that runs its region jobs. Every process uses the host JVM processor count. The time includes region preparation and partition assembly. Loading and hashing the packed descriptors, remaps and triangle streams run outside the timer. The optional `before` mode calls the original public partition signature and is for running the compiled driver with the pre-B3 MeshForge classes first on the runtime classpath.

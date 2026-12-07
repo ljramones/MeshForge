@@ -71,7 +71,8 @@ The owner narrowed B1 on 2026-12-07 after the storage experiments. MeshData and 
 - **Acceptance (roadmap):**
   - identical CRCs at 1, 2, 8 and all threads, with TOOL-2;
   - at least 3× speed-up for meshlets and for simplification on the full dragon with 8 or more
-    threads;
+    workers. Measure the same region path with a one-worker executor as the denominator. Keep the
+    normal JVM processor count in every timing run.
   - wall-clock time with all cores at most meshoptimizer's single-thread time for both;
   - on the region path, simplification stays within A1's gates: geometric means at most 1.05× for
     worst-point and RMS Hausdorff, and topology totals at most 1.1×;

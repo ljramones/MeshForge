@@ -18,6 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 
 /**
  * Editable authoring-time mesh representation.
@@ -257,10 +259,15 @@ public final class MeshData {
 
     /** Cluster indexed draws and retain the exact partition for later packing. */
     public void clusterMeshlets(int maxVertices, int maxTriangles) {
+        clusterMeshlets(maxVertices, maxTriangles, ForkJoinPool.commonPool());
+    }
+
+    /** Uses the supplied executor for independent meshlet regions. */
+    public void clusterMeshlets(int maxVertices, int maxTriangles, Executor executor) {
         if (topology != Topology.TRIANGLES || indices == null) {
             throw new IllegalStateException("Meshlet clustering requires indexed triangles");
         }
-        var partition = MeshletClusters.partition(this, indices, maxVertices, maxTriangles);
+        var partition = MeshletClusters.partition(this, indices, maxVertices, maxTriangles, executor);
         indices = partition.indices();
         meshletPartition = partition;
     }
