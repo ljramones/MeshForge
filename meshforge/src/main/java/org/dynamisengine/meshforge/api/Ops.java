@@ -20,6 +20,8 @@ import org.dynamisengine.meshforge.ops.optimize.CompactVerticesOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 import org.dynamisengine.meshforge.ops.pipeline.ValidateOp;
 import org.dynamisengine.meshforge.ops.weld.WeldVerticesOp;
+import org.dynamisengine.meshforge.ops.weld.ExactWeldOp;
+import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.ops.lod.LodChainOp;
 import org.dynamisengine.meshforge.ops.lod.LodOptions;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOp;
@@ -38,6 +40,16 @@ public final class Ops {
     /** Builds index-only detail levels over one fetch-optimized vertex buffer. */
     public static MeshOp lodChain(LodOptions options) {
         return new LodChainOp(options);
+    }
+
+    /** Produces a secondary index stream using the first referenced vertex for each raw position. */
+    public static int[] shadowIndexBuffer(MeshData mesh) {
+        return ExactWeldOp.shadowIndices(mesh);
+    }
+
+    /** Compacts identical attribute and morph rows in first-reference order. */
+    public static MeshOp weldExact() {
+        return new ExactWeldOp();
     }
 
     private Ops() {

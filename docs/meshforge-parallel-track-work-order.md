@@ -33,7 +33,7 @@ from roughly 3–5 weeks to 2–3. The track covers:
 | Shared thing | Rule |
 |---|---|
 | **Branches** | Codex 1 uses `milestone/*` and Codex 2 uses `track/*`. Each rebases on `main` immediately before merging and merges only with green CI. |
-| **Ownership** | Codex 1 owns `ops/simplify` (new), `ops/optimize`, the meshlet code, the packers, `tools/corpus` and `tools/benchmarks/meshopt-compare`. Codex 2 owns normals, tangents, skinning, morphs, bounds and the loaders. To change a file the other session owns, ask the owner first. |
+| **Ownership** | Codex 1 owns `ops/simplify` (new), `ops/optimize`, the meshlet code, the packers, `tools/corpus` and `tools/benchmarks/meshopt-compare`. Codex 2 owns normals, tangents, skinning, morphs, bounds, the loaders and `ops/weld`. To change a file the other session owns, ask the owner first. |
 | **Cross-session repairs** | A change that breaks a file the other session owns fixes that file in the same PR, keeps the fix minimal, and names it in the report. |
 | **Milestone B storage rework (ARCH-1)** | The owner verified that P2 and P3 have merged. Codex 1 can open ARCH-1 when Milestone B begins. |
 | **`Pipelines.BAKE_VERSION`** | Set it during the rebase just before merging: one more than the value on `main`. Never pick a number in advance. Whoever merges second also refreshes the golden bake CRCs. |
@@ -161,6 +161,22 @@ specifies, with these changes:
 - **Then stop for review.** The report gives the scorecard, the screenshots, the self-check
   banner and the determinism hashes. Claude publishes the viewer as a shareable page.
 
+## Phase P7. Shadow index buffers and exact weld (OPT-3)
+
+Generate a secondary position-only index buffer over the original vertices. Weld exact
+attribute and morph rows by hashing their raw bits. Both operations assign representatives
+in first-reference order. STRM-5 will consume them later. This phase changes operations only.
+The presets, packing, MGI format and bake version stay on their existing milestones.
+
+Compare all 14 acceptance meshes with meshoptimizer’s `generateShadowIndexBuffer` and
+`generateVertexRemap`. Match unique counts on each mesh. Use A3’s single-thread timing
+rule and report each operation’s split at 5 ms of native time. The target is at most 2×
+meshoptimizer. Record short-mesh misses under ARCH-4 if the large-mesh gate passes.
+
+Codex 2 owns `ops/weld`. The approved change to Codex 1’s comparison tool adds
+`ShadowCompare.java` and registers it in `run.sh`. Merge before Codex 1 opens ARCH-1.
+If ARCH-1 starts first, pause P7.
+
 ## Status (Codex 2 updates this table in each phase's pull request)
 
 | Phase | IDs | PR | Merged | Notes |
@@ -171,3 +187,4 @@ specifies, with these changes:
 | P4 | STRM-2, ING-1 | [DynamisGltf #3](https://github.com/ljramones/DynamisGltf/pull/3), [MeshForge #40](https://github.com/ljramones/MeshForge/pull/40) | See linked merge records | [DynamisGltf 1.1.0](https://github.com/ljramones/DynamisGltf/releases/tag/v1.1.0), SHA-256 `be5593b9350f1742f4d933a6c49d1565e22d4cf8a05fc76187db61663d8a4866`. All three compressed glTF imports matched the scalar reference. All six stream throughput rows exceeded 1 GB/s. |
 | P5 | Report | — | — | Accepted 2026-12-06: the P4 report plus this table. |
 | P6 | Sponza showcase (DynamisProving) | | | |
+| P7 | OPT-3 | Pending | In progress | Position-only shadow indices and exact weld. |
