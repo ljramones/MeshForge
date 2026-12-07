@@ -4,15 +4,15 @@ package org.dynamisengine.meshforge.ops.cluster;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
-import org.dynamisengine.meshforge.ops.parallel.TriangleSubset;
-import static org.dynamisengine.meshforge.ops.parallel.TriangleSubset.representatives;
 import java.util.concurrent.Executor;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
 import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
 import static org.dynamisengine.meshforge.ops.cluster.HierarchyGeometry.*;
 import static org.dynamisengine.meshforge.ops.cluster.ClusterHierarchy.*;
+import org.dynamisengine.meshforge.ops.parallel.TriangleSubset;
+import static org.dynamisengine.meshforge.ops.parallel.TriangleSubset.representatives;
 
 final class HierarchyBuilder {
     private static final int TARGET = 16;

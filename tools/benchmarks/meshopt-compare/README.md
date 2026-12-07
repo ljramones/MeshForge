@@ -228,3 +228,30 @@ For the separate TOOL-2 correctness run, use the cache and meshlet pipeline on a
 JAVA_TOOL_OPTIONS=-Dcache.verifyMeshlets=true python3 tools/benchmarks/meshopt-compare/determinism.py -- \
   bash tools/benchmarks/meshopt-compare/run.sh cache-crc "$MESHFORGE_CORPUS/sphere-1m.ply"
 ```
+
+### B3 vertex cache and simplification
+
+Use the full Stanford dragon from the pinned corpus. For each worker count, run each command in three fresh JVMs under the shared benchmark lock. All timing JVMs must see the host processor count. The cache benchmark copies the source before starting the timer and reports the full operation including vertex remap, attribute compaction and LRU metrics. The simplification benchmark uses the same source positions, indices and 50% target for both builders. The native row times the single-thread LWJGL call with the input and output buffers already allocated.
+
+```bash
+tools/benchmarks/meshopt-compare/run.sh simplify-scaling regions 1 .5 "$MESHFORGE_CORPUS/dragon.ply"
+tools/benchmarks/meshopt-compare/run.sh simplify-scaling regions 8 .5 "$MESHFORGE_CORPUS/dragon.ply"
+tools/benchmarks/meshopt-compare/run.sh simplify-scaling regions 16 .5 "$MESHFORGE_CORPUS/dragon.ply"
+tools/benchmarks/meshopt-compare/run.sh simplify-scaling native 1 .5 "$MESHFORGE_CORPUS/dragon.ply"
+JAVA_TOOL_OPTIONS=-Dcache.workers=8 tools/benchmarks/meshopt-compare/run.sh cache-crc "$MESHFORGE_CORPUS/dragon.ply"
+```
+
+TOOL-2 sets the processor count for correctness checks. The commands below check simplified geometry, cache-ordered geometry, clustered geometry and packed meshlet descriptors, vertex IDs and triangles. Set the final worker count in the timing commands to the host’s actual processor count.
+
+```bash
+JAVA_TOOL_OPTIONS='-Dcache.verifySimplify=true -Dcache.verifyMeshlets=true' \
+  python3 tools/benchmarks/meshopt-compare/determinism.py -- \
+  bash tools/benchmarks/meshopt-compare/run.sh cache-crc "$MESHFORGE_CORPUS/dragon.ply" "$MESHFORGE_CORPUS/sphere-1m.ply"
+```
+
+For A1 quality checks, run the pinned 14 meshes at 50%, 10% and 1% with positions and, where available, weighted normals and UV0. This mode counts source-space winding events during the production collapses, including the finishing pass. Supplying the A1 TSV lets it reuse a surface score when the full geometry CRC32C and triangle count match that row. It computes the surface and edge metrics for every new fingerprint. Omitting the TSV recomputes all surface scores.
+
+```bash
+JAVA_TOOL_OPTIONS="-Dsimplify.qualityOnly=true -Dsimplify.qualityBaseline=$PWD/tools/benchmarks/meshopt-compare/results/a1-simplify.tsv" \
+  bash tools/benchmarks/meshopt-compare/run.sh simplify
+```
