@@ -861,16 +861,16 @@ across draw boundaries. A conservative half-angle cone test can prove all face
 pairs pass the crease threshold. In that case the smooth kernel performs the same
 ordered sums without allocating crease groups.
 
-At kernel commit `f7de241`, each JVM ran three warm-ups and seven measured calls. The table gives the median of three fresh-JVM medians per cell. [Individual samples](../tools/benchmarks/parallel-ops/scaling.tsv)
+At the final kernel commit `3877395`, each JVM ran three warm-ups and seven measured calls. The table gives the median of three fresh-JVM medians per cell. [Individual samples](../tools/benchmarks/parallel-ops/scaling.tsv)
 
 | Operation | 1 processor (ms) | 8 processors (ms) | 16 processors (ms) | Speed-up at 8 | Speed-up at 16 |
 |---|---:|---:|---:|---:|---:|
-| Tolerance weld | 2.460 | 2.424 | 2.507 | 1.02× | 0.98× |
-| Exact weld | 3.536 | 3.546 | 4.143 | 1.00× | 0.85× |
-| Crease normals | 8.912 | 5.395 | 6.669 | 1.65× | 1.34× |
-| Smooth area-angle normals | 15.232 | 5.607 | 5.805 | 2.72× | 2.62× |
-| MikkTSpace | 72.577 | 37.135 | 35.175 | 1.95× | 2.06× |
-| Lengyel tangents | 6.811 | 4.850 | 4.421 | 1.40× | 1.54× |
+| Tolerance weld | 2.735 | 2.592 | 2.504 | 1.06× | 1.09× |
+| Exact weld | 3.307 | 3.205 | 4.052 | 1.03× | 0.82× |
+| Crease normals | 8.285 | 4.530 | 6.642 | 1.83× | 1.25× |
+| Smooth area-angle normals | 14.176 | 5.491 | 5.691 | 2.58× | 2.49× |
+| MikkTSpace | 70.747 | 34.103 | 34.530 | 2.07× | 2.05× |
+| Lengyel tangents | 6.627 | 4.038 | 4.008 | 1.64× | 1.65× |
 
 All six Sponza fingerprints also matched the pre-P8 control with both one and 16
 processors. This exercises shared vertices across authored material draws.
@@ -884,6 +884,12 @@ FIFO16 ACMR was 0.693 / 0.678 / 0.679 / 0.676, and cone-culling rates were
 The RevitHouse diagnostic measured 26.6 ms for weld followed by 88.9 ms for the
 vertex-cache operation at LRU32 ACMR 0.683.
 
+The JMH sweep covered all 41 published rows. Of the 34 enforced rows, 32 passed
+on the initial sweep. The bunny crease and grid angle rows initially took 1.4114
+and 1.9156 ms/op, respectively. The final kernel passed both on the focused
+normals runs below. All seven RevitHouse rows were recorded as diagnostics.
+[Guard measurements](../tools/benchmarks/parallel-ops/guards.tsv)
+
 ### One-processor guard control
 
 The published normals guards predate P8. The original implementation selects its
@@ -892,10 +898,16 @@ control on `1907204` with one active processor, two JMH forks, five warm-ups and
 measurement iterations per fork gave these times. The B1, P11 and P12 merges retained
 the control's normal-generation code and all five published limits.
 
-| Fixture and operation | Pre-P8, one processor (ms/op) | Published upper limit (ms/op) |
-|---|---:|---:|
-| 256 × 256 grid, area | 1.9885 | 1.4157 |
-| 256 × 256 grid, angle | 3.7816 | 1.8906 |
-| 256 × 256 grid, area-angle | 3.6630 | 1.9573 |
-| Stanford bunny, 60° | 1.5017 | 1.3944 |
-| Baseline dragon, 60° | 5.9520 | 4.5420 |
+The final kernel used the same two CPU settings. With one JMH caller and the
+default pool, it passed each absolute limit. With the whole JVM restricted to
+one processor, main and P8 both exceeded those limits. Against the matched
+one-processor main control, all five P8 results fell within the published
+percentage tolerances (15% on grids and 20% on real meshes).
+
+| Fixture and operation | Published limit (ms/op) | P8, default pool | Pre-P8, one processor | P8, one processor | P8 change on one processor |
+|---|---:|---:|---:|---:|---:|
+| 256 × 256 grid, area | 1.4157 | 1.0911 | 1.9885 | 1.4511 | −27.0% |
+| 256 × 256 grid, angle | 1.8906 | 1.7023 | 3.7816 | 3.4478 | −8.8% |
+| 256 × 256 grid, area-angle | 1.9573 | 1.6616 | 3.6630 | 3.3570 | −8.4% |
+| Stanford bunny, 60° | 1.3944 | 1.3911 | 1.5017 | 1.7775 | +18.4% |
+| Baseline dragon, 60° | 4.5420 | 3.8637 | 5.9520 | 7.0112 | +17.8% |

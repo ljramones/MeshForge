@@ -121,5 +121,5 @@ Codex 2 records these in the parallel-track work order's status table.
 | B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | | | |
 | B4 | 2.0.0 | Codex 1 | | | |
 | P7 | OPT-3 | Codex 2 | [#43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | All 14 shadow index buffers and exact remaps match. Large-mesh ratios are 1.318× and 1.525×. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
-| P8 | ARCH-2: weld, normals, tangents | Codex 2 | [#51](https://github.com/ljramones/MeshForge/pull/51) | | Rebased after B1, P11 and P12. |
+| P8 | ARCH-2: weld, normals, tangents | Codex 2 | [#51](https://github.com/ljramones/MeshForge/pull/51) | | Rebased after B1, P11 and P12. Draft pending the [single-processor guard decision](performance-profile.md#one-processor-guard-control). |
 | P9 | ARCH-3 | Codex 2 | — | Deferred | When a consumer needs it. |

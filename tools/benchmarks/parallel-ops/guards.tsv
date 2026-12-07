@@ -1,0 +1,42 @@
+benchmark	fixture	baseline_ms	published_limit_ms	sweep_ms	final_normal_check_ms	one_processor_main_ms	one_processor_p8_ms	one_processor_vs_published	published_result
+org.dynamisengine.meshforge.bench.OptimizeVertexCacheBenchmark.optimizeAndMeasureAcmr		22.241	25.57715	24.256696					pass
+org.dynamisengine.meshforge.bench.MeshPipelineBenchmark.realtimePipeline		19.249	22.13635	18.778170			16.486596	pass	pass
+org.dynamisengine.meshforge.bench.MeshPackerBenchmark.packRealtime		1.242	1.4904	1.136001					pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.weld		2.584	2.97160	0.622197		2.647527	0.592216	pass	pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.recalculateTangents		20.143	23.16445	9.628789			20.761672	pass	pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.meshlets	stanford-bunny	44.235	53.0820	40.966907					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.meshlets	xyzrgb_dragon	162.141	194.5692	144.949119					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.meshlets	RevitHouse	202.002	242.4024	182.773533					diagnostic
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.pack	stanford-bunny	0.122	0.1464	0.072832					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.pack	xyzrgb_dragon	0.692	0.8304	0.443904					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.pack	RevitHouse	1.279	1.5348	0.850799					diagnostic
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.vertexCache	stanford-bunny	16.803	20.1636	18.520939					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.vertexCache	xyzrgb_dragon	65.089	78.1068	68.885878					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.vertexCache	RevitHouse	80.958	97.1496	84.352982					diagnostic
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.weld	stanford-bunny	3.771	4.5252	2.906053		3.820377	0.692822	pass	pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.weld	xyzrgb_dragon	1.912	2.2944	1.962860		2.213946	1.772044	pass	pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.weld	RevitHouse	5.755	6.9060	4.333978		5.944702	4.470010	diagnostic	diagnostic
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	stanford-bunny	1.162	1.3944	1.411399	1.391126	1.501676	1.777489	over	pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	xyzrgb_dragon	3.785	4.5420	3.835608	3.863737	5.952020	7.011224	over	pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	RevitHouse	6.117	7.3404	8.284125	7.767405	12.705153	16.004939	diagnostic	diagnostic
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.lengyelTangents		1.123	1.29145	0.905625			1.031951	pass	pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.recalculateNormals		1.231	1.41565	1.383909	1.091091	1.988498	1.451146	over	pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.angleNormals		1.644	1.89060	1.915643	1.702287	3.781642	3.447794	over	pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.areaAngleNormals		1.702	1.95730	1.704817	1.661649	3.663034	3.356999	over	pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.repairGeneratedTangents		0.404	0.46460	0.414081			0.416105	pass	pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.simplify	stanford-bunny	17.198	20.6376	17.533236					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.simplify	xyzrgb_dragon	59.528	71.4336	64.434978					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.simplify	RevitHouse	100.397	120.4764	103.524097					diagnostic
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.deformingBounds		2.805	3.22575	2.889004					pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.skinWeightsFloat		2.153	2.47595	2.221049					pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.skinWeightsU8		2.453	2.82095	2.435223					pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.lodChain		75.244	86.53060	74.930578					pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.simplifySloppy		5.278	6.06970	5.332239					pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.optimizeMeshletLocality		0.006003	0.00690345	0.006041					pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.optimizeOverdraw		1.166643	1.34163945	1.146113					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw	stanford-bunny	1.177997	1.4135964	1.261893					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw	xyzrgb_dragon	6.329751	7.5957012	6.137503					pass
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw	RevitHouse	7.008200	8.4098400	7.002716					diagnostic
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.shadowIndexBuffer		0.844	0.97060	0.715214			0.713682	pass	pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.weldExact		4.227	4.86105	2.814398			3.509863	pass	pass
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.partitionClusters		1.807	2.07805	1.989416					pass

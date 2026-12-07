@@ -17,9 +17,10 @@ python3 tools/benchmarks/meshopt-compare/determinism.py -- "$tool" check "$scrat
 
 For timings, invoke the command below through the shared bounded benchmark lock on
 the M4 Max. Each operation runs in a fresh JVM. Load, copy, attribute preparation and
-fingerprinting are outside the timer. Record the median of seven calls after three warm-ups in each JVM. Repeat the
-loop in three fresh JVMs per operation and worker count, then use the median of
-those three samples. An optional asset path after the scratch directory selects a different mesh.
+fingerprinting are outside the timer. Record the median of seven calls after three warm-ups in each JVM.
+Repeat the loop in three fresh JVMs per operation and worker count, then take the
+median of those three samples. An optional asset path after the scratch directory
+selects a different mesh.
 
 ```sh
 for processors in 1 8 16; do
@@ -27,3 +28,15 @@ for processors in 1 8 16; do
     "$lock_wrapper" "$tool" time "$scratch"
 done
 ```
+
+The JMH guard results use the limits in `perf/baseline.csv` and the standard two
+forks, five warm-up iterations and ten measurements per fork. To reproduce the
+default-pool sweep, run `scripts/perf-gate.sh` under the same benchmark lock. For
+the one-processor comparison, set both CPU options before invoking the wrapper.
+Run the same benchmarks on pre-P8 main and on P8 with that setting.
+
+The [guard table](guards.tsv) retains the first sweep and the separate normals
+checks on the final kernel. Each number is in ms/op. The default-pool result uses
+the final normals check where available. RevitHouse is diagnostic under the
+repository's existing guard policy. Blank cells mark combinations that were not
+measured.
