@@ -1,5 +1,7 @@
 package org.dynamisengine.meshforge.ops.optimize;
 
+import java.lang.foreign.MemorySegment;
+import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 import java.util.Arrays;
 import java.util.List;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
@@ -26,9 +28,9 @@ public record OptimizeOverdrawOp(float threshold) implements MeshOp {
         int[] indices = mesh.indicesOrNull();
         if (indices == null || indices.length == 0) return mesh;
         var attribute = mesh.attribute(AttributeSemantic.POSITION, 0);
-        float[] positions = attribute.rawFloatArrayOrNull();
+        var positions = attribute.segment();
         int stride = attribute.format().components();
-        if (positions == null || stride < 3) throw new IllegalArgumentException("Expected float XYZ positions");
+        if (attribute.format().kind() != org.dynamisengine.meshforge.core.attr.VertexFormat.ScalarKind.FLOAT || stride < 3) throw new IllegalArgumentException("Expected float XYZ positions");
         var levels = mesh.lodLevels();
         mesh.setIndices(optimizeOrder(indices, positions, stride, mesh.submeshes()));
         // Only the base triangle order changed. All LODs still address the same vertices.
@@ -38,7 +40,11 @@ public record OptimizeOverdrawOp(float threshold) implements MeshOp {
 
     /** Returns reordered oriented triangles with unchanged vertex IDs, draw ranges and gaps. */
     public int[] optimizeOrder(int[] indices, float[] positions, int stride, List<Submesh> draws) {
-        if (stride < 3 || positions.length % stride != 0 || indices.length % 3 != 0)
+        return optimizeOrder(indices, MemorySegment.ofArray(positions), stride, draws);
+    }
+
+    private int[] optimizeOrder(int[] indices, MemorySegment positions, int stride, List<Submesh> draws) {
+        if (stride < 3 || (positions.byteSize() / Float.BYTES) % stride != 0 || indices.length % 3 != 0)
             throw new IllegalArgumentException("Expected complete positions and triangles");
         var sorted = SubmeshRanges.ordered(draws, indices.length, true);
         int maxCount = sorted.isEmpty() ? indices.length : 0;
@@ -55,7 +61,7 @@ public record OptimizeOverdrawOp(float threshold) implements MeshOp {
 
     private static final class Clusters {
         private static final int CACHE = 16;
-        final float[] positions;
+        final MemorySegment positions;
         final int stride;
         final float centerX, centerY, centerZ;
         final long[] stamps;
@@ -64,16 +70,16 @@ public record OptimizeOverdrawOp(float threshold) implements MeshOp {
         final float[] scores;
         final int[] histogram = new int[2048];
 
-        Clusters(float[] positions, int stride, int faces) {
+        Clusters(MemorySegment positions, int stride, int faces) {
             this.positions = positions;
             this.stride = stride;
-            int vertexCount = positions.length / stride;
+            int vertexCount = Math.toIntExact(positions.byteSize() / Float.BYTES / stride);
             stamps = new long[vertexCount];
             float x = 0, y = 0, z = 0;
-            for (int i = 0; i < positions.length; i += stride) {
-                x += positions[i];
-                y += positions[i+1];
-                z += positions[i+2];
+            for (int i = 0; i < (positions.byteSize() / Float.BYTES); i += stride) {
+                x += positions.getAtIndex(JAVA_FLOAT, i);
+                y += positions.getAtIndex(JAVA_FLOAT, i+1);
+                z += positions.getAtIndex(JAVA_FLOAT, i+2);
             }
             centerX = x / vertexCount;
             centerY = y / vertexCount;
@@ -152,18 +158,18 @@ public record OptimizeOverdrawOp(float threshold) implements MeshOp {
 
         float score(int[] indices, int start, int end) {
             float x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0, area = 0;
-            float[] p = positions;
+            var p = positions;
             for (int i = start; i < end; i += 3) {
                 int a = indices[i] * stride, b = indices[i+1] * stride, c = indices[i+2] * stride;
-                float ux = p[b] - p[a], uy = p[b+1] - p[a+1], uz = p[b+2] - p[a+2];
-                float vx = p[c] - p[a], vy = p[c+1] - p[a+1], vz = p[c+2] - p[a+2];
+                float ux = p.getAtIndex(JAVA_FLOAT, b) - p.getAtIndex(JAVA_FLOAT, a), uy = p.getAtIndex(JAVA_FLOAT, b+1) - p.getAtIndex(JAVA_FLOAT, a+1), uz = p.getAtIndex(JAVA_FLOAT, b+2) - p.getAtIndex(JAVA_FLOAT, a+2);
+                float vx = p.getAtIndex(JAVA_FLOAT, c) - p.getAtIndex(JAVA_FLOAT, a), vy = p.getAtIndex(JAVA_FLOAT, c+1) - p.getAtIndex(JAVA_FLOAT, a+1), vz = p.getAtIndex(JAVA_FLOAT, c+2) - p.getAtIndex(JAVA_FLOAT, a+2);
                 float ax = uy*vz - uz*vy, ay = uz*vx - ux*vz, az = ux*vy - uy*vx;
                 float weight = (float)Math.sqrt(ax*ax + ay*ay + az*az);
                 area += weight;
                 float third = weight / 3;
-                x += (p[a] + p[b] + p[c]) * third;
-                y += (p[a+1] + p[b+1] + p[c+1]) * third;
-                z += (p[a+2] + p[b+2] + p[c+2]) * third;
+                x += (p.getAtIndex(JAVA_FLOAT, a) + p.getAtIndex(JAVA_FLOAT, b) + p.getAtIndex(JAVA_FLOAT, c)) * third;
+                y += (p.getAtIndex(JAVA_FLOAT, a+1) + p.getAtIndex(JAVA_FLOAT, b+1) + p.getAtIndex(JAVA_FLOAT, c+1)) * third;
+                z += (p.getAtIndex(JAVA_FLOAT, a+2) + p.getAtIndex(JAVA_FLOAT, b+2) + p.getAtIndex(JAVA_FLOAT, c+2)) * third;
                 nx += ax;
                 ny += ay;
                 nz += az;

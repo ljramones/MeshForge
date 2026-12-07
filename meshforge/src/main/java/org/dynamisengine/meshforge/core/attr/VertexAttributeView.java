@@ -4,6 +4,9 @@ package org.dynamisengine.meshforge.core.attr;
  * Public interface VertexAttributeView.
  */
 public interface VertexAttributeView {
+    /** Contiguous storage of the authored components, in native byte order. */
+    java.lang.foreign.MemorySegment segment();
+
     AttributeKey key();
 
     VertexFormat format();

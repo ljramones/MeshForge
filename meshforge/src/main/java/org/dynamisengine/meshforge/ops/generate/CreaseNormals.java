@@ -1,25 +1,27 @@
 package org.dynamisengine.meshforge.ops.generate;
 
+import java.lang.foreign.MemorySegment;
+import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 import java.util.Arrays;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 
 /** Positions in different ranges are independent. Within a position, visit faces in source order. */
 final class CreaseNormals {
-    final float[] positions;
+    final MemorySegment positions;
     final int stride, shift, cornerCount;
     final int[] shadow, indices, heads, firstGroup, splitHeads, remapped;
     final double threshold;
     final NormalWeighting weighting;
     final Range[] ranges;
 
-    static MeshData generate(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices,
+    static MeshData generate(MeshData mesh, MemorySegment points, int stride, int[] shadow, int[] indices,
                              int count, double threshold, NormalWeighting weighting) {
         var pass = new CreaseNormals(points, stride, shadow, indices, count, threshold, weighting);
         pass.compute();
         return pass.finish(mesh);
     }
 
-    private CreaseNormals(float[] points, int stride, int[] shadow, int[] indices, int count, double threshold, NormalWeighting weighting) {
+    private CreaseNormals(MemorySegment points, int stride, int[] shadow, int[] indices, int count, double threshold, NormalWeighting weighting) {
         this.positions = points;
         this.stride = stride;
         this.shadow = shadow;
@@ -82,7 +84,7 @@ final class CreaseNormals {
             mesh = CornerGroups.duplicateVertices(mesh, remapped, originals);
         }
         var normals = RecalculateNormalsOp.normals(mesh);
-        float[] output = normals.rawFloatArrayOrNull();
+        var output = normals.segment();
         int width = normals.format().components();
         for (int v = 0; v < shadow.length; v++)
             ranges[shadow[v] >>> shift].writeNormal(output, v * width, firstGroup[v]);
@@ -117,8 +119,8 @@ final class CreaseNormals {
         void face(int k) {
             int a = vertex(k), b = vertex(k+1), c = vertex(k+2);
             int pa = a*stride, pb = b*stride, pc = c*stride;
-            double ux = (double)positions[pb]-positions[pa], uy = (double)positions[pb+1]-positions[pa+1], uz = (double)positions[pb+2]-positions[pa+2];
-            double vx = (double)positions[pc]-positions[pa], vy = (double)positions[pc+1]-positions[pa+1], vz = (double)positions[pc+2]-positions[pa+2];
+            double ux = (double)positions.getAtIndex(JAVA_FLOAT, pb)-positions.getAtIndex(JAVA_FLOAT, pa), uy = (double)positions.getAtIndex(JAVA_FLOAT, pb+1)-positions.getAtIndex(JAVA_FLOAT, pa+1), uz = (double)positions.getAtIndex(JAVA_FLOAT, pb+2)-positions.getAtIndex(JAVA_FLOAT, pa+2);
+            double vx = (double)positions.getAtIndex(JAVA_FLOAT, pc)-positions.getAtIndex(JAVA_FLOAT, pa), vy = (double)positions.getAtIndex(JAVA_FLOAT, pc+1)-positions.getAtIndex(JAVA_FLOAT, pa+1), vz = (double)positions.getAtIndex(JAVA_FLOAT, pc+2)-positions.getAtIndex(JAVA_FLOAT, pa+2);
             double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
             double length = Math.sqrt(x*x + y*y + z*z);
             if (length == 0) return;
@@ -204,11 +206,11 @@ final class CreaseNormals {
             }
         }
 
-        void writeNormal(float[] output, int offset, int group) {
+        void writeNormal(MemorySegment output, int offset, int group) {
             int p = group*6 + 3;
-            output[offset] = (float)frames[p];
-            output[offset+1] = (float)frames[p+1];
-            output[offset+2] = (float)frames[p+2];
+            output.setAtIndex(JAVA_FLOAT, offset, (float)frames[p]);
+            output.setAtIndex(JAVA_FLOAT, offset+1, (float)frames[p+1]);
+            output.setAtIndex(JAVA_FLOAT, offset+2, (float)frames[p+2]);
         }
     }
 }

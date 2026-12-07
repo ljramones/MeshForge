@@ -1,5 +1,7 @@
 package org.dynamisengine.meshforge.ops.weld;
 
+import java.lang.foreign.MemorySegment;
+import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
@@ -64,7 +66,7 @@ public final class WeldVerticesOp implements MeshOp {
         }
 
         VertexAttributeView position = require(mesh, AttributeSemantic.POSITION, 0);
-        float[] pos = requireFloat(position, "POSITION");
+        MemorySegment pos = requireFloat(position, "POSITION");
         int posComps = position.format().components();
         if (posComps < 3) {
             throw new IllegalStateException("POSITION[0] must have at least 3 components");
@@ -74,10 +76,10 @@ public final class WeldVerticesOp implements MeshOp {
         double epsilon = relativeToBounds ? tolerance * Math.max(1.0, diagonal(pos, posComps)) : tolerance;
         double epsilonSquared = epsilon * epsilon;
         double maxCoordinate = 0;
-        for (int i = 0; i < pos.length; i += posComps) {
-            if (!Float.isFinite(pos[i]) || !Float.isFinite(pos[i + 1]) || !Float.isFinite(pos[i + 2])) continue;
+        for (int i = 0; i < pos.byteSize() / Float.BYTES; i += posComps) {
+            if (!Float.isFinite(pos.getAtIndex(JAVA_FLOAT, i)) || !Float.isFinite(pos.getAtIndex(JAVA_FLOAT, i + 1)) || !Float.isFinite(pos.getAtIndex(JAVA_FLOAT, i + 2))) continue;
             for (int axis = 0; axis < 3; axis++) {
-                maxCoordinate = Math.max(maxCoordinate, Math.abs(pos[i + axis]));
+                maxCoordinate = Math.max(maxCoordinate, Math.abs(pos.getAtIndex(JAVA_FLOAT, i + axis)));
             }
         }
         // A bounds-relative epsilon is one millionth of the mesh extent. Wider cells
@@ -100,7 +102,7 @@ public final class WeldVerticesOp implements MeshOp {
 
         for (int vertex = 0; vertex < vertexCount; vertex++) {
             int p = vertex * posComps;
-            double x = pos[p], y = pos[p + 1], z = pos[p + 2];
+            double x = pos.getAtIndex(JAVA_FLOAT, p), y = pos.getAtIndex(JAVA_FLOAT, p + 1), z = pos.getAtIndex(JAVA_FLOAT, p + 2);
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
                 representative[vertex] = vertex;
                 continue;
@@ -116,7 +118,7 @@ public final class WeldVerticesOp implements MeshOp {
                         for (int other = work.cellHead[bucket]; other >= 0; other = work.vertexNext[other]) {
                             if (other >= best) continue;
                             int q = other * posComps;
-                            double dx = x - pos[q], dy = y - pos[q + 1], dz = z - pos[q + 2];
+                            double dx = x - pos.getAtIndex(JAVA_FLOAT, q), dy = y - pos.getAtIndex(JAVA_FLOAT, q + 1), dz = z - pos.getAtIndex(JAVA_FLOAT, q + 2);
                             if (dx * dx + dy * dy + dz * dz <= epsilonSquared && (seams == null || seams.match(vertex, other))) {
                                 best = other;
                             }
@@ -179,11 +181,11 @@ public final class WeldVerticesOp implements MeshOp {
         context.put("weld.vertexRemap", remap);
     }
 
-    private static double diagonal(float[] positions, int stride) {
+    private static double diagonal(MemorySegment positions, int stride) {
         float minX = Float.POSITIVE_INFINITY, minY = minX, minZ = minX;
         float maxX = Float.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
-        for (int i = 0; i < positions.length; i += stride) {
-            float x = positions[i], y = positions[i + 1], z = positions[i + 2];
+        for (int i = 0; i < positions.byteSize() / Float.BYTES; i += stride) {
+            float x = positions.getAtIndex(JAVA_FLOAT, i), y = positions.getAtIndex(JAVA_FLOAT, i + 1), z = positions.getAtIndex(JAVA_FLOAT, i + 2);
             if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)) continue;
             minX = Math.min(minX, x); maxX = Math.max(maxX, x);
             minY = Math.min(minY, y); maxY = Math.max(maxY, y);
@@ -298,9 +300,9 @@ public final class WeldVerticesOp implements MeshOp {
         return mesh.attribute(semantic, setIndex);
     }
 
-    private static float[] requireFloat(VertexAttributeView view, String label) {
-        float[] values = view.rawFloatArrayOrNull();
-        if (values == null) {
+    private static MemorySegment requireFloat(VertexAttributeView view, String label) {
+        var values = view.segment();
+        if (view.format().kind() != org.dynamisengine.meshforge.core.attr.VertexFormat.ScalarKind.FLOAT) {
             throw new IllegalStateException(label + " must be float-backed");
         }
         return values;

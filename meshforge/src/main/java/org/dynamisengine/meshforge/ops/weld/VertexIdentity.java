@@ -1,5 +1,7 @@
 package org.dynamisengine.meshforge.ops.weld;
 
+import java.lang.foreign.MemorySegment;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
@@ -13,8 +15,8 @@ final class VertexIdentity {
 
     static ExactWeldOp.Remap remap(MeshData mesh, boolean positionOnly, int[] shadow) {
         int vertices = mesh.vertexCount();
-        int[] indices = mesh.indicesOrNull();
-        int corners = indices == null ? vertices : indices.length;
+        var indices = mesh.indexSegmentOrNull();
+        int corners = indices == null ? vertices : Math.toIntExact(indices.byteSize() / Integer.BYTES);
         int[] remap = new int[vertices];
         Arrays.fill(remap, -1);
         if (corners == 0) return new ExactWeldOp.Remap(remap, 0);
@@ -28,7 +30,7 @@ final class VertexIdentity {
         int mask = capacity - 1;
         int unique = 0;
         for (int i = 0; i < corners; i++) {
-            int vertex = indices == null ? i : indices[i];
+            int vertex = indices == null ? i : indices.getAtIndex(JAVA_INT, i);
             int mapped = remap[vertex];
             if (mapped == -1) {
                 int slot = words.hash(vertex) & mask;
@@ -55,12 +57,12 @@ final class VertexIdentity {
 
     // Read the common three-float key directly. For mixed formats, build one raw word per
     // authoring component in schema order, followed by the available morph triples.
-    private record Words(float[] xyz, int[] rows, int width) {
+    private record Words(MemorySegment xyz, int[] rows, int width) {
         static Words of(MeshData mesh, boolean positionOnly) {
             if (positionOnly || (mesh.schema().attributeCount() == 1 && mesh.morphTargets().isEmpty()
                     && mesh.has(AttributeSemantic.POSITION, 0))) {
                 var pos = mesh.attribute(AttributeSemantic.POSITION, 0);
-                if (pos.format() == VertexFormat.F32x3) return new Words(pos.rawFloatArrayOrNull(), null, 3);
+                if (pos.format() == VertexFormat.F32x3) return new Words(pos.segment(), null, 3);
                 if (positionOnly) {
                     int count = pos.format().components();
                     int[] rows = new int[Math.multiplyExact(mesh.vertexCount(), count)];
@@ -91,13 +93,12 @@ final class VertexIdentity {
 
         static void writeAttribute(int[] rows, int width, int offset, VertexAttributeView attr) {
             int count = attr.format().components();
-            float[] floats = attr.rawFloatArrayOrNull();
-            int[] ints = attr.rawIntArrayOrNull();
+            var data = attr.segment();
+            boolean word = attr.format().kind() == VertexFormat.ScalarKind.FLOAT || attr.format().kind() == VertexFormat.ScalarKind.INT;
             for (int v = 0; v < attr.vertexCount(); v++) {
                 int dest = v * width + offset;
                 for (int c = 0; c < count; c++) {
-                    rows[dest + c] = floats != null ? Float.floatToRawIntBits(floats[v * count + c])
-                        : ints != null ? ints[v * count + c] : attr.getInt(v, c);
+                    rows[dest + c] = word ? data.getAtIndex(JAVA_INT, (long) v * count + c) : attr.getInt(v, c);
                 }
             }
         }
@@ -113,9 +114,9 @@ final class VertexIdentity {
             int p = v * width;
             int h;
             if (xyz != null) {
-                h = Float.floatToRawIntBits(xyz[p]) * 0x8da6b343
-                    ^ Float.floatToRawIntBits(xyz[p+1]) * 0xd8163841
-                    ^ Float.floatToRawIntBits(xyz[p+2]) * 0xcb1ab31f;
+                h = xyz.getAtIndex(JAVA_INT, p) * 0x8da6b343
+                    ^ xyz.getAtIndex(JAVA_INT, p+1) * 0xd8163841
+                    ^ xyz.getAtIndex(JAVA_INT, p+2) * 0xcb1ab31f;
             } else {
                 h = 0;
                 for (int c = 0; c < width; c++) h = Integer.rotateLeft(h, 5) ^ rows[p+c] * 0x9e3779b1;
@@ -128,9 +129,9 @@ final class VertexIdentity {
         boolean equal(int v, int other) {
             int p = v * width, q = other * width;
             if (xyz != null) {
-                return Float.floatToRawIntBits(xyz[p]) == Float.floatToRawIntBits(xyz[q])
-                    && Float.floatToRawIntBits(xyz[p+1]) == Float.floatToRawIntBits(xyz[q+1])
-                    && Float.floatToRawIntBits(xyz[p+2]) == Float.floatToRawIntBits(xyz[q+2]);
+                return xyz.getAtIndex(JAVA_INT, p) == xyz.getAtIndex(JAVA_INT, q)
+                    && xyz.getAtIndex(JAVA_INT, p+1) == xyz.getAtIndex(JAVA_INT, q+1)
+                    && xyz.getAtIndex(JAVA_INT, p+2) == xyz.getAtIndex(JAVA_INT, q+2);
             }
             return Arrays.equals(rows, p, p+width, rows, q, q+width);
         }
