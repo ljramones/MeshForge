@@ -768,3 +768,22 @@ The separate JMH guard uses MeshForge’s existing meshlet descriptors from a 25
 grid and includes reading and flattening them. The two-fork calibration measured
 1.807 ms/op. An independent two-fork run measured 1.806 ms/op against the 2.078 ms/op
 limit. Both used five warm-up and ten measurement iterations per fork under the lock.
+
+## P12 cluster hierarchy
+
+MeshForge at `9c708b2`, Apple M4 Max, Eclipse Temurin 25.0.4+7 and scalar meshoptimizer
+`73583c3`. All 14 meshes met the hierarchy gates. The largest differences from P10 were
+2.593% for total clusters, 1.202% for total triangles and 1.468 percentage points for
+mean per-level triangle reduction. None of the 3,068,405 child-to-parent error comparisons
+decreased. Full hierarchy CRC32Cs matched across three fresh JVMs at each of 1, 2, 8 and
+16 processors. [Per-mesh results](../tools/benchmarks/meshopt-compare/results/p12-hierarchy.tsv)
+
+| Available processors | Java, sum of per-mesh medians | Native, sum of per-mesh medians |
+|---|---:|---:|
+| 1 | 23.713 s | 14.415 s |
+| 16 | 12.476 s | 14.429 s |
+
+The Java build was 1.90× faster across the corpus at 16 processors than at one.
+The upstream native reference used its serial builder in both configurations. Each median
+covers three independent JVMs under the shared lock, with one warm-up on the same asset.
+[Timing protocol](../tools/benchmarks/meshopt-compare/hierarchy-compare.md)

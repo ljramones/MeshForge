@@ -42,3 +42,7 @@ copyright 2016–2025 Arseny Kapoulkine (MIT). See META-INF/LICENSE-meshoptimize
 
 ClusterPartition and PartitionGroups adapt partition.cpp from meshoptimizer v1.0 at 73583c3,
 copyright 2016–2025 Arseny Kapoulkine (MIT). See META-INF/LICENSE-meshoptimizer.txt.
+
+ClusterHierarchy, HierarchyBuilder and HierarchyGeometry adapt clodBuild and its sphere
+bounds from demo/clusterlod.h and src/clusterizer.cpp in meshoptimizer at 73583c3,
+copyright 2016–2025 Arseny Kapoulkine (MIT). See META-INF/LICENSE-meshoptimizer.txt.
