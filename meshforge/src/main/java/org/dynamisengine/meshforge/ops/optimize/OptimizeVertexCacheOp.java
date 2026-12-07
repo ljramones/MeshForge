@@ -7,6 +7,11 @@ import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
 import java.util.Arrays;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
+import org.dynamisengine.meshforge.ops.parallel.TriangleRegions;
+import org.dynamisengine.meshforge.ops.parallel.TriangleSubset;
 import java.util.List;
 
 /**
@@ -56,7 +61,16 @@ public final class OptimizeVertexCacheOp implements MeshOp {
         int vertexCount = mesh.vertexCount();
         List<Submesh> remappedSubmeshes = mesh.submeshes();
         int[] reorderedIndices;
-        if (remappedSubmeshes.size() <= 1) {
+        if (indices.length >= TriangleRegions.MIN_DRAW_INDICES) {
+            var draws = remappedSubmeshes.isEmpty() ? List.of(new Submesh(0, indices.length, null))
+                : SubmeshRanges.ordered(remappedSubmeshes, indices.length, true);
+            reorderedIndices = indices.clone();
+            ParallelTasks.run(context.executor(), draws.size(), i -> {
+                var draw = draws.get(i);
+                reorderRange(indices, reorderedIndices, draw.firstIndex(), draw.indexCount(),
+                    vertexCount, cacheSize, context.executor());
+            });
+        } else if (remappedSubmeshes.size() <= 1) {
             reorderedIndices = SubmeshRanges.reorder(indices, remappedSubmeshes,
                 slice -> optimizeOrder(slice, vertexCount, cacheSize));
         } else {
@@ -107,7 +121,15 @@ public final class OptimizeVertexCacheOp implements MeshOp {
      * @return resulting value
      */
     public static int[] optimizeOrder(int[] indices, int vertexCount, int cacheSize) {
-        return optimizeInternal(indices, vertexCount, cacheSize);
+        return optimizeOrder(indices, vertexCount, cacheSize, ForkJoinPool.commonPool());
+    }
+
+    public static int[] optimizeOrder(int[] indices, int vertexCount, int cacheSize, Executor executor) {
+        if (indices.length < TriangleRegions.MIN_DRAW_INDICES)
+            return optimizeInternal(indices, vertexCount, cacheSize);
+        int[] output = new int[indices.length];
+        reorderRange(indices, output, 0, indices.length, vertexCount, cacheSize, executor);
+        return output;
     }
 
     /**
@@ -118,7 +140,7 @@ public final class OptimizeVertexCacheOp implements MeshOp {
      * @return resulting value
      */
     public static Result optimize(int[] indices, int vertexCount, int cacheSize) {
-        int[] output = optimizeInternal(indices, vertexCount, cacheSize);
+        int[] output = optimizeOrder(indices, vertexCount, cacheSize);
         int[] oldToNew = new int[vertexCount];
         Arrays.fill(oldToNew, -1);
         int[] compactedIndices = new int[output.length];
@@ -134,6 +156,26 @@ public final class OptimizeVertexCacheOp implements MeshOp {
         }
 
         return new Result(compactedIndices, oldToNew, nextVertex);
+    }
+
+    private static void reorderRange(int[] input, int[] output, int start, int count, int vertexCount,
+                                     int cacheSize, Executor executor) {
+        if (count < TriangleRegions.MIN_DRAW_INDICES) {
+            reorderRegion(input, output, start, count, vertexCount, cacheSize);
+            return;
+        }
+        int regions = Math.ceilDiv(count, TriangleRegions.REGION_INDICES);
+        ParallelTasks.run(executor, regions, region -> {
+            int offset = region * TriangleRegions.REGION_INDICES;
+            int length = Math.min(TriangleRegions.REGION_INDICES, count - offset);
+            reorderRegion(input, output, start + offset, length, vertexCount, cacheSize);
+        });
+    }
+
+    private static void reorderRegion(int[] input, int[] output, int start, int length, int vertexCount, int cacheSize) {
+        var subset = TriangleSubset.of(input, start, start + length, vertexCount);
+        int[] local = optimizeInternal(subset.corners(), subset.original().length, cacheSize);
+        for (int i = 0; i < local.length; i++) output[start + i] = subset.original()[local[i]];
     }
 
     private static int[] optimizeDraw(int[] slice, int[] local, int width) {

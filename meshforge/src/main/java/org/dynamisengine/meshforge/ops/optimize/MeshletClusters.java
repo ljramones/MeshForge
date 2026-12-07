@@ -6,8 +6,15 @@ import org.dynamisengine.meshforge.core.mesh.SubmeshRanges;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.pack.buffer.Meshlet;
 
+import org.dynamisengine.meshforge.ops.parallel.TriangleRegions;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
+
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
+import org.dynamisengine.meshforge.core.mesh.Submesh;
 
 /**
  * Deterministic CPU meshlet clustering helpers.
@@ -47,6 +54,12 @@ public final class MeshletClusters {
     }
 
     public static MeshletPartition partition(MeshData mesh, int[] indices, int maxVerts, int maxTris) {
+        return partition(mesh, indices, maxVerts, maxTris, ForkJoinPool.commonPool());
+    }
+
+    /** Builds a partition synchronously, scheduling large-draw regions on the supplied executor. */
+    public static MeshletPartition partition(MeshData mesh, int[] indices, int maxVerts, int maxTris, Executor executor) {
+        Objects.requireNonNull(executor);
         validateLimits(indices, maxVerts, maxTris);
         var position = mesh.attribute(AttributeSemantic.POSITION, 0);
         float[] points = position.rawFloatArrayOrNull();
@@ -54,16 +67,37 @@ public final class MeshletClusters {
         if (points == null || stride < 3) throw new IllegalArgumentException("Meshlets require float XYZ positions");
         var meshlets = new ArrayList<Meshlet>();
         int[] ordered = indices.clone();
-        var workspace = new MeshletBuilder.Workspace(mesh.vertexCount());
-        if (indices.length != 0 && mesh.submeshes().isEmpty()) {
-            new MeshletBuilder(indices, 0, indices.length, points, stride, maxVerts, maxTris, workspace).build(0, meshlets, ordered);
+        List<Submesh> draws = mesh.submeshes();
+        if (draws.isEmpty()) draws = List.of(new Submesh(0, indices.length, null));
+        else SubmeshRanges.ordered(draws, indices.length, true);
+        if (draws.size() > 1 && indices.length >= TriangleRegions.MIN_DRAW_INDICES) {
+            List<Submesh> ranges = draws;
+            @SuppressWarnings("unchecked")
+            List<Meshlet>[] results = (List<Meshlet>[]) new List<?>[ranges.size()];
+            ParallelTasks.run(executor, results.length, owner -> {
+                var draw = ranges.get(owner);
+                var result = new ArrayList<Meshlet>();
+                if (draw.indexCount() >= TriangleRegions.MIN_DRAW_INDICES) {
+                    MeshletRegions.build(indices, draw, owner, points, stride, maxVerts, maxTris, executor, result, ordered);
+                } else if (draw.indexCount() > 0) {
+                    result.addAll(MeshletRegions.buildRegion(indices, draw.firstIndex(), draw.indexCount(), owner,
+                        points, stride, maxVerts, maxTris, ordered, draw.firstIndex()));
+                }
+                results[owner] = result;
+            });
+            for (var result : results) meshlets.addAll(result);
         } else {
-            SubmeshRanges.ordered(mesh.submeshes(), indices.length, true);
-            for (int owner = 0; owner < mesh.submeshes().size(); owner++) {
-                var draw = mesh.submeshes().get(owner);
+            MeshletBuilder.Workspace workspace = null;
+            for (int owner = 0; owner < draws.size(); owner++) {
+                var draw = draws.get(owner);
                 if (draw.indexCount() == 0) continue;
-                new MeshletBuilder(indices, draw.firstIndex(), draw.indexCount(), points, stride, maxVerts, maxTris, workspace)
-                    .build(owner, meshlets, ordered);
+                if (draw.indexCount() >= TriangleRegions.MIN_DRAW_INDICES) {
+                    MeshletRegions.build(indices, draw, owner, points, stride, maxVerts, maxTris, executor, meshlets, ordered);
+                } else {
+                    if (workspace == null) workspace = new MeshletBuilder.Workspace(mesh.vertexCount());
+                    new MeshletBuilder(indices, draw.firstIndex(), draw.indexCount(), points, stride, maxVerts, maxTris, workspace)
+                        .build(owner, meshlets, ordered);
+                }
             }
         }
         return new MeshletPartition(ordered, points, meshlets);

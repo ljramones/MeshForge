@@ -1,6 +1,8 @@
 package org.dynamisengine.meshforge.ops.simplify;
 
 import java.util.Arrays;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 import org.dynamisengine.meshforge.core.attr.*;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 
@@ -41,7 +43,11 @@ public final class SimplificationInput {
     }
 
     public MeshSimplifier.Result simplify(int[] output, int[] indices, int first, int count, int target) {
-        return MeshSimplifier.simplify(output, indices, first, count, xyz, values, weights, null, target, constraints);
+        return simplify(output, indices, first, count, target, ForkJoinPool.commonPool());
+    }
+
+    public MeshSimplifier.Result simplify(int[] output, int[] indices, int first, int count, int target, Executor executor) {
+        return MeshSimplifier.simplify(output, indices, first, count, xyz, values, weights, null, target, constraints, executor);
     }
 
     /** Unconstrained position-only fallback for a single draw, reporting error in model units. */

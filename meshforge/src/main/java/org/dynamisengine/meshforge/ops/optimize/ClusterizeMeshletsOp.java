@@ -53,7 +53,7 @@ public final class ClusterizeMeshletsOp implements MeshOp {
         if ((indices.length % 3) != 0) {
             throw new IllegalStateException("Triangle index buffer length must be divisible by 3");
         }
-        mesh.clusterMeshlets(maxVertices, maxTriangles);
+        mesh.clusterMeshlets(maxVertices, maxTriangles, context.executor());
         return mesh;
     }
 }

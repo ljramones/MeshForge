@@ -1,9 +1,11 @@
 // Geometry preparation for meshoptimizer clodBuild (73583c3, Arseny Kapoulkine, MIT).
 package org.dynamisengine.meshforge.ops.cluster;
 
+import static org.dynamisengine.meshforge.ops.parallel.TriangleSubset.representatives;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.concurrent.Executor;
 import java.util.List;
 import org.dynamisengine.meshforge.core.attr.*;
 import org.dynamisengine.meshforge.core.mesh.*;
@@ -87,69 +89,11 @@ final class HierarchyGeometry {
         return result;
     }
 
-    private static int capacity(int n) {
-        int capacity = 2;
-        while ((long) capacity * 3 < (long) n * 4) capacity = Math.multiplyExact(capacity, 2);
-        return capacity;
-    }
-
-    private static int hash(int x) {
-        x = (x ^ (x >>> 16)) * 0x7feb352d;
-        x = (x ^ (x >>> 15)) * 0x846ca68b;
-        return x ^ (x >>> 16);
-    }
-
-    static int[] representatives(float[] xyz) {
-        int n = xyz.length / 3;
-        int[] slots = new int[capacity(n)], remap = new int[n];
-        for (int v = 0; v < n; v++) {
-            int key = 0;
-            for (int c = 0; c < 3; c++) {
-                float f = xyz[3*v+c];
-                key = hash(key ^ Float.floatToIntBits(f == 0 ? 0 : f));
-            }
-            int slot = key & (slots.length-1);
-            while (slots[slot] != 0) {
-                int p = 3*(slots[slot]-1);
-                if (xyz[p] == xyz[3*v] && xyz[p+1] == xyz[3*v+1] && xyz[p+2] == xyz[3*v+2]) break;
-                slot = (slot+1) & (slots.length-1);
-            }
-            if (slots[slot] == 0) slots[slot] = v+1;
-            remap[v] = slots[slot]-1;
-        }
-        return remap;
-    }
-
-    /** Densify one draw or one group in first-use order. */
-    record Subset(int[] corners, int[] original) {
-        static Subset of(int[] input, int first, int end, int vertexCount) {
-            int limit = Math.min(end-first, vertexCount);
-            int[] slots = new int[capacity(limit)], source = new int[limit], local = new int[end-first];
-            int used = 0;
-            for (int i = first; i < end; i++) {
-                int v = input[i], slot = hash(v) & (slots.length-1);
-                while (slots[slot] != 0 && source[slots[slot]-1] != v) slot = (slot+1) & (slots.length-1);
-                if (slots[slot] == 0) {
-                    source[used++] = v;
-                    slots[slot] = used;
-                }
-                local[i-first] = slots[slot]-1;
-            }
-            return new Subset(local, Arrays.copyOf(source, used));
-        }
-
-        float[] gather(float[] data, int width) {
-            float[] result = new float[Math.multiplyExact(original.length, width)];
-            for (int i = 0; i < original.length; i++)
-                System.arraycopy(data, original[i]*width, result, i*width, width);
-            return result;
-        }
-    }
-
-    static List<Piece> clusterize(int[] indices, float[] xyz, int[] original, int refined, ClusterHierarchy.Bounds inherited) {
+    static List<Piece> clusterize(int[] indices, float[] xyz, int[] original, int refined,
+                                 ClusterHierarchy.Bounds inherited, Executor executor) {
         var positions = new MeshData(XYZ, xyz.length / 3);
         System.arraycopy(xyz, 0, positions.attribute(AttributeSemantic.POSITION,0).rawFloatArrayOrNull(), 0, xyz.length);
-        var meshlets = MeshletClusters.buildMeshlets(positions, indices, 64, 124);
+        var meshlets = MeshletClusters.partition(positions, indices, 64, 124, executor).meshlets();
         var pieces = new ArrayList<Piece>(meshlets.size());
         for (var m : meshlets) {
             int[] corners = new int[m.indexCount()];

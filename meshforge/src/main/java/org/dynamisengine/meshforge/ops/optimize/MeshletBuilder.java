@@ -21,6 +21,7 @@ final class MeshletBuilder {
         }
     }
     private final int start, stride;
+    private final int[] sourceVertices;
     private final float[] positions, centers, normals;
     private final double inverseRadius;
     private final boolean[] emitted;
@@ -32,6 +33,12 @@ final class MeshletBuilder {
 
     MeshletBuilder(int[] indices, int start, int count, float[] positions, int stride,
                    int vertexLimit, int triangleLimit, Workspace workspace) {
+        this(indices, start, count, positions, stride, vertexLimit, triangleLimit, workspace, null);
+    }
+
+    MeshletBuilder(int[] indices, int start, int count, float[] positions, int stride,
+                   int vertexLimit, int triangleLimit, Workspace workspace, int[] sourceVertices) {
+        this.sourceVertices = sourceVertices;
         this.indices = indices;
         this.start = start;
         this.positions = positions;
@@ -46,7 +53,7 @@ final class MeshletBuilder {
         for (int i = start; i < start + count; i++) {
             int v = indices[i];
             if (remaining[v] == 0) {
-                int p = v * stride;
+                int p = sourceVertex(v) * stride;
                 if (!Float.isFinite(positions[p]) || !Float.isFinite(positions[p+1]) || !Float.isFinite(positions[p+2])) {
                     throw new IllegalArgumentException("Non-finite meshlet position at vertex " + v);
                 }
@@ -65,7 +72,7 @@ final class MeshletBuilder {
             adjacent[local[a]++] = i / 3;
             adjacent[local[b]++] = i / 3;
             adjacent[local[c]++] = i / 3;
-            int pa = a*stride, pb = b*stride, pc = c*stride;
+            int pa = sourceVertex(a)*stride, pb = sourceVertex(b)*stride, pc = sourceVertex(c)*stride;
             double ux = (double)positions[pb]-positions[pa], uy = (double)positions[pb+1]-positions[pa+1], uz = (double)positions[pb+2]-positions[pa+2];
             double vx = (double)positions[pc]-positions[pa], vy = (double)positions[pc+1]-positions[pa+1], vz = (double)positions[pc+2]-positions[pa+2];
             double nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
@@ -77,8 +84,8 @@ final class MeshletBuilder {
                 doubledArea += area;
             }
             for (int axis = 0; axis < 3; axis++) {
-                centers[i+axis] = (float)(((double)positions[a*stride+axis] + positions[b*stride+axis]
-                    + positions[c*stride+axis]) / 3);
+                centers[i+axis] = (float)(((double)positions[pa+axis] + positions[pb+axis]
+                    + positions[pc+axis]) / 3);
             }
         }
         inverseRadius = doubledArea == 0 ? 0 : 2 / Math.sqrt(1.5 * doubledArea / count * triangleLimit);
@@ -91,10 +98,18 @@ final class MeshletBuilder {
         triangles = new byte[triangleLimit*3];
     }
 
+    private int sourceVertex(int v) {
+        return sourceVertices == null ? v : sourceVertices[v];
+    }
+
     void build(int owner, List<Meshlet> result, int[] ordered) {
-        int write = start;
+        build(owner, result, ordered, start);
+    }
+
+    void build(int owner, List<Meshlet> result, int[] ordered, int outputStart) {
+        int write = outputStart;
         double x = centers[0], y = centers[1], z = centers[2];
-        while (write < start + centers.length) {
+        while (write < outputStart + centers.length) {
             generation++;
             int current = seeds.nearest(x,y,z);
             while (true) {
@@ -108,7 +123,11 @@ final class MeshletBuilder {
                     if (current < 0) break;
                 }
             }
-            var meshlet = MeshletGeometry.finish(write, owner, Arrays.copyOf(vertices, vertexCount),
+            int[] globalVertices = Arrays.copyOf(vertices, vertexCount);
+            if (sourceVertices != null) {
+                for (int i = 0; i < globalVertices.length; i++) globalVertices[i] = sourceVertices[globalVertices[i]];
+            }
+            var meshlet = MeshletGeometry.finish(write, owner, globalVertices,
                 Arrays.copyOf(triangles, triangleCount*3), positions, stride);
             meshlet.writeGlobalIndices(ordered,write);
             result.add(meshlet);

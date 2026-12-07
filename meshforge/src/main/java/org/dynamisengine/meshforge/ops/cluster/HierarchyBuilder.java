@@ -4,18 +4,15 @@ package org.dynamisengine.meshforge.ops.cluster;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.FutureTask;
-import java.util.function.Supplier;
 import java.util.concurrent.Executor;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
 import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
 import static org.dynamisengine.meshforge.ops.cluster.HierarchyGeometry.*;
 import static org.dynamisengine.meshforge.ops.cluster.ClusterHierarchy.*;
+import org.dynamisengine.meshforge.ops.parallel.TriangleSubset;
+import static org.dynamisengine.meshforge.ops.parallel.TriangleSubset.representatives;
 
 final class HierarchyBuilder {
     private static final int TARGET = 16;
@@ -37,28 +34,27 @@ final class HierarchyBuilder {
     }
 
     private void draw(Range range) {
-        var draw = Subset.of(mesh.indices, range.first(), range.end(), mesh.xyz.length/3);
+        var draw = TriangleSubset.of(mesh.indices, range.first(), range.end(), mesh.xyz.length/3);
         float[] xyz = draw.gather(mesh.xyz, 3);
         float[] attrs = draw.gather(mesh.attributes, mesh.weights.length);
         int[] remap = representatives(xyz);
         byte[] permanent = new byte[remap.length];
         for (int v = 0; v < remap.length; v++) permanent[v] = mesh.permanent[mesh.canonical[draw.original()[v]]];
-        List<Piece> active = clusterize(draw.corners(), xyz, null, -1, null);
+        List<Piece> active = clusterize(draw.corners(), xyz, null, -1, null, executor);
         int level = 0;
         while (!active.isEmpty()) {
             var partitions = partition(active, remap, xyz);
             byte[] locks = lockBoundary(partitions, remap, permanent);
             boolean last = active.size() == 1;
-            var results = new ArrayList<Supplier<Step>>(partitions.size());
-            for (var children : partitions) {
-                int id = groups.size() + results.size();
-                results.add(submit(() -> simplify(children, id, xyz, attrs, locks, last)));
-            }
+            int firstGroup = groups.size();
+            Step[] results = new Step[partitions.size()];
+            ParallelTasks.run(executor, results.length, i ->
+                results[i] = simplify(partitions.get(i), firstGroup + i, xyz, attrs, locks, last));
             var next = new ArrayList<Piece>();
             // Publish only after computing refinement IDs in partition order.
             for (int i = 0; i < partitions.size(); i++) {
                 var children = partitions.get(i);
-                var step = results.get(i).get();
+                var step = results[i];
                 int group = groups.size();
                 groups.add(new Group(level, range.draw(), clusters.size(), children.size(), step.parent));
                 for (var c : children) {
@@ -71,24 +67,6 @@ final class HierarchyBuilder {
             active = next;
             level++;
         }
-    }
-
-    private Supplier<Step> submit(Callable<Step> job) {
-        if (executor instanceof ForkJoinPool pool) return pool.submit(job)::join;
-        var task = new FutureTask<>(job);
-        executor.execute(task);
-        return () -> {
-            // Also make progress if build itself was invoked on the only worker of this executor.
-            task.run();
-            try {
-                return task.get();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new CompletionException(e);
-            } catch (ExecutionException e) {
-                throw new CompletionException(e.getCause());
-            }
-        };
     }
 
     private static List<List<Piece>> partition(List<Piece> active, int[] remap, float[] xyz) {
@@ -138,12 +116,12 @@ final class HierarchyBuilder {
                 offset += c.indices().length;
             }
             var reduced = MeshSimplifier.simplify(merged, merged, 0, count, xyz, attrs, mesh.weights,
-                locks, (count / 6) * 3, LIMITS);
+                locks, (count / 6) * 3, LIMITS, executor);
             if (reduced.indexCount() <= count * .85f) {
                 var parent = new Bounds(bound.x(), bound.y(), bound.z(), bound.radius(),
                     Math.max(bound.error(), (float)reduced.error()));
-                var sub = Subset.of(merged, 0, reduced.indexCount(), xyz.length/3);
-                return new Step(parent, clusterize(sub.corners(), sub.gather(xyz, 3), sub.original(), group, parent));
+                var sub = TriangleSubset.of(merged, 0, reduced.indexCount(), xyz.length/3);
+                return new Step(parent, clusterize(sub.corners(), sub.gather(xyz, 3), sub.original(), group, parent, executor));
             }
         }
         return new Step(new Bounds(bound.x(), bound.y(), bound.z(), bound.radius(), Float.MAX_VALUE), List.of());

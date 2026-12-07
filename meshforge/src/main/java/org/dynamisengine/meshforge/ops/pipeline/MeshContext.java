@@ -2,6 +2,9 @@ package org.dynamisengine.meshforge.ops.pipeline;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 
 /**
  * Mutable key-value scratch context shared across pipeline operations.
@@ -9,10 +12,22 @@ import java.util.Map;
 public final class MeshContext {
     private final Map<String, Object> scratch = new HashMap<>();
 
+    private final Executor executor;
+
     /**
      * Creates an empty context.
      */
     public MeshContext() {
+        this(ForkJoinPool.commonPool());
+    }
+
+    /** Creates an empty context that schedules independent mesh regions on the supplied executor. */
+    public MeshContext(Executor executor) {
+        this.executor = Objects.requireNonNull(executor, "executor");
+    }
+
+    public Executor executor() {
+        return executor;
     }
 
     /**

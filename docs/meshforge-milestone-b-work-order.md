@@ -62,6 +62,7 @@ The owner narrowed B1 on 2026-12-07 after the storage experiments. MeshData and 
 ## Phase B3. Parallel vertex cache, meshlets and simplification (ARCH-2), Codex 1
 
 - **Threading** (RD7): the common `ForkJoinPool` by default, or an `Executor` the caller supplies.
+- **Executor coordination with P8.** Meshlets, vertex cache, simplification and P12 hierarchy jobs use `ops/parallel/ParallelTasks.run`. The second PR to merge keeps the first PR’s `MeshContext(Executor)` and runner when rebasing.
 - **Work split:** per draw, and per region within a large draw.
   - **Regions depend only on the input,** never on the thread count. One thread runs the same
     regions in order, so every thread count gives identical bytes.
@@ -71,7 +72,8 @@ The owner narrowed B1 on 2026-12-07 after the storage experiments. MeshData and 
 - **Acceptance (roadmap):**
   - identical CRCs at 1, 2, 8 and all threads, with TOOL-2;
   - at least 3× speed-up for meshlets and for simplification on the full dragon with 8 or more
-    threads;
+    workers. Measure the same region path with a one-worker executor as the denominator. Keep the
+    normal JVM processor count in every timing run.
   - wall-clock time with all cores at most meshoptimizer's single-thread time for both;
   - on the region path, simplification stays within A1's gates: geometric means at most 1.05× for
     worst-point and RMS Hausdorff, and topology totals at most 1.1×;
@@ -118,7 +120,7 @@ Codex 2 records these in the parallel-track work order's status table.
 |---|---|---|---|---|---|
 | B1 | ARCH-1 | Codex 1 | [#45](https://github.com/ljramones/MeshForge/pull/45) | See linked merge record | Caller-supplied segment packing from primitive arrays. Bake 16 goldens, allocation check and all performance guards pass. [B1 results](performance-profile.md#b1-caller-supplied-packing) |
 | B2 | ARCH-4 | Codex 1 | [#50](https://github.com/ljramones/MeshForge/pull/50) | See linked merge record | Both dragon ratios, TOOL-2 and the performance guards pass. [Measurements](performance-profile.md#b2-single-thread-vertex-cache-and-meshlets) |
-| B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | | | |
+| B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | [#53](https://github.com/ljramones/MeshForge/pull/53) | See linked merge record | Full-dragon speed-ups at 8 / 16 workers were 5.55× / 7.61× for the reviewed meshlets and 4.58× / 6.22× for the final simplifier. Shared executor, determinism, quality, goldens and all performance guards verified. [B3 evidence](performance-profile.md#b3-full-dragon-scaling) |
 | B4 | 2.0.0 | Codex 1 | | | |
 | P7 | OPT-3 | Codex 2 | [#43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | All 14 shadow index buffers and exact remaps match. Large-mesh ratios are 1.318× and 1.525×. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
 | P8 | ARCH-2: weld, normals, tangents | Codex 2 | | | |

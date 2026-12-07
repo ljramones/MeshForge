@@ -44,17 +44,16 @@ uses the existing MeshForge meshlet builder and simplifier and the P11 partition
 ## Reproduction
 
 Use JDK 25, the pinned corpus and a C++17 compiler. Prepare an empty scratch directory,
-then run the measurements on the M4 Max through the shared bounded benchmark lock. The
-lock wrapper below stands for the host’s existing bounded lock command.
+then run both the corpus determinism sweep and the timings in the foreground through the shared bounded benchmark lock on the M4 Max. Set `lock_wrapper` to the path of the host’s bounded Python lock wrapper.
 
 ```sh
 tool=tools/benchmarks/meshopt-compare
 scratch=$(mktemp -d)
 "$tool/prepare-hierarchy.sh" "$scratch"
-python3 "$tool/determinism.py" -- "$lock_wrapper" python3 "$tool/hierarchy-sample.py" java "$scratch"
+python3 "$lock_wrapper" python3 "$tool/determinism.py" -- python3 "$tool/hierarchy-sample.py" java "$scratch"
 for threads in 1 16; do
   for repeat in 1 2 3; do
-    "$lock_wrapper" python3 "$tool/hierarchy-sample.py" native "$scratch" --threads "$threads"
+    python3 "$lock_wrapper" python3 "$tool/hierarchy-sample.py" native "$scratch" --threads "$threads"
   done
 done
 python3 "$tool/score-hierarchy.py" "$scratch"

@@ -836,3 +836,86 @@ Both implementations ran 150 untimed calls before seven timed calls in each fres
 | Exact remap, cow / Suzanne / teapot | 3.304× (3) | — |
 
 All 42 sloppy simplifier pairs reproduced the recorded triangle counts. The shadow indices and exact remaps matched native output entry by entry and matched all 28 B1 fingerprints.
+
+## B3 regional meshlet construction
+
+At `e783680`, draws with at least 262,144 triangles group triangle centroids on a 32 × 32 × 32 grid. A stable Morton ordering keeps nearby triangles together before splitting the draw into regions of up to 65,536 triangles. Region boundaries and descriptor order depend only on the input. Smaller draws retain the B2 builder.
+
+On the full Stanford dragon (7,219,045 triangles), each timing is the median of three fresh JVMs on the M4 Max with Temurin 25.0.4+7 under the shared benchmark lock. Each process loaded the same index and position arrays, warmed the entire operation once, then timed one call. In every timing JVM, `availableProcessors()` returned 16. The coordinating call ran on the supplied fixed-size pool, including in the one-worker baseline. Region ordering, construction and assembly are timed. The native row uses the existing single-thread meshoptimizer comparison through LWJGL 3.4.1, including its buffer copies and result summary. [Raw samples](../tools/benchmarks/meshopt-compare/results/b3-meshlet-scaling.tsv)
+
+| Builder | Workers | Median ms | Speed-up over one region worker | Meshlets |
+|---|---:|---:|---:|---:|
+| B2 serial builder | 1 | 4,624.381 | — | 75,579 |
+| MeshForge regions | 1 | 4,086.127 | 1.00× | 76,270 |
+| MeshForge regions | 8 | 736.811 | 5.55× | 76,270 |
+| MeshForge regions | 16 | 537.113 | 7.61× | 76,270 |
+| meshoptimizer | 1 | 2,119.487 | — | 74,256 |
+
+With one worker, the region builder took 538.254 ms less than the B2 serial builder on the same input, an 11.64% reduction. The B2 builder produced 75,579 meshlets. Spatial grouping increased the count by 0.914%, within the 1% limit. An earlier trial that split the original triangle order produced 79,098 meshlets (+4.66%). The spatial builder's packed descriptors, vertex remaps and local triangles had CRC32C `43b028ec` at 1, 2, 8 and 16 workers. A separate two-worker audit tested two seeded camera positions per meshlet. Of 152,540 samples, cone culling rejected 42,012, and a triangle-facing check found zero false culls.
+
+On the one-million-triangle sphere, TOOL-2 ran three fresh JVMs at each of 1, 2, 8 and 16 active processors through the default pipeline. All twelve runs produced CRC32Cs `a863f297` for cache-ordered geometry, `d3b3d69f` for clustered geometry and `20c7ef8e` for packed meshlets. The clean reactor passed all 374 tests with BrainStem present, including the five bake goldens. [Benchmark procedure](../tools/benchmarks/meshopt-compare/README.md#b3-meshlet-scaling)
+
+### B3 draw scheduling and simplification
+
+Vertex cache, meshlet construction, simplification and P12 hierarchy groups use the same indexed executor runner as P8. MeshForge assembles independently computed results in draw and region order. The vertex-cache optimizer processes large draws in input-order blocks of up to 65,536 triangles, then computes a single vertex remap. Meshlets and simplification group triangle centroids in Morton order. All three operations can schedule multiple material draws when the input contains at least 262,144 triangles. A smaller individual draw keeps the serial triangle ordering.
+
+The simplifier locks every exact position shared across regions, including distinct vertex IDs at attribute seams. At targets of 25% or more, its finishing pass gathers triangles touching the shared positions and unlocks the seam. A draw-wide pass handles any remaining reductions. At lower targets, the first pass retains at least 25% of the source geometry, leaving enough interior geometry for the draw-wide pass. Each pass uses the remaining absolute error budget and reports the accumulated error in the caller’s units.
+
+The Java 25 reactor at `d0fb7b9` passed all 378 tests with BrainStem present, including the five bake goldens. Multidraw regression tests cover executor submission, nested single-worker calls, draw ownership, gaps, explicit vertex protection, locked geometric borders and aliased output. TOOL-2 verified both the full Stanford dragon and the million-triangle sphere after the simplifier’s parallel preparation change. All eight CRC32Cs matched across three fresh JVMs at each of 1, 2, 8 and 16 active processors. [TOOL-2 results](../tools/benchmarks/meshopt-compare/results/b3-determinism.tsv)
+
+The A1 surface and topology checks covered all 14 meshes at 50%, 10% and 1%. Nine comparisons contained a draw above the 262,144-triangle region threshold. These were both modes of the million-triangle sphere and the positions-only Stanford dragon at all three targets. The other 51 Java fingerprints matched A1. Every native fingerprint matched A1. Boundary and non-manifold counts compare against the shipped LWJGL binary. The flagged-face column uses A1’s instrumented native reference. [All 60 comparisons](../tools/benchmarks/meshopt-compare/results/b3-simplify-quality.tsv)
+
+| Simplifier quality | Regional draws, 9 pairs | Full corpus, 60 pairs | Limit |
+|---|---:|---:|---:|
+| Maximum Hausdorff, geometric mean of Java/native | 0.9754× | 0.9711× | 1.05× |
+| RMS Hausdorff, geometric mean of Java/native | 0.8231× | 0.9380× | 1.05× |
+| New boundary edges, Java / native | 38 / 37 | 125,791 / 122,451 | 1.10× |
+| New non-manifold edges, Java / native | 170 / 572 | 8,795 / 9,303 | 1.10× |
+| Flagged surviving faces, Java / native | 62 / 163 | 714 / 918 | 1.10× |
+
+The baseline XYZRGB dragon and ABeautifulGame (49 material draws) also reproduced B2’s four fingerprints for simplified geometry, cache ordering, clustered geometry and packed meshlet streams. ABeautifulGame exceeds the scheduling threshold in total while each of its draws stays below the region threshold.
+
+### B3 full-dragon scaling
+
+All runs used the same 7,219,045-triangle Stanford dragon and normal 16-processor JVMs. Each cell is the median of three fresh JVMs. Each JVM warmed the operation once. The denominator is the same region implementation running on a one-worker executor. [Individual samples and fingerprints](../tools/benchmarks/meshopt-compare/results/b3-full-dragon-scaling.tsv)
+
+| Operation | 1 worker ms | 8 workers ms | 16 workers ms | 8-worker speed-up | 16-worker speed-up | Native 1 thread ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Meshlet construction | 5,946.852 | 1,286.992 | 1,084.883 | 4.62× | 5.48× | 2,954.028 |
+| Simplification to 50% | 1,634.655 | 356.659 | 262.840 | 4.58× | 6.22× | 1,391.395 |
+| Vertex cache and fetch | 1,009.286 | 301.186 | 245.080 | 3.35× | 4.12× | — |
+
+The meshlet samples above include the external VM workload that was active during the rerun. The earlier accepted meshlet run and B2 serial measurement appear in the preceding meshlet table. The raw meshlet stream retained CRC32C `43b028ec` in both sessions. The final culling audit again found zero false culls in 42,012 rejections.
+
+The final simplifier returned 3,609,523 triangles at every worker count with index CRC32C `2b47704e`. Its sixteen-worker wall time was 18.9% of meshoptimizer’s one-thread time. Vertex-cache optimization, including remapping, attribute compaction and cache metrics, reduced LRU32 ACMR from 1.076823 to 0.677681. Its geometry CRC32C was `df55d8d0` at every worker count.
+
+### B3 baseline dragon guards
+
+The first two timing columns use the 249,882-triangle XYZRGB dragon. The initial run overlapped another project's heavy VM workload. After that workload joined the shared lock, all five absolute guards passed. The vertex-cache and meshlet rows used the same comparison run. Java and native took 59.1 / 31.5 ms for vertex cache and 138.555 / 72.784 ms for the meshlet builder.
+
+| Measurement | Initial ms | Repeat ms | Limit ms |
+|---|---:|---:|---:|
+| Normals at 180° | 2.573 | 2.612 | 3.300 |
+| Realtime fast | 3.713 | 3.659 | 4.290 |
+| Realtime | 122.079 | 74.735 | 90.200 |
+| Vertex cache | 69.8 | 59.1 | 72.05 |
+| Meshlet builder | 200.508 | 138.555 | 171.6 |
+
+On bunny, Lucy, the baseline dragon and Nefertiti, FIFO16 ACMR remained 0.693 / 0.678 / 0.679 / 0.676 and the cone-culled shares remained 30.8% / 8.2% / 12.2% / 22.8%. The RevitHouse diagnostic took 52.3 ms to weld and a further 91.9 ms to optimize the vertex cache, with LRU32 ACMR 0.683.
+
+All 34 gated JMH rows passed. Eleven met their absolute limits in the first run and 21 in repeats. The two remaining rows qualified under Milestone B rule 4. All 37 compiled classes in the packing package and its subpackages matched main byte for byte. The packing controls alternated main, B3, main and B3 under a single lock per row. Grid realtime packing averaged 1.67% above main and bunny packing averaged 2.87% above main. The other seven rows are RevitHouse diagnostics. Each JMH result used two forks with five warm-up and ten measurement iterations per fork. [Initial scores, controls and repeats](../tools/benchmarks/meshopt-compare/results/b3-guards.tsv)
+
+The default `MeshContext` constructor changed to select an executor. Every benchmark that constructs this context inside its timed call had to meet its absolute limit, including rows whose geometry kernel matched main. The realtime pipeline initially took 31.460 ms/op and passed on repeat at 14.438 ms/op against a limit of 22.136 ms/op.
+
+### B3 tracked simplifier comparisons
+
+On A1’s two tracked meshes, both implementations ran 150 untimed calls before the seven timed calls. The table gives the median time at a 50% target. MeshForge used its default executor and meshoptimizer ran on one thread.
+
+| Mesh | Attributes | Output triangles | MeshForge ms | meshoptimizer ms | Java/native | MeshForge CRC32C |
+|---|---|---:|---:|---:|---:|---|
+| Suzanne | Positions | 484 | 0.197 | 0.065 | 3.031× | `34394a29` |
+| Suzanne | Weighted attributes | 484 | 0.222 | 0.100 | 2.220× | `787366a6` |
+| Million-triangle sphere | Positions | 500,000 | 38.922 | 147.215 | 0.264× | `dae11576` |
+| Million-triangle sphere | Weighted attributes | 500,000 | 60.777 | 222.831 | 0.273× | `32b0e90b` |
+
+The geometric mean of the four Java/native time ratios was 0.835×. For the two pairs with a native median over 5 ms, it was 0.269×.

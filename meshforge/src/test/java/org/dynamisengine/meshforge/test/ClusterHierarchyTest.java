@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import org.dynamisengine.meshforge.core.attr.*;
 import org.dynamisengine.meshforge.core.mesh.*;
 import org.dynamisengine.meshforge.core.topology.Topology;
@@ -124,6 +125,12 @@ class ClusterHierarchyTest {
             assertTrue(roots.get(y*width+side));
             assertTrue(roots.get(vertices+y*width));
         }
+    }
+
+    @Test void submitsEvenASingleHierarchyGroupToTheSuppliedExecutor() {
+        var rejected = new RejectedExecutionException("closed executor");
+        assertSame(rejected, assertThrows(RejectedExecutionException.class,
+            () -> ClusterHierarchy.build(grid(1), task -> { throw rejected; })));
     }
 
     @Test void canBuildFromInsideTheOnlyWorkerOfASuppliedExecutor() throws Exception {
