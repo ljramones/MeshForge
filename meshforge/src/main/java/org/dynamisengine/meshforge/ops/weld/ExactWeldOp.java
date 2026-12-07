@@ -1,6 +1,5 @@
 package org.dynamisengine.meshforge.ops.weld;
 
-import static java.lang.foreign.ValueLayout.JAVA_INT;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.ops.optimize.CompactVerticesOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
@@ -17,8 +16,8 @@ public final class ExactWeldOp implements MeshOp {
 
     /** Secondary position-only indices into the original vertex buffer, in original corner order. */
     public static int[] shadowIndices(MeshData mesh) {
-        var source = mesh.indexSegmentOrNull();
-        int[] shadow = new int[source == null ? mesh.vertexCount() : Math.toIntExact(source.byteSize() / Integer.BYTES)];
+        int[] source = mesh.indicesOrNull();
+        int[] shadow = new int[source == null ? mesh.vertexCount() : source.length];
         VertexIdentity.remap(mesh, true, shadow);
         return shadow;
     }
@@ -26,10 +25,10 @@ public final class ExactWeldOp implements MeshOp {
     @Override
     public MeshData apply(MeshData mesh, MeshContext context) {
         Remap remap = generateRemap(mesh);
-        var source = mesh.indexSegmentOrNull();
-        int[] indices = new int[source == null ? mesh.vertexCount() : Math.toIntExact(source.byteSize() / Integer.BYTES)];
+        int[] source = mesh.indicesOrNull();
+        int[] indices = new int[source == null ? mesh.vertexCount() : source.length];
         for (int i = 0; i < indices.length; i++) {
-            indices[i] = remap.oldToNew[source == null ? i : source.getAtIndex(JAVA_INT, i)];
+            indices[i] = remap.oldToNew[source == null ? i : source[i]];
         }
         context.put("weld.vertexRemap", remap.oldToNew);
         MeshData welded = CompactVerticesOp.reorderAndCompact(mesh, indices, remap.oldToNew, remap.uniqueVertices);

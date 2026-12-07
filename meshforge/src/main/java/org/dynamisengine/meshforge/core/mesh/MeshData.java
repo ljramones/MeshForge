@@ -11,8 +11,6 @@ import org.dynamisengine.meshforge.core.topology.Topology;
 import org.dynamisengine.meshforge.ops.optimize.MeshletClusters;
 import org.dynamisengine.meshforge.ops.optimize.MeshletPartition;
 
-import java.lang.foreign.MemorySegment;
-import static java.lang.foreign.ValueLayout.JAVA_INT;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -35,7 +33,7 @@ public final class MeshData {
     private VertexSchema schema;
     private int vertexCount;
     private final Map<AttributeKey, AttributeStorage> attributes = new LinkedHashMap<>();
-    private MemorySegment indices;
+    private int[] indices;
     private final List<Submesh> submeshes = new ArrayList<>();
     private final List<MorphTarget> morphTargets = new ArrayList<>();
     private final List<Submesh> submeshesView = Collections.unmodifiableList(submeshes);
@@ -114,7 +112,7 @@ public final class MeshData {
         this.topology = topology;
         this.schema = schema;
         this.vertexCount = vertexCount;
-        this.indices = indices == null ? null : MemorySegment.ofArray(indices.clone());
+        this.indices = indices == null ? null : indices.clone();
         this.submeshes.addAll(submeshes);
         setMorphTargets(morphTargets);
 
@@ -135,7 +133,7 @@ public final class MeshData {
     public MeshData copy(VertexSchema destination) {
         if (schema.format(AttributeSemantic.POSITION, 0) != destination.format(AttributeSemantic.POSITION, 0))
             throw new IllegalArgumentException("Geometry copies require the source position format");
-        MeshData copy = new MeshData(topology, destination, vertexCount, indicesOrNull(), submeshes, morphTargets);
+        MeshData copy = new MeshData(topology, destination, vertexCount, indices, submeshes, morphTargets);
         attributes.forEach((key, storage) -> {
             var target = copy.attributes.get(key);
             if (target != null && target.format == storage.format) storage.copyInto(target);
@@ -189,11 +187,6 @@ public final class MeshData {
      * @return resulting value
      */
     public int[] indicesOrNull() {
-        return indices == null ? null : (int[]) indices.heapBase().orElseThrow();
-    }
-
-    /** Mutable native-order index storage, or null for a non-indexed mesh. */
-    public MemorySegment indexSegmentOrNull() {
         return indices;
     }
 
@@ -205,7 +198,7 @@ public final class MeshData {
     public void setIndices(int[] newIndices) {
         meshletPartition = null;
         lodLevels = List.of();
-        this.indices = newIndices == null ? null : MemorySegment.ofArray(newIndices.clone());
+        this.indices = newIndices == null ? null : newIndices.clone();
     }
 
     /** Additional detail levels in decreasing resolution, sharing this mesh's vertex streams. */
@@ -241,8 +234,7 @@ public final class MeshData {
     private long lodFingerprint() {
         var crc = new java.util.zip.CRC32C();
         var words = java.nio.ByteBuffer.allocate(4096).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        for (long i = 0; i < indices.byteSize() / Integer.BYTES; i++)
-            appendWord(crc, words, indices.getAtIndex(JAVA_INT, i));
+        for (int index : indices) appendWord(crc, words, index);
         for (var semantic : List.of(AttributeSemantic.POSITION, AttributeSemantic.NORMAL,
                                     AttributeSemantic.UV, AttributeSemantic.COLOR)) {
             var view = attributeOrNull(new AttributeKey(semantic, 0));
@@ -268,8 +260,8 @@ public final class MeshData {
         if (topology != Topology.TRIANGLES || indices == null) {
             throw new IllegalStateException("Meshlet clustering requires indexed triangles");
         }
-        var partition = MeshletClusters.partition(this, indicesOrNull(), maxVertices, maxTriangles);
-        indices = MemorySegment.ofArray(partition.indices());
+        var partition = MeshletClusters.partition(this, indices, maxVertices, maxTriangles);
+        indices = partition.indices();
         meshletPartition = partition;
     }
 
@@ -280,7 +272,7 @@ public final class MeshData {
             clusterMeshlets(maxVertices, maxTriangles);
         }
         meshletPartition = MeshletClusters.mortonOrder(this, meshletPartition);
-        indices = MemorySegment.ofArray(meshletPartition.indices());
+        indices = meshletPartition.indices();
     }
 
     /** Attach matching decoded meshlets. Partial or differently ordered streams remain available to the decoder. */
@@ -416,7 +408,7 @@ public final class MeshData {
         if (storage == null) {
             throw new NoSuchElementException("Missing attribute: " + key);
         }
-        return storage;
+        return storage.view();
     }
 
     /**
@@ -434,7 +426,7 @@ public final class MeshData {
         if (storage == null) {
             throw new NoSuchElementException("Missing attribute: " + key);
         }
-        return storage;
+        return storage.view();
     }
 
     /**
@@ -448,7 +440,7 @@ public final class MeshData {
             throw new NullPointerException("key");
         }
         AttributeStorage storage = attributes.get(key);
-        return storage;
+        return storage == null ? null : storage.view();
     }
 
     /**
@@ -466,7 +458,7 @@ public final class MeshData {
         AttributeStorage storage = AttributeStorage.allocate(key, format, vertexCount);
         attributes.put(key, storage);
         schema = appendSchemaEntry(schema, key, format);
-        return storage;
+        return storage.view();
     }
 
     /**

@@ -1,7 +1,5 @@
 package org.dynamisengine.meshforge.ops.generate;
 
-import java.lang.foreign.MemorySegment;
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.bounds.Aabbf;
@@ -35,7 +33,7 @@ public final class ComputeBoundsOp implements MeshOp {
         if (!mesh.morphTargets().isEmpty() || mesh.has(AttributeSemantic.WEIGHTS, 0))
             return DEFORMING.apply(mesh, context);
         VertexAttributeView position = require(mesh, AttributeSemantic.POSITION, 0);
-        MemorySegment positions = requireFloat(position, "POSITION");
+        float[] positions = requireFloat(position, "POSITION");
         int components = position.format().components();
         if (components < 3) {
             throw new IllegalStateException("POSITION[0] must have at least 3 components");
@@ -56,9 +54,9 @@ public final class ComputeBoundsOp implements MeshOp {
 
         for (int i = 0; i < vertexCount; i++) {
             int p = i * components;
-            float x = positions.getAtIndex(JAVA_FLOAT, p);
-            float y = positions.getAtIndex(JAVA_FLOAT, p + 1);
-            float z = positions.getAtIndex(JAVA_FLOAT, p + 2);
+            float x = positions[p];
+            float y = positions[p + 1];
+            float z = positions[p + 2];
             if (x < minX) {
                 minX = x;
             }
@@ -86,9 +84,9 @@ public final class ComputeBoundsOp implements MeshOp {
         float radiusSq = 0.0f;
         for (int i = 0; i < vertexCount; i++) {
             int p = i * components;
-            float dx = positions.getAtIndex(JAVA_FLOAT, p) - centerX;
-            float dy = positions.getAtIndex(JAVA_FLOAT, p + 1) - centerY;
-            float dz = positions.getAtIndex(JAVA_FLOAT, p + 2) - centerZ;
+            float dx = positions[p] - centerX;
+            float dy = positions[p + 1] - centerY;
+            float dz = positions[p + 2] - centerZ;
             float distSq = dx * dx + dy * dy + dz * dz;
             if (distSq > radiusSq) {
                 radiusSq = distSq;
@@ -110,9 +108,9 @@ public final class ComputeBoundsOp implements MeshOp {
         return mesh.attribute(semantic, setIndex);
     }
 
-    private static MemorySegment requireFloat(VertexAttributeView view, String label) {
-        var values = view.segment();
-        if (view.format().kind() != org.dynamisengine.meshforge.core.attr.VertexFormat.ScalarKind.FLOAT) {
+    private static float[] requireFloat(VertexAttributeView view, String label) {
+        float[] values = view.rawFloatArrayOrNull();
+        if (values == null) {
             throw new IllegalStateException(label + " must be float-backed");
         }
         return values;

@@ -1,7 +1,5 @@
 package org.dynamisengine.meshforge.ops.generate;
 
-import java.lang.foreign.MemorySegment;
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
@@ -35,12 +33,12 @@ public final class RecalculateNormalsOp implements MeshOp {
     public MeshData apply(MeshData mesh, MeshContext context) {
         var position = mesh.attribute(AttributeSemantic.POSITION, 0);
         int n = mesh.vertexCount(), stride = position.format().components();
-        MemorySegment points = position.segment();
-        if (position.format().kind() != VertexFormat.ScalarKind.FLOAT) {
+        float[] points = position.rawFloatArrayOrNull();
+        if (points == null) {
             stride = 3;
-            points = MemorySegment.ofArray(new float[Math.multiplyExact(3, n)]);
+            points = new float[Math.multiplyExact(3, n)];
             for (int v = 0; v < n; v++)
-                for (int k = 0; k < 3; k++) points.setAtIndex(JAVA_FLOAT, 3L*v+k, position.getFloat(v,k));
+                for (int k = 0; k < 3; k++) points[3*v+k] = position.getFloat(v,k);
         }
         int[] shadow = shadowIndices(points, n, stride);
         int[] indices = mesh.indicesOrNull();
@@ -50,15 +48,15 @@ public final class RecalculateNormalsOp implements MeshOp {
         return CreaseNormals.generate(mesh, points, stride, shadow, indices, count, cosine - 1e-12, weighting);
     }
 
-    private MeshData smooth(MeshData mesh, MemorySegment points, int stride, int[] shadow, int[] indices, int count) {
+    private MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count) {
         double[] sums = new double[Math.multiplyExact(3, shadow.length)];
         boolean[] used = new boolean[shadow.length];
         for (int i = 0; i + 2 < count; i += 3) {
             int va = indices == null ? i : indices[i], vb = indices == null ? i+1 : indices[i+1],
                 vc = indices == null ? i+2 : indices[i+2];
             int a = va*stride, b = vb*stride, c = vc*stride;
-            double ux = (double)points.getAtIndex(JAVA_FLOAT, b)-points.getAtIndex(JAVA_FLOAT, a), uy = (double)points.getAtIndex(JAVA_FLOAT, b+1)-points.getAtIndex(JAVA_FLOAT, a+1), uz = (double)points.getAtIndex(JAVA_FLOAT, b+2)-points.getAtIndex(JAVA_FLOAT, a+2);
-            double vx = (double)points.getAtIndex(JAVA_FLOAT, c)-points.getAtIndex(JAVA_FLOAT, a), vy = (double)points.getAtIndex(JAVA_FLOAT, c+1)-points.getAtIndex(JAVA_FLOAT, a+1), vz = (double)points.getAtIndex(JAVA_FLOAT, c+2)-points.getAtIndex(JAVA_FLOAT, a+2);
+            double ux = (double)points[b]-points[a], uy = (double)points[b+1]-points[a+1], uz = (double)points[b+2]-points[a+2];
+            double vx = (double)points[c]-points[a], vy = (double)points[c+1]-points[a+1], vz = (double)points[c+2]-points[a+2];
             double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
             if (x == 0 && y == 0 && z == 0) continue;
             used[va] = used[vb] = used[vc] = true;
@@ -106,24 +104,24 @@ public final class RecalculateNormalsOp implements MeshOp {
     static VertexAttributeView normals(MeshData mesh) {
         var normals = mesh.has(AttributeSemantic.NORMAL, 0) ? mesh.attribute(AttributeSemantic.NORMAL, 0)
             : mesh.addAttribute(AttributeSemantic.NORMAL, 0, VertexFormat.F32x3);
-        if (normals.format().components() < 3 || normals.format().kind() != VertexFormat.ScalarKind.FLOAT)
+        if (normals.format().components() < 3 || normals.rawFloatArrayOrNull() == null)
             throw new IllegalStateException("NORMAL[0] requires at least three float components");
         return normals;
     }
 
-    private static int[] shadowIndices(MemorySegment p, int count, int stride) {
+    private static int[] shadowIndices(float[] p, int count, int stride) {
         int capacity = Math.multiplyExact(Integer.highestOneBit(Math.max(1, count - 1)), 4);
         int[] table = new int[capacity];
         int[] shadow = new int[count];
         for (int i = 0; i < count; i++) {
             int off = i*stride;
-            int x = Float.floatToIntBits(0f+p.getAtIndex(JAVA_FLOAT, off)), y = Float.floatToIntBits(0f+p.getAtIndex(JAVA_FLOAT, off+1)), z = Float.floatToIntBits(0f+p.getAtIndex(JAVA_FLOAT, off+2));
+            int x = Float.floatToIntBits(0f+p[off]), y = Float.floatToIntBits(0f+p[off+1]), z = Float.floatToIntBits(0f+p[off+2]);
             int hash = x*0x9e3779b9 ^ Integer.rotateLeft(y*0x85ebca6b,11) ^ Integer.rotateLeft(z*0xc2b2ae35,22);
             int mask = table.length-1, slot = (hash ^ hash >>> 16) & mask;
             while (table[slot] != 0) {
                 int other = (table[slot]-1)*stride;
-                if (Float.floatToIntBits(0f+p.getAtIndex(JAVA_FLOAT, other)) == x && Float.floatToIntBits(0f+p.getAtIndex(JAVA_FLOAT, other+1)) == y
-                    && Float.floatToIntBits(0f+p.getAtIndex(JAVA_FLOAT, other+2)) == z) break;
+                if (Float.floatToIntBits(0f+p[other]) == x && Float.floatToIntBits(0f+p[other+1]) == y
+                    && Float.floatToIntBits(0f+p[other+2]) == z) break;
                 slot = (slot+1) & mask;
             }
             if (table[slot] == 0) table[slot] = i+1;
