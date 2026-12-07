@@ -178,9 +178,12 @@ final class PartitionGroups {
             cy += points[p + 1];
             cz += points[p + 2];
         }
-        x[id] = cx /= end - start;
-        y[id] = cy /= end - start;
-        z[id] = cz /= end - start;
+        cx /= end - start;
+        cy /= end - start;
+        cz /= end - start;
+        x[id] = cx;
+        y[id] = cy;
+        z[id] = cz;
         float r2 = 0;
         for (int j = start; j < end; j++) {
             int p = indices[j] * stride;

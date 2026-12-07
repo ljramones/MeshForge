@@ -40,6 +40,17 @@ class ClusterPartitionTest {
     }
 
     @Test
+    void seamRepresentativesCanConnectDisconnectedMeshletVertexIds() {
+        var schema = VertexSchema.builder().add(AttributeSemantic.POSITION, 0, VertexFormat.F32x3).build();
+        int[] corners = {0,1,2, 3,4,5};
+        var mesh = new MeshData(Topology.TRIANGLES, schema, 6, corners, List.of());
+        var meshlets = MeshletClusters.buildMeshlets(mesh, corners, 3, 1);
+        assertEquals(2, ClusterPartition.partitionMeshlets(meshlets, null, 6, 0, null, 2).groupCount());
+        assertArrayEquals(new int[]{0,0}, ClusterPartition.partitionMeshlets(meshlets, null, 6, 0,
+            new int[]{0,1,2,0,1,2}, 2).groups());
+    }
+
+    @Test
     void validatesFlatViewsAndHandlesEmptyInput() {
         assertEquals(0, ClusterPartition.partition(new int[0], new int[0], null, 0, 0, 16).groupCount());
         assertThrows(IllegalArgumentException.class, () -> ClusterPartition.partition(new int[]{4}, new int[]{1}, null, 4, 0, 1));
