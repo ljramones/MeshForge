@@ -7,6 +7,7 @@ import org.dynamisengine.meshforge.core.mesh.*;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 import org.dynamisengine.meshforge.ops.lod.LodOptions;
+import org.dynamisengine.meshforge.ops.optimize.MeshAnalyzers;
 import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SloppySimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
@@ -55,6 +56,7 @@ public class MilestoneCompare {
                             System.out.printf("shared_vertices crc32c=%08x%n", CacheOutputCrc.crc(mesh));
                         reference.compareLevels(input, mesh.lodLevels());
                     }
+                    case "analyzers" -> reference.analyzers(path.getFileName().toString(), input.indices);
                     case "overdraw" -> reference.overdraw(input);
                     case "meshlet-order", "spatial" -> reference.meshlets(input, mode.equals("spatial"));
                     default -> throw new IllegalArgumentException("unknown mode " + mode);
@@ -451,6 +453,40 @@ public class MilestoneCompare {
             var edges = SurfaceMetrics.edgeChanges(source, output);
             return base+String.format(Locale.ROOT,"hausdorff_max=%.7g hausdorff_rms=%.7g normal_degrees_rms=%.7g uv_rms=%.7g new_boundary_edges=%d new_nonmanifold_edges=%d crc32c=%08x",
                 m.max(),m.rms(),m.normalDegreesRms(),m.uvRms(),edges.newBoundary(),edges.newNonManifold(),SurfaceMetrics.crc(output));
+        }
+
+        void analyzers(String asset, int[] indices) {
+            var cache = MeshAnalyzers.vertexCache(indices, vc, 16, 0, 0);
+            var fetch = MeshAnalyzers.vertexFetch(indices, vc, 32);
+            var draw = MeshAnalyzers.overdraw(indices, source.positions());
+            var src = Compare.ib(indices);
+            try (var nc = MeshoptVertexCacheStatistics.calloc();
+                 var nf = MeshoptVertexFetchStatistics.calloc();
+                 var nd = MeshoptOverdrawStatistics.calloc()) {
+                meshopt_analyzeVertexCache(src, vc, 16, 0, 0, nc);
+                meshopt_analyzeVertexFetch(src, vc, 32, nf);
+                meshopt_analyzeOverdraw(src, pos, vc, 12, nd);
+                System.out.printf(Locale.ROOT,
+                    "analyzers\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%.9f\t%.9f%n", asset,
+                    cache.verticesTransformed(), nc.vertices_transformed(), fetch.bytesFetched(),
+                    Integer.toUnsignedLong(nf.bytes_fetched()), draw.pixelsCovered(),
+                    Integer.toUnsignedLong(nd.pixels_covered()), draw.pixelsShaded(),
+                    Integer.toUnsignedLong(nd.pixels_shaded()), draw.overdraw(), nd.overdraw());
+                if (cache.verticesTransformed() != nc.vertices_transformed() || cache.warpsExecuted() != nc.warps_executed()
+                        || fetch.bytesFetched() != Integer.toUnsignedLong(nf.bytes_fetched())
+                        || !withinPercent(cache.acmr(), nc.acmr()) || !withinPercent(cache.atvr(), nc.atvr())
+                        || !withinPercent(fetch.overfetch(), nf.overfetch())
+                        || !withinPercent(draw.pixelsCovered(), Integer.toUnsignedLong(nd.pixels_covered()))
+                        || !withinPercent(draw.pixelsShaded(), Integer.toUnsignedLong(nd.pixels_shaded()))
+                        || !withinPercent(draw.overdraw(), nd.overdraw()))
+                    throw new AssertionError("Analyzer parity failed on " + asset);
+            } finally {
+                MemoryUtil.memFree(src);
+            }
+        }
+
+        private static boolean withinPercent(double actual, double reference) {
+            return Math.abs(actual - reference) <= .01 * reference;
         }
 
         void overdraw(Groups input) throws Exception {

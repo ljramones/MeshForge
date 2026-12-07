@@ -210,3 +210,18 @@ while an upload is pending. A prepared plan snapshots the source at plan creatio
 Every preset, including meshlets, uses this packing path. A null index array selects a non-indexed
 draw. An empty array produces a UINT16 binding with zero indices. Index byte buffers include
 padding to a multiple of four bytes, and draw counts exclude that padding.
+
+## Draw analysis
+
+`MeshAnalyzers` in `org.dynamisengine.meshforge.ops.optimize` measures an indexed
+triangle draw without modifying it. Call it separately for draws whose caches reset.
+
+- `vertexCache(indices, vertexCount, cacheSize, warpSize, primitiveGroupSize)` reports FIFO
+  vertex transforms, warps, ACMR and ATVR. Zero disables the corresponding warp or
+  primitive-group limit. ATVR uses the distinct referenced vertices.
+- `vertexFetch(indices, vertexCount, strideBytes)` reports bytes fetched and overfetch for
+  a 128 KiB direct-mapped cache with 64-byte lines.
+- `overdraw(indices, positions)` accepts packed XYZ positions and reports covered pixels,
+  depth-passing fragments and their ratio, using both face orientations on three 256×256 views.
+
+`CacheMetrics.acmr` remains available for measuring LRU cache behaviour.

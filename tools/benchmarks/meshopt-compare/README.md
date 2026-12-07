@@ -188,3 +188,12 @@ python3 tools/benchmarks/meshopt-compare/score-a2.py tools/benchmarks/meshopt-co
 The table retains both original timing columns for the pre-profile run. Blank distance cells
 identify two empty outputs. The scorer prints the number of defined pairs and exits with
 status 1 when a threshold is exceeded, or 2 when only distance coverage is incomplete.
+
+### A3 analyzer parity
+
+Run `tools/benchmarks/meshopt-compare/run.sh analyzers` with the A corpus installed.
+The comparison checks both libraries on the same original draw using a 16-entry FIFO
+vertex cache, 32-byte vertices and three orthographic overdraw projections. Transform
+and fetch-byte counts must match exactly. The tolerance for the ratios and raster
+counts is 1%. The mode takes optional mesh paths and returns an error on a mismatch.
+[Fourteen-mesh comparison](results/a3-analyzers.tsv)

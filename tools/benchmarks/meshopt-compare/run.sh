@@ -20,12 +20,12 @@ M2="${MAVEN_REPO:-${MAVEN_REPOSITORY:-$HOME/.m2/repository}}"
 mode="cache"
 case "${1:-}" in
   self-test) exec java "$HERE/MetricSelfTest.java" ;;
-  cache-crc|cache|weld|cone|stages|creases|simplify|sloppy|lod|overdraw|meshlet-order|spatial)
+  cache-crc|cache|weld|cone|stages|creases|simplify|sloppy|lod|analyzers|overdraw|meshlet-order|spatial)
     mode="$1"; shift ;;
 esac
 milestone=false
 case "$mode" in
-  simplify|sloppy|lod|overdraw|meshlet-order|spatial) milestone=true ;;
+  simplify|sloppy|lod|analyzers|overdraw|meshlet-order|spatial) milestone=true ;;
 esac
 
 case "$(uname -s)-$(uname -m)" in
