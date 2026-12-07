@@ -3,7 +3,7 @@ package org.dynamisengine.meshforge.ops.simplify;
 import java.util.concurrent.Executor;
 import java.util.function.IntConsumer;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
-import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
 import org.dynamisengine.meshforge.ops.parallel.TriangleRegions;
 import org.dynamisengine.meshforge.ops.parallel.TriangleSubset;
 
@@ -66,7 +66,7 @@ final class SimplifyRegions {
         // With locked borders, a tiny per-region target can spend almost every surviving
         // triangle on its seam and flatten the interior. Unlock the draw before that point.
         int interiorTarget = Math.max(3 * (count / 12), target + 3 * ((count - target) / 3 / 100));
-        MeshRegions.run(executor, regions, r -> {
+        ParallelTasks.run(executor, regions, r -> {
             int start = r * block, size = Math.min(block, count - start);
             int localTarget = 3 * (int)Math.round((double)(size / 3) * interiorTarget / count);
             int[] local = new int[size];

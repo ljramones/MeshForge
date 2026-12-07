@@ -3,7 +3,7 @@ package org.dynamisengine.meshforge.ops.optimize;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.pack.buffer.Meshlet;
 
-import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
 import org.dynamisengine.meshforge.ops.parallel.TriangleSubset;
 import org.dynamisengine.meshforge.ops.parallel.TriangleRegions;
 
@@ -21,7 +21,7 @@ final class MeshletRegions {
         int regions = Math.ceilDiv(spatial.length, TriangleRegions.REGION_INDICES);
         @SuppressWarnings("unchecked")
         List<Meshlet>[] results = (List<Meshlet>[]) new List<?>[regions];
-        MeshRegions.run(executor, regions, i -> {
+        ParallelTasks.run(executor, regions, i -> {
             int first = i * TriangleRegions.REGION_INDICES;
             int count = Math.min(TriangleRegions.REGION_INDICES, spatial.length - first);
             results[i] = buildRegion(spatial, first, count, owner, positions, stride,

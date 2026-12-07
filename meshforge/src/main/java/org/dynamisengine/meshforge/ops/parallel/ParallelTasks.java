@@ -2,25 +2,27 @@ package org.dynamisengine.meshforge.ops.parallel;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
+import java.util.concurrent.FutureTask;
 import java.util.function.IntConsumer;
 
-/** Synchronous execution of independent, input-defined geometry regions. */
-public final class MeshRegions {
-    private MeshRegions() {}
+/** Executes independent indexed tasks and waits for every accepted task before returning. */
+public final class ParallelTasks {
+    private ParallelTasks() {}
 
-    /** Joins every submitted task before returning, including when a task fails. */
+    /**
+     * Submits work for indices [0, count) to the executor. The caller may help drain queued
+     * tasks, including when invoked from within a saturated pool. Read results by index
+     * after this method returns to preserve input order.
+     */
     public static void run(Executor executor, int count, IntConsumer job) {
-        if (count <= 1) {
-            for (int i = 0; i < count; i++) job.accept(i);
-            return;
-        }
+        if (count == 0) return;
         if (executor instanceof ForkJoinPool pool && pool.getParallelism() == 1) {
             Runnable serial = () -> {
                 for (int i = 0; i < count; i++) job.accept(i);
             };
-            if (pool == ForkJoinPool.commonPool() || java.util.concurrent.ForkJoinTask.getPool() == pool) serial.run();
+            if (pool == ForkJoinPool.commonPool() || ForkJoinTask.getPool() == pool) serial.run();
             else pool.submit(serial).join();
             return;
         }

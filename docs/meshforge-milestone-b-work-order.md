@@ -62,7 +62,7 @@ The owner narrowed B1 on 2026-12-07 after the storage experiments. MeshData and 
 ## Phase B3. Parallel vertex cache, meshlets and simplification (ARCH-2), Codex 1
 
 - **Threading** (RD7): the common `ForkJoinPool` by default, or an `Executor` the caller supplies.
-- **Executor coordination with P8.** Meshlets, vertex cache, simplification and P12 hierarchy jobs use the same runner in `ops/parallel`. The second PR to merge keeps the first PR’s `MeshContext(Executor)` and runner when rebasing.
+- **Executor coordination with P8.** Meshlets, vertex cache, simplification and P12 hierarchy jobs use `ops/parallel/ParallelTasks.run`. The second PR to merge keeps the first PR’s `MeshContext(Executor)` and runner when rebasing.
 - **Work split:** per draw, and per region within a large draw.
   - **Regions depend only on the input,** never on the thread count. One thread runs the same
     regions in order, so every thread count gives identical bytes.

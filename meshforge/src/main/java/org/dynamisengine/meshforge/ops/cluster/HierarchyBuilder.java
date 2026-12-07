@@ -4,7 +4,7 @@ package org.dynamisengine.meshforge.ops.cluster;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
 import org.dynamisengine.meshforge.ops.parallel.TriangleSubset;
 import static org.dynamisengine.meshforge.ops.parallel.TriangleSubset.representatives;
 import java.util.concurrent.Executor;
@@ -47,8 +47,8 @@ final class HierarchyBuilder {
             byte[] locks = lockBoundary(partitions, remap, permanent);
             boolean last = active.size() == 1;
             int firstGroup = groups.size();
-            var results = new Step[partitions.size()];
-            MeshRegions.run(executor, results.length, i ->
+            Step[] results = new Step[partitions.size()];
+            ParallelTasks.run(executor, results.length, i ->
                 results[i] = simplify(partitions.get(i), firstGroup + i, xyz, attrs, locks, last));
             var next = new ArrayList<Piece>();
             // Publish only after computing refinement IDs in partition order.

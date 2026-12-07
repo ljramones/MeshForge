@@ -1,7 +1,7 @@
 package org.dynamisengine.meshforge.ops.simplify;
 
 import java.util.Arrays;
-import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
 import org.dynamisengine.meshforge.ops.parallel.TriangleRegions;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -40,7 +40,7 @@ public record SimplifyOp(SimplifyOptions options) implements MeshOp {
         int[][] buffers = new int[ordered.size()][];
         if (parallel) {
             int[] source = input;
-            MeshRegions.run(context.executor(), ordered.size(), i -> {
+            ParallelTasks.run(context.executor(), ordered.size(), i -> {
                 var draw = ordered.get(i);
                 int count = draw.indexCount();
                 int[] buffer = new int[count];

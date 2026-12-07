@@ -9,7 +9,7 @@ import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 import java.util.Arrays;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
-import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
 import org.dynamisengine.meshforge.ops.parallel.TriangleRegions;
 import org.dynamisengine.meshforge.ops.parallel.TriangleSubset;
 import java.util.List;
@@ -65,7 +65,7 @@ public final class OptimizeVertexCacheOp implements MeshOp {
             var draws = remappedSubmeshes.isEmpty() ? List.of(new Submesh(0, indices.length, null))
                 : SubmeshRanges.ordered(remappedSubmeshes, indices.length, true);
             reorderedIndices = indices.clone();
-            MeshRegions.run(context.executor(), draws.size(), i -> {
+            ParallelTasks.run(context.executor(), draws.size(), i -> {
                 var draw = draws.get(i);
                 reorderRange(indices, reorderedIndices, draw.firstIndex(), draw.indexCount(),
                     vertexCount, cacheSize, context.executor());
@@ -160,14 +160,22 @@ public final class OptimizeVertexCacheOp implements MeshOp {
 
     private static void reorderRange(int[] input, int[] output, int start, int count, int vertexCount,
                                      int cacheSize, Executor executor) {
-        int regions = count < TriangleRegions.MIN_DRAW_INDICES ? 1 : Math.ceilDiv(count, TriangleRegions.REGION_INDICES);
-        MeshRegions.run(executor, regions, region -> {
+        if (count < TriangleRegions.MIN_DRAW_INDICES) {
+            reorderRegion(input, output, start, count, vertexCount, cacheSize);
+            return;
+        }
+        int regions = Math.ceilDiv(count, TriangleRegions.REGION_INDICES);
+        ParallelTasks.run(executor, regions, region -> {
             int offset = region * TriangleRegions.REGION_INDICES;
-            int length = regions == 1 ? count : Math.min(TriangleRegions.REGION_INDICES, count - offset);
-            var subset = TriangleSubset.of(input, start + offset, start + offset + length, vertexCount);
-            int[] local = optimizeInternal(subset.corners(), subset.original().length, cacheSize);
-            for (int i = 0; i < local.length; i++) output[start + offset + i] = subset.original()[local[i]];
+            int length = Math.min(TriangleRegions.REGION_INDICES, count - offset);
+            reorderRegion(input, output, start + offset, length, vertexCount, cacheSize);
         });
+    }
+
+    private static void reorderRegion(int[] input, int[] output, int start, int length, int vertexCount, int cacheSize) {
+        var subset = TriangleSubset.of(input, start, start + length, vertexCount);
+        int[] local = optimizeInternal(subset.corners(), subset.original().length, cacheSize);
+        for (int i = 0; i < local.length; i++) output[start + i] = subset.original()[local[i]];
     }
 
     private static int[] optimizeDraw(int[] slice, int[] local, int width) {

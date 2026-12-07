@@ -7,7 +7,7 @@ import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.pack.buffer.Meshlet;
 
 import org.dynamisengine.meshforge.ops.parallel.TriangleRegions;
-import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,7 +74,7 @@ public final class MeshletClusters {
             List<Submesh> ranges = draws;
             @SuppressWarnings("unchecked")
             List<Meshlet>[] results = (List<Meshlet>[]) new List<?>[ranges.size()];
-            MeshRegions.run(executor, results.length, owner -> {
+            ParallelTasks.run(executor, results.length, owner -> {
                 var draw = ranges.get(owner);
                 var result = new ArrayList<Meshlet>();
                 if (draw.indexCount() >= TriangleRegions.MIN_DRAW_INDICES) {
