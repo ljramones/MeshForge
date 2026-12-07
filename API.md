@@ -217,6 +217,23 @@ Every preset, including meshlets, uses this packing path. A null index array sel
 draw. An empty array produces a UINT16 binding with zero indices. Index byte buffers include
 padding to a multiple of four bytes, and draw counts exclude that padding.
 
+### Caller-supplied packing destinations
+
+MeshData uses primitive arrays and int counts. The per-mesh limit is 2³¹−1 scalar elements per attribute. For example, XYZ positions require three elements per vertex. The JVM can impose a smaller allocation limit.
+
+```java
+long bytes = MeshPacker.packedByteSize(mesh, spec);
+try (var arena = Arena.ofConfined()) {
+    MemorySegment staging = arena.allocate(bytes, 16);
+    PackedMeshView view = MeshPacker.packInto(mesh, spec, staging);
+    // Consume the view or complete the upload before closing the arena.
+}
+```
+
+Pass a writable native segment or a segment backed by a byte array. A slice selects the starting offset. The packer checks total capacity before writing. In order, the segment holds the vertex stream, padded base index stream, padded LOD index streams and meshlet descriptors. Each buffer in the result borrows its range and uses little-endian order. Bytes beyond the required size are available to the caller. Call `view.copy()` for an independent result.
+
+For repeated packs of an immutable snapshot, use `plan.packedByteSize()` and `RuntimeMeshPacker.packPlannedInto(plan, staging)`. If a renderer also uploads meshlet vertex remaps and local triangles, `MeshletBuffers.packVertices(meshlets, segment)` and `packTriangles(meshlets, segment)` write those streams to separate destinations.
+
 ## Draw analysis
 
 `MeshAnalyzers` in `org.dynamisengine.meshforge.ops.optimize` measures an indexed

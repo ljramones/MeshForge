@@ -35,7 +35,7 @@ from roughly 3–5 weeks to 2–3. The track covers:
 | **Branches** | Codex 1 uses `milestone/*` and Codex 2 uses `track/*`. Each rebases on `main` immediately before merging and merges only with green CI. |
 | **Ownership** | Codex 1 owns `ops/simplify` (new), `ops/optimize`, the meshlet code, the packers, `tools/corpus` and `tools/benchmarks/meshopt-compare`. Codex 2 owns normals, tangents, skinning, morphs, bounds, the loaders and `ops/weld`. To change a file the other session owns, ask the owner first. |
 | **Cross-session repairs** | A change that breaks a file the other session owns fixes that file in the same PR, keeps the fix minimal, and names it in the report. |
-| **Milestone B storage rework (ARCH-1)** | P7 merges before Codex 1 opens B1. If B1 starts first, pause P7. P8 and P9 start after B1 merges. |
+| **Milestone B storage rework (ARCH-1)** | P7 merges before Codex 1 opens B1. If B1 starts first, pause P7. P8 starts after B1 merges. P9 is deferred until a consumer needs it. |
 | **`Pipelines.BAKE_VERSION`** | Set it during the rebase just before merging: one more than the value on `main`. Never pick a number in advance. Whoever merges second also refreshes the golden bake CRCs. |
 | **MGI** | The minor version is also set during the final rebase. Chunk IDs from `0x1200` are Codex 1's (LOD and clusters), and from `0x1300` are Codex 2's (animation and instancing). |
 | **Shared files** | `perf/baseline.csv`, `docs/performance-profile.md` and `NOTICE` only gain rows or sections. Resolve conflicts by keeping both sides. |
@@ -165,7 +165,7 @@ specifies, with these changes:
 
 The [Milestone B work order](meshforge-milestone-b-work-order.md#codex-2s-phases) defines P7–P9.
 Merge P7 before Codex 1 opens B1. If P6 is waiting for A4 and P7 has merged, report the gap.
-P8 and P9 start after B1 merges.
+P8 starts after B1 merges. P9 is deferred until a consumer needs it.
 
 ## Phase P10. Milestone C reference modes (TOOL-2)
 
@@ -191,5 +191,5 @@ cluster and triangle counts, error, child-to-parent monotonicity and triangle re
 | P6 | Sponza showcase (DynamisProving) | [DynamisProving #1](https://github.com/ljramones/DynamisProving/pull/1) | Accepted | A4 bake-16 cook, corrected material UVs and seven captures. Viewer published by the owner. |
 | [P7](meshforge-milestone-b-work-order.md#codex-2s-phases) | OPT-3 | [MeshForge #43](https://github.com/ljramones/MeshForge/pull/43) | Accepted | Exact native output on all 14 meshes. Large-mesh ratios are 1.318× for shadow indices and 1.525× for exact remaps. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
 | [P8](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-2: weld, normals and tangents | — | Pending | Starts after B1 merges. |
-| [P9](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-3: out-of-core processing and large meshes | — | Pending | Starts after B1 merges. |
+| [P9](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-3: out-of-core processing and large meshes | — | Deferred | When a consumer needs it. |
 | P10 | TOOL-2: partition and cluster LOD | [MeshForge #47](https://github.com/ljramones/MeshForge/pull/47) | See linked merge record | [10,176 partition groups](../tools/benchmarks/meshopt-compare/results/p10-partition.tsv) on 14 meshes. [151 hierarchy levels](../tools/benchmarks/meshopt-compare/results/p10-clod.tsv), with zero decreases across 3,016,004 child-to-parent error checks. |

@@ -19,7 +19,10 @@ import org.dynamisengine.meshforge.pack.buffer.MeshletBuffers;
  */
 public final class RuntimePackPlan {
     final MeshletBufferView meshlets;
-    final ByteBuffer descriptors;
+    final List<LodLevel> levels;
+    final int alignment;
+    final VertexAttributeView uvView;
+    final VertexAttributeView jointsView;
     final int descriptorStride;
     final VertexLayout layout;
     final int vertexCount;
@@ -43,7 +46,10 @@ public final class RuntimePackPlan {
     final int[] indices;
     final PackSpec.IndexPolicy indexPolicy;
     final List<Submesh> submeshes;
-    final List<PackedLodLevel> lodLevels;
+    private final boolean snapshot;
+    private volatile Extras cachedExtras;
+
+    record Extras(List<PackedLodLevel> lods, ByteBuffer descriptors) {}
 
     RuntimePackPlan(
         VertexLayout layout,
@@ -58,6 +64,7 @@ public final class RuntimePackPlan {
         float[] tangentData,
         VertexLayout.Entry tangentEntry,
         float[] uvData,
+        VertexAttributeView uvView,
         VertexLayout.Entry uvEntry,
         float[] colorData,
         VertexLayout.Entry colorEntry,
@@ -75,7 +82,9 @@ public final class RuntimePackPlan {
         boolean snapshot
     ) {
         this.meshlets = meshlets;
-        this.descriptors = meshlets == null ? null : MeshletBuffers.packDescriptors(meshlets, alignment);
+        this.alignment = alignment;
+        this.snapshot = snapshot;
+        this.levels = List.copyOf(levels);
         this.descriptorStride = meshlets == null ? 0 : MeshletBuffers.descriptorStrideBytes(alignment);
         this.layout = layout;
         this.vertexCount = vertexCount;
@@ -89,10 +98,12 @@ public final class RuntimePackPlan {
         this.tangentData = snapshot && tangentData != null ? tangentData.clone() : tangentData;
         this.tangentEntry = tangentEntry;
         this.uvData = snapshot && uvData != null ? uvData.clone() : uvData;
+        this.uvView = uvView;
         this.uvEntry = uvEntry;
         this.colorData = snapshot && colorData != null ? colorData.clone() : colorData;
         this.colorEntry = colorEntry;
-        if (jointsEntry == null) {
+        this.jointsView = !snapshot && jointsData == null ? jointsView : null;
+        if (jointsEntry == null || this.jointsView != null) {
             this.jointsData = null;
         } else if (jointsData != null) {
             this.jointsData = snapshot ? jointsData.clone() : jointsData;
@@ -108,7 +119,27 @@ public final class RuntimePackPlan {
         this.indices = snapshot && indices != null ? indices.clone() : indices;
         this.indexPolicy = indexPolicy;
         this.submeshes = List.copyOf(submeshes);
-        this.lodLevels = levels.isEmpty() ? List.of() : levels.stream().map(l -> IndexPacker.packLevel(l, indexPolicy)).toList();
+
+    }
+
+    /** Number of bytes for vertices, base indices, LOD indices and meshlet descriptors. */
+    public long packedByteSize() {
+        long size = Math.multiplyExact(vertexCount, stride);
+        if (indices != null) size += IndexPacker.byteSize(indices.length, IndexPacker.type(indices, indexPolicy));
+        for (var level : levels) size += IndexPacker.byteSize(level.indexCount(), IndexPacker.type(level, indexPolicy));
+        if (meshlets != null) size += Math.multiplyExact(meshlets.meshletCount(), descriptorStride);
+        return size;
+    }
+
+    // Immutable snapshot plans retain their encoded auxiliary streams for repeated workspace packs.
+    Extras ownedExtras() {
+        var existing = cachedExtras;
+        if (existing != null) return existing;
+        var lods = levels.stream().map(level -> IndexPacker.packLevel(level, indexPolicy)).toList();
+        var descriptors = meshlets == null ? null : MeshletBuffers.packDescriptors(meshlets, alignment);
+        var extras = new Extras(lods, descriptors);
+        if (snapshot) cachedExtras = extras;
+        return extras;
     }
 
     /**

@@ -1,5 +1,7 @@
 package org.dynamisengine.meshforge.pack.packer;
 
+import java.lang.foreign.MemorySegment;
+import org.dynamisengine.meshforge.pack.buffer.MeshletBuffers;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
@@ -21,6 +23,28 @@ public final class RuntimePackWorkspace {
     private static final ByteBuffer EMPTY = ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN);
     private ByteBuffer vertexBuffer = EMPTY.duplicate().order(ByteOrder.LITTLE_ENDIAN);
     private ByteBuffer indexBuffer = EMPTY.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+    private final MemorySegment destination;
+    private long offset;
+
+    public RuntimePackWorkspace() {
+        this.destination = null;
+    }
+
+    RuntimePackWorkspace(MemorySegment destination) {
+        this.destination = java.util.Objects.requireNonNull(destination);
+        if (destination.isReadOnly()) throw new IllegalArgumentException("Packing requires a writable destination");
+    }
+
+    private MemorySegment nextSlice(int bytes) {
+        var slice = destination.asSlice(offset, bytes);
+        offset += bytes;
+        return slice;
+    }
+
+    private ByteBuffer nextBuffer(int bytes) {
+        return nextSlice(bytes).asByteBuffer().order(ByteOrder.LITTLE_ENDIAN);
+    }
+
     private PackedMesh.IndexType indexType;
     private int indexCount;
     private List<PackedLodLevel> lodLevels = List.of();
@@ -66,10 +90,24 @@ public final class RuntimePackWorkspace {
 
     void setLayout(VertexLayout layout) { packedLayout = layout; }
 
-    void setMeshlets(RuntimePackPlan plan) {
+    void setExtras(RuntimePackPlan plan) {
         meshlets = plan.meshlets;
-        descriptors = plan.descriptors;
         descriptorStride = plan.descriptorStride;
+        if (plan.levels.isEmpty() && meshlets == null) {
+            lodLevels = List.of();
+            descriptors = null;
+        } else if (destination == null) {
+            var extras = plan.ownedExtras();
+            lodLevels = extras.lods();
+            descriptors = extras.descriptors();
+        } else {
+            lodLevels = plan.levels.stream().map(level -> {
+                var type = IndexPacker.type(level, plan.indexPolicy);
+                return IndexPacker.packLevel(level, type, nextBuffer(IndexPacker.byteSize(level.indexCount(), type)));
+            }).toList();
+            descriptors = meshlets == null ? null : MeshletBuffers.packDescriptors(meshlets, plan.alignment,
+                nextSlice(Math.multiplyExact(meshlets.meshletCount(), descriptorStride)));
+        }
     }
 
     void clearMeshlets() {
@@ -163,7 +201,8 @@ public final class RuntimePackWorkspace {
     }
 
     ByteBuffer ensureVertexBufferCapacity(int requiredBytes) {
-        if (vertexBuffer.capacity() < requiredBytes) {
+        if (destination != null) vertexBuffer = nextBuffer(requiredBytes);
+        else if (vertexBuffer.capacity() < requiredBytes) {
             vertexBuffer = ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.LITTLE_ENDIAN);
         }
         vertexBuffer.clear();
@@ -172,7 +211,8 @@ public final class RuntimePackWorkspace {
     }
 
     ByteBuffer ensureIndexBufferCapacity(int requiredBytes) {
-        if (indexBuffer.capacity() < requiredBytes) {
+        if (destination != null) indexBuffer = nextBuffer(requiredBytes);
+        else if (indexBuffer.capacity() < requiredBytes) {
             indexBuffer = ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.LITTLE_ENDIAN);
         }
         indexBuffer.clear();

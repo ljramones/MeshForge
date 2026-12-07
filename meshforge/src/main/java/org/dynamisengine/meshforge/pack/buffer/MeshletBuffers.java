@@ -1,5 +1,6 @@
 package org.dynamisengine.meshforge.pack.buffer;
 
+import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
@@ -31,14 +32,22 @@ public final class MeshletBuffers {
      * @return resulting value
      */
     public static ByteBuffer packDescriptors(MeshletBufferView meshlets, int alignmentBytes) {
-        if (meshlets == null || meshlets.meshletCount() == 0) {
-            return ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN);
-        }
+        int size = descriptorBytes(meshlets, alignmentBytes);
+        return writeDescriptors(meshlets, alignmentBytes, ByteBuffer.allocateDirect(size).order(ByteOrder.LITTLE_ENDIAN));
+    }
 
+    /** Writes little-endian descriptors at offset zero and returns a view of the bytes used. */
+    public static ByteBuffer packDescriptors(MeshletBufferView meshlets, int alignmentBytes, MemorySegment destination) {
+        return writeDescriptors(meshlets, alignmentBytes, buffer(destination, descriptorBytes(meshlets, alignmentBytes)));
+    }
+
+    private static int descriptorBytes(MeshletBufferView meshlets, int alignmentBytes) {
+        return meshlets == null ? 0 : Math.multiplyExact(meshlets.meshletCount(), descriptorStrideBytes(alignmentBytes));
+    }
+
+    private static ByteBuffer writeDescriptors(MeshletBufferView meshlets, int alignmentBytes, ByteBuffer out) {
+        int count = meshlets == null ? 0 : meshlets.meshletCount();
         int stride = descriptorStrideBytes(alignmentBytes);
-        int count = meshlets.meshletCount();
-        ByteBuffer out = ByteBuffer.allocateDirect(Math.multiplyExact(count, stride)).order(ByteOrder.LITTLE_ENDIAN);
-
         int vertexOffset = 0, triangleOffset = 0;
         for (int i = 0; i < count; i++) {
             Meshlet m = meshlets.meshlet(i);
@@ -73,9 +82,21 @@ public final class MeshletBuffers {
 
     /** Concatenated 32-bit local-to-global vertex remaps in descriptor order. */
     public static ByteBuffer packVertices(MeshletBufferView meshlets) {
+        return writeVertices(meshlets, ByteBuffer.allocateDirect(sizeOfVertices(meshlets)).order(ByteOrder.LITTLE_ENDIAN));
+    }
+
+    /** Writes directly into caller storage and returns a view of the occupied bytes. */
+    public static ByteBuffer packVertices(MeshletBufferView meshlets, MemorySegment destination) {
+        return writeVertices(meshlets, buffer(destination, sizeOfVertices(meshlets)));
+    }
+
+    private static int sizeOfVertices(MeshletBufferView meshlets) {
         int count = 0;
-        for (var m : meshlets.asList()) count = Math.addExact(count, m.uniqueVertexCount());
-        var out = ByteBuffer.allocateDirect(Math.multiplyExact(count, 4)).order(ByteOrder.LITTLE_ENDIAN);
+        for (var meshlet : meshlets.asList()) count = Math.addExact(count, meshlet.uniqueVertexCount());
+        return Math.multiplyExact(count, Integer.BYTES);
+    }
+
+    private static ByteBuffer writeVertices(MeshletBufferView meshlets, ByteBuffer out) {
         var ints = out.asIntBuffer();
         for (var m : meshlets.asList()) ints.put(m.vertexView());
         out.position(ints.position() * Integer.BYTES);
@@ -84,11 +105,29 @@ public final class MeshletBuffers {
 
     /** Concatenated unsigned-byte local triangles. Descriptor offsets are in bytes. */
     public static ByteBuffer packTriangles(MeshletBufferView meshlets) {
+        return writeTriangles(meshlets, ByteBuffer.allocateDirect(sizeOfTriangles(meshlets)).order(ByteOrder.LITTLE_ENDIAN));
+    }
+
+    /** Writes directly into caller storage and returns a view of the occupied bytes. */
+    public static ByteBuffer packTriangles(MeshletBufferView meshlets, MemorySegment destination) {
+        return writeTriangles(meshlets, buffer(destination, sizeOfTriangles(meshlets)));
+    }
+
+    private static int sizeOfTriangles(MeshletBufferView meshlets) {
         int count = 0;
-        for (var m : meshlets.asList()) count = Math.addExact(count, m.indexCount());
-        var out = ByteBuffer.allocateDirect(count).order(ByteOrder.LITTLE_ENDIAN);
+        for (var meshlet : meshlets.asList()) count = Math.addExact(count, meshlet.indexCount());
+        return count;
+    }
+
+    private static ByteBuffer writeTriangles(MeshletBufferView meshlets, ByteBuffer out) {
         for (var m : meshlets.asList()) out.put(m.triangleView());
         return out.flip();
+    }
+
+    private static ByteBuffer buffer(MemorySegment destination, int bytes) {
+        if (destination.isReadOnly() || destination.byteSize() < bytes)
+            throw new IllegalArgumentException("Writable meshlet destination needs " + bytes + " bytes");
+        return destination.asSlice(0, bytes).asByteBuffer().order(ByteOrder.LITTLE_ENDIAN);
     }
 
     private static int align(int value, int alignment) {

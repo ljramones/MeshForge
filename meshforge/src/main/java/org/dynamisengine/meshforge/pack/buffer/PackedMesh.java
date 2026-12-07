@@ -203,8 +203,13 @@ public final class PackedMesh implements PackedMeshView {
     static PackedMesh snapshotOf(PackedMeshView view) {
         var indices = view.indexType() == null ? null : new IndexBufferView(view.indexType(), view.indexBytes(), view.indexCount());
         var descriptors = view.meshletDescriptorBufferOrNull();
+        var levels = view.lodLevels().stream().map(level -> {
+            var stream = level.indices();
+            return new PackedLodLevel(new IndexBufferView(stream.type(), stream.buffer(), stream.indexCount()),
+                level.error(), level.draws());
+        }).toList();
         return takeOwnership(view.layout(), snapshot(view.vertexBuffer()), indices, view.submeshes(), view.meshletsOrNull(),
-            descriptors == null ? null : snapshot(descriptors), view.meshletDescriptorStrideBytes(), view.lodLevels());
+            descriptors == null ? null : snapshot(descriptors), view.meshletDescriptorStrideBytes(), levels);
     }
 
     private static ByteBuffer snapshot(ByteBuffer source) {
