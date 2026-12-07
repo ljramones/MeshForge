@@ -33,7 +33,7 @@ from roughly 3–5 weeks to 2–3. The track covers:
 | Shared thing | Rule |
 |---|---|
 | **Branches** | Codex 1 uses `milestone/*` and Codex 2 uses `track/*`. Each rebases on `main` immediately before merging and merges only with green CI. |
-| **Ownership** | Codex 1 owns `ops/simplify` (new), `ops/optimize`, the meshlet code, the packers, `tools/corpus` and `tools/benchmarks/meshopt-compare`. Codex 2 owns normals, tangents, skinning, morphs, bounds, the loaders and `ops/weld`. To change a file the other session owns, ask the owner first. |
+| **Ownership** | Codex 1 owns `ops/simplify` (new), `ops/optimize`, the meshlet code, the packers, `tools/corpus` and `tools/benchmarks/meshopt-compare`. Codex 2 owns normals, tangents, skinning, morphs, bounds, the loaders, `ops/weld` and `ops/cluster`. To change a file the other session owns, ask the owner first. |
 | **Cross-session repairs** | A change that breaks a file the other session owns fixes that file in the same PR, keeps the fix minimal, and names it in the report. |
 | **Milestone B storage rework (ARCH-1)** | P7 merges before Codex 1 opens B1. If B1 starts first, pause P7. P8 starts after B1 merges. P9 is deferred until a consumer needs it. |
 | **`Pipelines.BAKE_VERSION`** | Set it during the rebase just before merging: one more than the value on `main`. Never pick a number in advance. Whoever merges second also refreshes the golden bake CRCs. |
@@ -179,6 +179,23 @@ cluster and triangle counts, error, child-to-parent monotonicity and triangle re
 [`results/`](../tools/benchmarks/meshopt-compare/results). Merge, report and wait for B1.
 [Reference configuration and table definitions](../tools/benchmarks/meshopt-compare/cluster-reference.md)
 
+## Phase P11. Cluster partitioning (CLOD-1)
+
+Port meshoptimizer’s MIT-licensed `partitionClusters` in Codex 2’s new `ops/cluster`
+package. Credit upstream in the file header and in `NOTICE`. Read the existing meshlet
+output. Ask Codex 1 before changing meshlet code. Keep the kernels on primitive arrays
+and flat views as required by Milestone A rule 5.
+
+Develop on `track/p11-cluster-partition` while B1 is open. Compare each of the 14 acceptance
+meshes with the [P10 partition table](../tools/benchmarks/meshopt-compare/results/p10-partition.tsv).
+The group count must be within 2% and the median group size must match. Report the exact
+assignment match count as information. Check identical CRCs at 1, 2, 8 and 16 processors.
+Measure single-thread time under the shared lock against the 2× meshoptimizer limit and
+report the large-mesh split.
+
+Open a draft PR with the measurements. After B1 merges, finish P8 and P9 for 2.0.0 first.
+Then rebase P11 onto the new storage, verify the gates and merge.
+
 ## Status (Codex 2 updates this table in each phase's pull request)
 
 | Phase | IDs | PR | Merged | Notes |
@@ -192,4 +209,5 @@ cluster and triangle counts, error, child-to-parent monotonicity and triangle re
 | [P7](meshforge-milestone-b-work-order.md#codex-2s-phases) | OPT-3 | [MeshForge #43](https://github.com/ljramones/MeshForge/pull/43) | Accepted | Exact native output on all 14 meshes. Large-mesh ratios are 1.318× for shadow indices and 1.525× for exact remaps. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
 | [P8](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-2: weld, normals and tangents | — | Pending | Starts after B1 merges. |
 | [P9](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-3: out-of-core processing and large meshes | — | Deferred | When a consumer needs it. |
-| P10 | TOOL-2: partition and cluster LOD | [MeshForge #47](https://github.com/ljramones/MeshForge/pull/47) | See linked merge record | [10,176 partition groups](../tools/benchmarks/meshopt-compare/results/p10-partition.tsv) on 14 meshes. [151 hierarchy levels](../tools/benchmarks/meshopt-compare/results/p10-clod.tsv), with zero decreases across 3,016,004 child-to-parent error checks. |
+| P10 | TOOL-2: partition and cluster LOD | [MeshForge #47](https://github.com/ljramones/MeshForge/pull/47) | Accepted | [10,176 partition groups](../tools/benchmarks/meshopt-compare/results/p10-partition.tsv) on 14 meshes. [151 hierarchy levels](../tools/benchmarks/meshopt-compare/results/p10-clod.tsv), with zero decreases across 3,016,004 child-to-parent error checks. |
+| P11 | CLOD-1: cluster partitioning | Pending | In development | Develop against P10. Rebase and merge after B1, P8 and P9. |
