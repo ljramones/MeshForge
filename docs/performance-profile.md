@@ -787,3 +787,18 @@ The Java build was 1.90× faster across the corpus at 16 processors than at one.
 The upstream native reference used its serial builder in both configurations. Each median
 covers three independent JVMs under the shared lock, with one warm-up on the same asset.
 [Timing protocol](../tools/benchmarks/meshopt-compare/hierarchy-compare.md)
+
+## B2 single-thread vertex cache and meshlets
+
+At `05a7eef`, the vertex-cache optimizer remembers the adjacency slot for each triangle corner. Removing a corner updates the slot of the corner moved into its place. This costs one additional temporary `int` per input index. Repeated corners retain first-match removal order. The operation remaps the owned index output in place. For dense meshes, the LRU metrics track each vertex’s last reference and evict from the index stream in one forward pass.
+
+Both gates use the baseline XYZRGB dragon, 125,066 vertices and 249,882 triangles. Times are single-thread medians of seven calls after three warm-ups on the M4 Max with Temurin 25.0.4+7 under the shared benchmark lock. The before run used the B1 runtime and the same measurement code. The cache row includes triangle order, vertex remapping, attribute compaction and the MeshForge operation’s two LRU metrics. The meshlet builders both received the MeshForge cache-ordered index and position arrays at the 64-vertex / 124-triangle limits.
+
+| Dragon operation | B1 Java / native (ms) | B2 Java / native (ms) | B1 ratio | B2 ratio | Limit |
+|---|---:|---:|---:|---:|---:|
+| Vertex cache and fetch | 66.6 / 30.7 | 59.4 / 29.8 | 2.169× | 1.993× | 2× |
+| Meshlet builder | 139.013 / 73.728 | 136.912 / 73.431 | 1.885× | 1.864× | 2× |
+
+The B2 run included bunny, Lucy, dragon and Nefertiti. Across the four paired meshes, the geometric means were 1.913× for vertex cache and 1.951× for meshlets. All four native medians exceeded 5 ms in both comparisons. [Paired baseline timings](../tools/benchmarks/meshopt-compare/results/b2-dragon-and-baseline.tsv)
+
+TOOL-2 ran the dragon in three fresh JVMs at each of 1, 2, 8 and 16 processors. All twelve runs matched B1 for cache-ordered geometry (`ada0cc3b`), clustered geometry (`4d682ffa`) and the concatenated meshlet descriptors, vertex remaps and local triangles (`4cf4a3df`). The clean Maven reactor with BrainStem passed 363 tests, including the five packed bake goldens.

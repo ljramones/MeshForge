@@ -1,0 +1,9 @@
+asset	operation	meshforge_ms	meshoptimizer_ms	ratio
+stanford-bunny.obj	vertex_cache	14.6	7.9	1.848101
+stanford-bunny.obj	meshlets	37.614	18.815	1.999150
+lucy.obj	vertex_cache	23.1	12.2	1.893443
+lucy.obj	meshlets	59.953	28.894	2.074929
+xyzrgb_dragon.obj	vertex_cache	59.4	29.8	1.993289
+xyzrgb_dragon.obj	meshlets	136.912	73.431	1.864499
+nefertiti.obj	vertex_cache	23.6	12.3	1.918699
+nefertiti.obj	meshlets	54.378	29.022	1.873682
