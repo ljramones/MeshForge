@@ -2,9 +2,12 @@ package org.dynamisengine.meshforge.ops.simplify;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
+import org.dynamisengine.meshforge.ops.parallel.TriangleRegions;
 import java.util.function.IntConsumer;
 
-/** Deterministic, single-threaded index-only triangle simplification. */
+/** Deterministic index-only triangle simplification. */
 public final class MeshSimplifier {
     /** Keep the flagged vertex referenced. Exact-position siblings share this restriction. */
     public static final byte LOCK = 1;
@@ -25,23 +28,33 @@ public final class MeshSimplifier {
     public static Result simplify(int[] output, int[] indices, int first, int count, float[] positions,
                                   float[] attributes, float[] weights, byte[] flags, int target,
                                   SimplifyOptions.Constraints limits) {
-        return simplify(output, indices, first, count, positions, attributes, weights, flags, target, limits, null, null);
+        return simplify(output, indices, first, count, positions, attributes, weights, flags, target, limits, ForkJoinPool.commonPool());
+    }
+
+    /** Uses the supplied executor for independent regions of a large draw. */
+    public static Result simplify(int[] output, int[] indices, int first, int count, float[] positions,
+                                  float[] attributes, float[] weights, byte[] flags, int target,
+                                  SimplifyOptions.Constraints limits, Executor executor) {
+        return simplifyObserved(output, indices, first, count, positions, attributes, weights, flags, target, limits, executor, null);
+    }
+
+    static Result simplifyObserved(int[] output, int[] indices, int first, int count, float[] positions,
+                                   float[] attributes, float[] weights, byte[] flags, int target,
+                                   SimplifyOptions.Constraints limits, Executor executor, IntConsumer flaggedFaces) {
+        Objects.requireNonNull(executor);
+        if (count >= TriangleRegions.MIN_DRAW_INDICES && target < count) {
+            validate(output, indices, first, count, positions, attributes, weights, flags, target, limits);
+            return SimplifyRegions.reduce(output, indices, first, count, positions, attributes, weights, flags,
+                target, limits, executor, flaggedFaces);
+        }
+        return simplify(output, indices, first, count, positions, attributes, weights, flags, target, limits, null, flaggedFaces);
     }
 
     // Optional observers for reference comparisons. Production calls bypass both diagnostics.
     static Result simplify(int[] output, int[] indices, int first, int count, float[] positions,
                            float[] attributes, float[] weights, byte[] flags, int target,
                            SimplifyOptions.Constraints limits, IntConsumer trace, IntConsumer flaggedFaces) {
-        Objects.requireNonNull(limits);
-        Objects.checkFromIndexSize(first,count,indices.length);
-        if (first % 3 != 0 || count % 3 != 0 || target < 0 || target > count || target % 3 != 0
-                || positions.length % 3 != 0 || output.length < count)
-            throw new IllegalArgumentException("Invalid triangle range, target or output capacity");
-        int width = weights == null ? 0 : weights.length;
-        if ((attributes == null ? 0 : attributes.length) != (long)(positions.length/3)*width
-                || flags != null && flags.length != positions.length/3)
-            throw new IllegalArgumentException("Attribute or flag length does not match positions");
-        if (weights != null) for (float w : weights) SimplifyOptions.requireWeight(w);
+        validate(output, indices, first, count, positions, attributes, weights, flags, target, limits);
         LocalMesh m = new LocalMesh(indices,first,count,positions,attributes,weights,flags);
         StopReason reason = StopReason.TARGET_REACHED;
         double error = 0;
@@ -65,6 +78,21 @@ public final class MeshSimplifier {
         }
         for (int i = 0; i < m.size; i++) output[i] = m.original[m.indices[i]];
         return new Result(m.size,error,reason);
+    }
+
+    private static void validate(int[] output, int[] indices, int first, int count, float[] positions,
+                                 float[] attributes, float[] weights, byte[] flags, int target,
+                                 SimplifyOptions.Constraints limits) {
+        Objects.requireNonNull(limits);
+        Objects.checkFromIndexSize(first,count,indices.length);
+        if (first % 3 != 0 || count % 3 != 0 || target < 0 || target > count || target % 3 != 0
+                || positions.length % 3 != 0 || output.length < count)
+            throw new IllegalArgumentException("Invalid triangle range, target or output capacity");
+        int width = weights == null ? 0 : weights.length;
+        if ((attributes == null ? 0 : attributes.length) != (long)(positions.length/3)*width
+                || flags != null && flags.length != positions.length/3)
+            throw new IllegalArgumentException("Attribute or flag length does not match positions");
+        if (weights != null) for (float w : weights) SimplifyOptions.requireWeight(w);
     }
 
     /** Collapse scheduling from meshoptimizer 1.0 simplifier.cpp. See META-INF/LICENSE-meshoptimizer.txt. */

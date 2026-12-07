@@ -10,8 +10,9 @@ import java.util.concurrent.ForkJoinPool;
  * Mutable key-value scratch context shared across pipeline operations.
  */
 public final class MeshContext {
-    private final Executor executor;
     private final Map<String, Object> scratch = new HashMap<>();
+
+    private final Executor executor;
 
     /**
      * Creates an empty context.
@@ -20,12 +21,11 @@ public final class MeshContext {
         this(ForkJoinPool.commonPool());
     }
 
-    /** Supplies the executor for independent geometry jobs. The caller retains ownership. */
+    /** Creates an empty context that schedules independent mesh regions on the supplied executor. */
     public MeshContext(Executor executor) {
-        this.executor = Objects.requireNonNull(executor);
+        this.executor = Objects.requireNonNull(executor, "executor");
     }
 
-    /** Executor for independent operations. A synchronous operation can help finish queued jobs. */
     public Executor executor() {
         return executor;
     }

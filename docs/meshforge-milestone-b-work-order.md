@@ -62,6 +62,7 @@ The owner narrowed B1 on 2026-12-07 after the storage experiments. MeshData and 
 ## Phase B3. Parallel vertex cache, meshlets and simplification (ARCH-2), Codex 1
 
 - **Threading** (RD7): the common `ForkJoinPool` by default, or an `Executor` the caller supplies.
+- **Executor coordination with P8.** Meshlets, vertex cache, simplification and P12 hierarchy jobs use the same runner in `ops/parallel`. The second PR to merge keeps the first PR’s `MeshContext(Executor)` and runner when rebasing.
 - **Work split:** per draw, and per region within a large draw.
   - **Regions depend only on the input,** never on the thread count. One thread runs the same
     regions in order, so every thread count gives identical bytes.
@@ -119,7 +120,7 @@ Codex 2 records these in the parallel-track work order's status table.
 |---|---|---|---|---|---|
 | B1 | ARCH-1 | Codex 1 | [#45](https://github.com/ljramones/MeshForge/pull/45) | See linked merge record | Caller-supplied segment packing from primitive arrays. Bake 16 goldens, allocation check and all performance guards pass. [B1 results](performance-profile.md#b1-caller-supplied-packing) |
 | B2 | ARCH-4 | Codex 1 | [#50](https://github.com/ljramones/MeshForge/pull/50) | See linked merge record | Both dragon ratios, TOOL-2 and the performance guards pass. [Measurements](performance-profile.md#b2-single-thread-vertex-cache-and-meshlets) |
-| B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | [#53](https://github.com/ljramones/MeshForge/pull/53) | In progress | Full-dragon meshlet speed-up is 5.55× at eight workers and 7.61× at sixteen. Vertex cache, simplification and parallel scheduling across draws are pending. [Meshlet results](performance-profile.md#b3-regional-meshlet-construction) |
+| B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | [#53](https://github.com/ljramones/MeshForge/pull/53) | In progress | Full-dragon meshlet speed-up is 5.55× at eight workers and 7.61× at sixteen. Vertex cache, border-locked simplification and scheduling across draws use the shared runner. Phase-wide verification is in progress. [Meshlet results](performance-profile.md#b3-regional-meshlet-construction) |
 | B4 | 2.0.0 | Codex 1 | | | |
 | P7 | OPT-3 | Codex 2 | [#43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | All 14 shadow index buffers and exact remaps match. Large-mesh ratios are 1.318× and 1.525×. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
 | P8 | ARCH-2: weld, normals, tangents | Codex 2 | | | |

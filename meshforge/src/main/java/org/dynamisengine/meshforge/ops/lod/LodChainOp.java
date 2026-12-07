@@ -52,7 +52,7 @@ public record LodChainOp(LodOptions options) implements MeshOp {
                 int target = 3 * (int)Math.round(r.indexCount() / 3 * ratio);
                 int[] prior = previous[i], reduced = new int[prior.length];
                 int attainable = Math.min(target, prior.length);
-                var result = input.simplify(reduced, prior, 0, prior.length, attainable);
+                var result = input.simplify(reduced, prior, 0, prior.length, attainable, context.executor());
                 var method = LodLevel.Method.ATTRIBUTE_AWARE;
                 if (options.sloppyFallback() && result.indexCount() > target * 1.10) {
                     int[] candidate = new int[prior.length];
@@ -65,7 +65,7 @@ public record LodChainOp(LodOptions options) implements MeshOp {
                     }
                 }
                 int size = result.indexCount();
-                previous[i] = OptimizeVertexCacheOp.optimizeOrder(Arrays.copyOf(reduced, size), base.vertexCount(), 32);
+                previous[i] = OptimizeVertexCacheOp.optimizeOrder(Arrays.copyOf(reduced, size), base.vertexCount(), 32, context.executor());
                 errors[i] += result.error();
                 error = Math.max(error, errors[i]);
                 var status = Math.abs(size - target) <= .02 * target ? LodLevel.Status.TARGET_REACHED

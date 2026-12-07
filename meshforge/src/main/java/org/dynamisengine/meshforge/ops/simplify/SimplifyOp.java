@@ -1,6 +1,8 @@
 package org.dynamisengine.meshforge.ops.simplify;
 
 import java.util.Arrays;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.TriangleRegions;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -32,19 +34,33 @@ public record SimplifyOp(SimplifyOptions options) implements MeshOp {
         var prepared = new SimplificationInput(mesh, options);
         int[] indices = new int[input.length];
         int maxCount = ordered.stream().mapToInt(Submesh::indexCount).max().orElse(0);
-        int[] temporary = new int[maxCount];
+        boolean parallel = ordered.size() > 1 && input.length >= TriangleRegions.MIN_DRAW_INDICES;
+        int[] temporary = parallel ? null : new int[maxCount];
+        var completed = new MeshSimplifier.Result[ordered.size()];
+        int[][] buffers = new int[ordered.size()][];
+        if (parallel) {
+            int[] source = input;
+            MeshRegions.run(context.executor(), ordered.size(), i -> {
+                var draw = ordered.get(i);
+                int count = draw.indexCount();
+                int[] buffer = new int[count];
+                completed[i] = prepared.simplify(buffer, source, draw.firstIndex(), count, target(count), context.executor());
+                buffers[i] = buffer;
+            });
+        }
         var updated = new IdentityHashMap<Submesh,Submesh>();
         var results = new IdentityHashMap<Submesh,MeshSimplifier.Result>();
         int read = 0, write = 0;
-        for (Submesh range : ordered) {
+        for (int i = 0; i < ordered.size(); i++) {
+            var range = ordered.get(i);
             int start = range.firstIndex(), count = range.indexCount();
             int gap = Math.max(start-read,0);
             System.arraycopy(input,read,indices,write,gap);
             read += gap;
             write += gap;
-            int target = 3 * (int)Math.round(count/3 * options.ratio());
-            var result = prepared.simplify(temporary, input, start, count, target);
-            System.arraycopy(temporary,0,indices,write,result.indexCount());
+            var result = parallel ? completed[i] : prepared.simplify(temporary, input, start, count,
+                target(count), context.executor());
+            System.arraycopy(parallel ? buffers[i] : temporary,0,indices,write,result.indexCount());
             results.put(range,result);
             updated.put(range,new Submesh(write,result.indexCount(),range.materialId()));
             read += count;
@@ -64,4 +80,7 @@ public record SimplifyOp(SimplifyOptions options) implements MeshOp {
         return output;
     }
 
+    private int target(int count) {
+        return 3 * (int)Math.round(count / 3 * options.ratio());
+    }
 }
