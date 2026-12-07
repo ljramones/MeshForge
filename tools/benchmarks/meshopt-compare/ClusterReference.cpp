@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -57,6 +59,12 @@ struct Partition {
     size_t clusters = 0, triangles = 0, groups = 0;
     Histogram sizes;
     Crc crc;
+    // Optional little-endian fixture for timing both partition kernels on identical P10 input.
+    std::ofstream fixture;
+    void writeWords(const void* words, size_t count)
+    {
+        fixture.write(static_cast<const char*>(words), count * 4);
+    }
 
     void measure(const clodMesh& m, unsigned draw)
     {
@@ -87,6 +95,13 @@ struct Partition {
         Indices ids(count);
         size_t groupCount = meshopt_partitionClusters(ids.data(), corners.data(), corners.size(), counts.data(),
             count, m.vertex_positions, m.vertex_count, 12, targetGroup);
+        if (fixture.is_open()) {
+            const uint32_t header[] = {uint32_t(m.vertex_count), uint32_t(count), uint32_t(corners.size())};
+            writeWords(header, 3);
+            writeWords(m.vertex_positions, m.vertex_count * 3);
+            writeWords(counts.data(), count);
+            writeWords(corners.data(), corners.size());
+        }
         std::vector<size_t> frequency(groupCount);
         for (unsigned id : ids) {
             frequency.at(id)++;
@@ -214,6 +229,13 @@ extern "C" int clusterReference(const char* asset, int clod, const float* xyz, i
         }
         std::vector<int> local(vertexCount, -1);
         Partition partition;
+        const char* directory = std::getenv("MESHFORGE_PARTITION_DUMP_DIR");
+        if (!clod && directory) {
+            partition.fixture.exceptions(std::ios::badbit | std::ios::failbit);
+            partition.fixture.open(std::string(directory) + "/" + asset + ".partition", std::ios::binary);
+            const uint32_t header[] = {0x50313101, uint32_t(draws)};
+            partition.writeWords(header, 2);
+        }
         std::vector<Level> levels(1);
         const float weights[] = {1, 1, 1, 1, 1};
         for (int d = 0; d < draws; ++d) {
@@ -250,6 +272,7 @@ extern "C" int clusterReference(const char* asset, int clod, const float* xyz, i
             if (clod) hierarchy(mesh, d, levels);
             else partition.measure(mesh, d);
         }
+        if (partition.fixture.is_open()) partition.fixture.close();
         if (clod) printLevels(asset, levels, indexCount / 3);
         else {
             require(partition.triangles == size_t(indexCount / 3), "input triangle count differs");
