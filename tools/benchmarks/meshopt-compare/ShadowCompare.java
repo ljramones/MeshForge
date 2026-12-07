@@ -28,6 +28,10 @@ public class ShadowCompare {
         try {
             compare(mesh, path, indices, true);
             compare(mesh, path, indices, false);
+            if (Boolean.getBoolean("shadow.verifyOnly")) {
+                var welded = org.dynamisengine.meshforge.ops.pipeline.MeshPipeline.runOwned(mesh, Ops.weldExact());
+                System.out.printf(Locale.ROOT, "welded geometry crc32c=%08x%n", CacheOutputCrc.crc(welded));
+            }
         } finally {
             MemoryUtil.memFree(indices);
         }

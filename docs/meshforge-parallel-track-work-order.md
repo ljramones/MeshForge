@@ -187,4 +187,4 @@ If ARCH-1 starts first, pause P7.
 | P4 | STRM-2, ING-1 | [DynamisGltf #3](https://github.com/ljramones/DynamisGltf/pull/3), [MeshForge #40](https://github.com/ljramones/MeshForge/pull/40) | See linked merge records | [DynamisGltf 1.1.0](https://github.com/ljramones/DynamisGltf/releases/tag/v1.1.0), SHA-256 `be5593b9350f1742f4d933a6c49d1565e22d4cf8a05fc76187db61663d8a4866`. All three compressed glTF imports matched the scalar reference. All six stream throughput rows exceeded 1 GB/s. |
 | P5 | Report | — | — | Accepted 2026-12-06: the P4 report plus this table. |
 | P6 | Sponza showcase (DynamisProving) | | | |
-| P7 | OPT-3 | Pending | In progress | Position-only shadow indices and exact weld. |
+| P7 | OPT-3 | [MeshForge #43](https://github.com/ljramones/MeshForge/pull/43) | In progress | Position-only shadow indices and exact weld. |
