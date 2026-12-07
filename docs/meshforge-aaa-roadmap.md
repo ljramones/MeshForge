@@ -327,7 +327,7 @@ pages and decodes them on the GPU.
 - DynamisGltf owns compressed glTF ingestion. It decodes `EXT_meshopt_compression` and its KHR
   successor using the STRM-2 codec. MeshForge consumes the decoded accessors.
 - **Acceptance:** for each corpus glTF, load the same `gltfpack -cc` file through DynamisGltf
-  and through native meshoptimizer v1.0 expansion. Both paths must produce exactly equal
+  and through native scalar meshoptimizer v1.0 expansion (SIMD and FP contraction disabled). Both paths must produce exactly equal
   `MeshData`. Report the authored-source CRC separately. gltfpack rewrites geometry during packing.
 
 ## E. Content fidelity

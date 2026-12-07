@@ -31,11 +31,11 @@ class BoundedLoaderValidationTest {
     @Test void compressionOnTinyViewReportsSource() throws IOException {
         rejects("view-codec", """
             {"bufferViews":[{"byteLength":12,"extensions":{"KHR_meshopt_compression":{}}}]}
-            """, "meshopt compression is not supported yet");
+            """, "Missing required field buffer");
     }
 
-    @Test void requiredCompressionReportsSource() throws IOException {
-        rejects("required-codec", "{\"extensionsRequired\":[\"EXT_meshopt_compression\"]}", "meshopt compression is not supported yet");
+    @Test void requiredCompressionWithoutMeshesReportsSource() throws IOException {
+        rejects("required-codec", "{\"accessors\":[],\"meshes\":[],\"extensionsRequired\":[\"EXT_meshopt_compression\"]}", "no mesh definitions");
     }
 
     @Test void metadataAtFirstDisallowedDepthReportsSource() throws IOException {

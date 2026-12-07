@@ -461,3 +461,23 @@ fixtures. It tests the emitted U8 codes against independent float skinning at
 animation key times and midpoints, then compares both sphere fits on the same
 vertices, morph endpoints and supplied pose boxes. Pass `--geometry` followed by
 mesh paths for a comparison of the bind mesh and morphs alone.
+
+## P4 meshoptimizer stream decoding
+
+Single-thread JMH on the M4 Max with JDK 25.0.1 and the shared benchmark lock, two forks,
+five one-second warmups and ten one-second measurement iterations per fork. The scalar
+Java decoder writes into a reusable destination array. The input arrays come from the
+Intel Sponza gltfpack output. Both index modes use the same 8,701,866 indices.
+The scalar native v1.0 encoder produced both format versions from the same arrays.
+
+| Stream | Decoded bytes | Format v0, GB/s | Format v1, GB/s | Minimum, GB/s |
+|---|---:|---:|---:|---:|
+| Positions | 15,894,104 | 1.313 | 1.826 | 1.000 |
+| Triangle buffer | 34,807,464 | 3.842 | 4.189 | 1.000 |
+| Index sequence | 34,807,464 | 2.101 | 2.110 | 1.000 |
+
+Native scalar filter parity uses commit `73583c335e541c139821d0de2bf5f12960a04941`
+with SIMD and floating-point contraction disabled. Across the three glTF assets the
+largest M4 Max NEON difference was one signed-normal quantization step. In the filter
+vectors, octahedral and colour outputs differed by at most one step, quaternion by
+zero steps, and exponential by zero ULPs. [Comparison tool](https://github.com/ljramones/DynamisGltf/tree/v1.1.0/tools/meshopt-reference)
