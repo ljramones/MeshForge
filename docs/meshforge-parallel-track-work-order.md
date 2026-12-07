@@ -167,6 +167,18 @@ The [Milestone B work order](meshforge-milestone-b-work-order.md#codex-2s-phases
 Merge P7 before Codex 1 opens B1. If P6 is waiting for A4 and P7 has merged, report the gap.
 P8 and P9 start after B1 merges.
 
+## Phase P10. Milestone C reference modes (TOOL-2)
+
+While B1 is open, build the native partition and cluster-LOD reference modes specified by
+[TOOL-2](meshforge-aaa-roadmap.md#tooling). Add new comparison
+files in Codex 1’s `tools/benchmarks/meshopt-compare` and register the modes in `run.sh`.
+The Java cluster-hierarchy implementation belongs to Milestone C.
+
+Run both modes on the 14 A-set meshes. Record group-size distributions and, at each level,
+cluster and triangle counts, error, child-to-parent monotonicity and triangle reduction in
+[`results/`](../tools/benchmarks/meshopt-compare/results). Merge, report and wait for B1.
+[Reference configuration and table definitions](../tools/benchmarks/meshopt-compare/cluster-reference.md)
+
 ## Status (Codex 2 updates this table in each phase's pull request)
 
 | Phase | IDs | PR | Merged | Notes |
@@ -176,7 +188,8 @@ P8 and P9 start after B1 merges.
 | P3 | ANIM-1, ANIM-3 | [MeshForge #38](https://github.com/ljramones/MeshForge/pull/38) | See linked merge record | Bake 14. Four influences, exact-sum U8 and float weights. Independent morph ranges and caller-supplied pose envelopes. |
 | P4 | STRM-2, ING-1 | [DynamisGltf #3](https://github.com/ljramones/DynamisGltf/pull/3), [MeshForge #40](https://github.com/ljramones/MeshForge/pull/40) | See linked merge records | [DynamisGltf 1.1.0](https://github.com/ljramones/DynamisGltf/releases/tag/v1.1.0), SHA-256 `be5593b9350f1742f4d933a6c49d1565e22d4cf8a05fc76187db61663d8a4866`. All three compressed glTF imports matched the scalar reference. All six stream throughput rows exceeded 1 GB/s. |
 | P5 | Report | — | — | Accepted 2026-12-06: the P4 report plus this table. |
-| P6 | Sponza showcase (DynamisProving) | [DynamisProving #1](https://github.com/ljramones/DynamisProving/pull/1) | Draft | Corrected material UVs and seven captures. Final cook and scorecard await A4. |
-| [P7](meshforge-milestone-b-work-order.md#codex-2s-phases) | OPT-3 | [MeshForge #43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | Exact native output on all 14 meshes. Large-mesh ratios are 1.318× for shadow indices and 1.525× for exact remaps. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
+| P6 | Sponza showcase (DynamisProving) | [DynamisProving #1](https://github.com/ljramones/DynamisProving/pull/1) | Accepted | A4 bake-16 cook, corrected material UVs and seven captures. Viewer published by the owner. |
+| [P7](meshforge-milestone-b-work-order.md#codex-2s-phases) | OPT-3 | [MeshForge #43](https://github.com/ljramones/MeshForge/pull/43) | Accepted | Exact native output on all 14 meshes. Large-mesh ratios are 1.318× for shadow indices and 1.525× for exact remaps. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
 | [P8](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-2: weld, normals and tangents | — | Pending | Starts after B1 merges. |
 | [P9](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-3: out-of-core processing and large meshes | — | Pending | Starts after B1 merges. |
+| P10 | TOOL-2: partition and cluster LOD | Pending | In progress | Native Milestone C reference tables for the 14 acceptance meshes. |
