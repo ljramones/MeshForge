@@ -26,7 +26,10 @@ have not been compiled yet.
 | `meshopt cache` | | `optimizeVertexCache`, then `optimizeVertexFetchRemap`, per submesh |
 | `meshopt +overdraw` | | Same, with `optimizeOverdraw(threshold 1.05)` in between |
 | `MeshForge cluster op on original input` | `Ops.clusterizeMeshlets(64, 124)` on the original triangle order, restored outside the timing window | |
+| `meshlets on MeshForge cache order` | Builder on the cache-optimized MeshForge output, 64 vertices / 124 triangles | Builder on the identical index and position arrays, cone weight 0 |
 | `meshlets` | `MeshletClusters.buildMeshlets` (the packer's path), 64 vertices / 124 triangles | `buildMeshlets`, 64 / 124, cone weight 0 |
+
+For the B2 tracked rows, set `JAVA_TOOL_OPTIONS=-Dmeshopt.warmups=150` to run 150 untimed calls per side. The default is three. Use `-Dsimplify.target=0.5` or `-Dsloppy.target=0.5` to select one ratio. For TOOL-2, add `-Dcache.verifyMeshlets=true` to the `cache-crc` run to fingerprint clustered geometry, descriptors, vertex remaps and local triangles.
 
 Metrics:
 

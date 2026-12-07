@@ -55,21 +55,20 @@ public final class OptimizeVertexCacheOp implements MeshOp {
 
         int vertexCount = mesh.vertexCount();
         List<Submesh> remappedSubmeshes = mesh.submeshes();
-        int[] reorderedOldIndices;
+        int[] reorderedIndices;
         if (remappedSubmeshes.size() <= 1) {
-            reorderedOldIndices = SubmeshRanges.reorder(indices, remappedSubmeshes,
+            reorderedIndices = SubmeshRanges.reorder(indices, remappedSubmeshes,
                 slice -> optimizeOrder(slice, vertexCount, cacheSize));
         } else {
             // A material draw often uses a tiny fraction of the model's vertices. Build adjacency
             // in draw-local space and reuse the global lookup across draws.
             int[] local = new int[vertexCount];
-            reorderedOldIndices = SubmeshRanges.reorder(indices, remappedSubmeshes,
+            reorderedIndices = SubmeshRanges.reorder(indices, remappedSubmeshes,
                 slice -> optimizeDraw(slice, local, cacheSize));
         }
 
         int[] oldToNew = new int[vertexCount];
         Arrays.fill(oldToNew, -1);
-        int[] compactedIndices = new int[reorderedOldIndices.length];
         int nextVertex = 0;
         // Preserve the vertex addressing of uncovered draws as well as their index bytes.
         if (!remappedSubmeshes.isEmpty()
@@ -77,23 +76,23 @@ public final class OptimizeVertexCacheOp implements MeshOp {
             for (int i = 0; i < vertexCount; i++) oldToNew[i] = i;
             nextVertex = vertexCount;
         }
-        for (int i = 0; i < reorderedOldIndices.length; i++) {
-            int oldIndex = reorderedOldIndices[i];
+        for (int i = 0; i < reorderedIndices.length; i++) {
+            int oldIndex = reorderedIndices[i];
             int mapped = oldToNew[oldIndex];
             if (mapped < 0) {
                 mapped = nextVertex++;
                 oldToNew[oldIndex] = mapped;
             }
-            compactedIndices[i] = mapped;
+            reorderedIndices[i] = mapped;
         }
 
         context.put("optimizeVertexCache.vertexRemap", oldToNew);
-        context.put("optimizeVertexCache.acmrBefore", CacheMetrics.acmr(indices, cacheSize));
-        context.put("optimizeVertexCache.acmrAfter", CacheMetrics.acmr(compactedIndices, cacheSize));
+        context.put("optimizeVertexCache.acmrBefore", CacheMetrics.meshAcmr(indices, vertexCount, cacheSize));
+        context.put("optimizeVertexCache.acmrAfter", CacheMetrics.meshAcmr(reorderedIndices, nextVertex, cacheSize));
 
         return CompactVerticesOp.reorderAndCompact(
             mesh,
-            compactedIndices,
+            reorderedIndices,
             oldToNew,
             nextVertex,
             remappedSubmeshes
@@ -180,8 +179,15 @@ public final class OptimizeVertexCacheOp implements MeshOp {
             offsets[v] = total;
             total += live[v];
         }
-        int[] adjacent = new int[indices.length], cursor = offsets.clone();
-        for (int i = 0; i < indices.length; i++) adjacent[cursor[indices[i]]++] = i / 3;
+        int[] adjacentCorners = new int[indices.length], cursor = offsets.clone();
+        // Every triangle corner has one entry in its vertex's live adjacency list.
+        // Remember its slot so emitting an ordinary triangle needs three constant-time removals.
+        int[] cornerSlot = new int[indices.length];
+        for (int i = 0; i < indices.length; i++) {
+            int slot = cursor[indices[i]]++;
+            adjacentCorners[slot] = i;
+            cornerSlot[i] = slot;
+        }
 
         float[] scores = new float[vertexCount], faceScores = new float[triCount];
         for (int v = 0; v < vertexCount; v++) scores[v] = LIVE_SCORES[Math.min(live[v], 8)];
@@ -212,11 +218,18 @@ public final class OptimizeVertexCacheOp implements MeshOp {
             nextCache = swap;
             count = Math.min(width, touched);
 
-            for (int k = first; k < first + 3; k++) {
-                int v = indices[k], end = offsets[v] + --live[v];
-                int slot = offsets[v];
-                while (adjacent[slot] != face) slot++;
-                adjacent[slot] = adjacent[end];
+            if (a != b && a != c && b != c) {
+                removeCorner(adjacentCorners, cornerSlot, cornerSlot[first], offsets[a] + --live[a]);
+                removeCorner(adjacentCorners, cornerSlot, cornerSlot[first + 1], offsets[b] + --live[b]);
+                removeCorner(adjacentCorners, cornerSlot, cornerSlot[first + 2], offsets[c] + --live[c]);
+            } else {
+                // Repeated corners share the same face. Keep the original first-match removal order.
+                for (int k = first; k < first + 3; k++) {
+                    int v = indices[k];
+                    int slot = offsets[v];
+                    while (adjacentCorners[slot] / 3 != face) slot++;
+                    removeCorner(adjacentCorners, cornerSlot, slot, offsets[v] + --live[v]);
+                }
             }
             int best = -1;
             float bestScore = Float.NEGATIVE_INFINITY;
@@ -227,7 +240,7 @@ public final class OptimizeVertexCacheOp implements MeshOp {
                 float delta = score - scores[v];
                 scores[v] = score;
                 for (int j = offsets[v], end = j + neighbors; j < end; j++) {
-                    int candidate = adjacent[j];
+                    int candidate = adjacentCorners[j] / 3;
                     float priority = faceScores[candidate] += delta;
                     if (priority > bestScore) {
                         bestScore = priority;
@@ -242,6 +255,12 @@ public final class OptimizeVertexCacheOp implements MeshOp {
             face = best;
         }
         return output;
+    }
+
+    private static void removeCorner(int[] adjacentCorners, int[] cornerSlot, int slot, int end) {
+        int moved = adjacentCorners[end];
+        adjacentCorners[slot] = moved;
+        cornerSlot[moved] = slot;
     }
 
     private static final float[] CACHE_SCORES = {

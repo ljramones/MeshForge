@@ -23,7 +23,8 @@ import static org.lwjgl.util.meshoptimizer.MeshOptimizer.*;
 
 /** Rough side-by-side of MeshForge and meshoptimizer on the same meshes. Not JMH: median of N runs after warmup. */
 public class Compare {
-    static final int WARM = 3, RUNS = 7, MAX_V = 64, MAX_T = 124;
+    static final int WARM = Integer.getInteger("meshopt.warmups", 3);
+    static final int RUNS = 7, MAX_V = 64, MAX_T = 124;
 
     interface Job { void run() throws Exception; }
 
@@ -164,6 +165,12 @@ public class Compare {
             double moMlMs = medianMs(() -> moMeshlets(moHolder[0].idx(), moHolder[0].pos(), moHolder[0].vc()));
             System.out.printf("  meshlets MeshForge: %s  (%.1f ms)%n", mfMeshlets(mf), mfMlMs);
             System.out.printf("  meshlets meshopt  : %s  (%.1f ms)%n", moMeshlets(moHolder[0].idx(), moHolder[0].pos(), moHolder[0].vc()), moMlMs);
+
+            // Use the same cache-ordered index and position arrays for the B2 builder comparison.
+            float[] sharedPositions = positions(mf);
+            double sharedNativeMs = medianMs(() -> moMeshlets(mf.indicesOrNull(), sharedPositions, mf.vertexCount()));
+            System.out.printf("  meshlets on MeshForge cache order: MeshForge=%.3f ms | meshopt=%.3f ms%n",
+                mfMlMs, sharedNativeMs);
         }
     }
 }
