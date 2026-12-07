@@ -36,8 +36,8 @@ builder, and runs both on many cluster groups in parallel. Milestone B establish
 | Step | Codex 1 | Codex 2 |
 |---|---|---|
 | Now | A4, then the A0–A4 review | P7: OPT-3. Merge before B1 opens. |
-| 1 | B1: ARCH-1, storage | Waits for B1. Report if idle. |
-| 2 | B2: ARCH-4, single thread | P8: ARCH-2 for weld, normals and tangents |
+| 1 | B1: ARCH-1, storage | Develop P8 from main alongside the packer-only B1. |
+| 2 | B2: ARCH-4, single thread | Merge P11, then P12, then P8 when ready. |
 | 3 | B3: ARCH-2 for vertex cache, meshlets and simplification | P9 deferred until a consumer needs out-of-core processing |
 | 4 | B4: MeshForge 2.0.0, after B1–B3 and P8 merge | — |
 
@@ -102,7 +102,7 @@ Codex 2 records these in the parallel-track work order's status table.
   - the comparison is a new `ShadowCompare.java`, registered in `run.sh`.
 - **Merge:** before B1 opens.
 
-**P8. ARCH-2 for weld, normals and tangents.** After B1 merges.
+**P8. ARCH-2 for weld, normals and tangents.** Started from main alongside the packer-only B1. Merge after P11 and P12.
 - Same threading and region rules as B3.
 - **Acceptance:**
   - identical CRCs at 1, 2, 8 and all threads;
@@ -121,5 +121,5 @@ Codex 2 records these in the parallel-track work order's status table.
 | B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | | | |
 | B4 | 2.0.0 | Codex 1 | | | |
 | P7 | OPT-3 | Codex 2 | [#43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | All 14 shadow index buffers and exact remaps match. Large-mesh ratios are 1.318× and 1.525×. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
-| P8 | ARCH-2: weld, normals, tangents | Codex 2 | | | |
+| P8 | ARCH-2: weld, normals, tangents | Codex 2 | [#51](https://github.com/ljramones/MeshForge/pull/51) | | Rebased after B1, P11 and P12. |
 | P9 | ARCH-3 | Codex 2 | — | Deferred | When a consumer needs it. |

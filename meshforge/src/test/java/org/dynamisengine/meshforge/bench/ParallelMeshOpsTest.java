@@ -2,6 +2,7 @@ package org.dynamisengine.meshforge.bench;
 
 import java.util.List;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.CRC32C;
 import org.dynamisengine.meshforge.api.Ops;
@@ -32,6 +33,19 @@ class ParallelMeshOpsTest {
                 assertEquals(expected[i], fingerprint(mesh, operations.get(i), context), operations.get(i).identity());
                 assertTrue(submitted.get() > 0, operations.get(i).identity());
             }
+        }
+    }
+
+    @Test
+    void smallInputsRunInlineAndNestedSingleWorkerCallsComplete() throws Exception {
+        var small = BenchmarkFixtures.createRichGrid(8, 8);
+        var inline = new MeshContext(task -> fail("Small input submitted a task"));
+        assertEquals(fingerprint(small, Ops.mikkTangents(), new MeshContext()),
+            fingerprint(small, Ops.mikkTangents(), inline));
+
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var nested = worker.submit(() -> fingerprint(fixture(), Ops.mikkTangents(), new MeshContext(worker)));
+            assertEquals(1816458534L, nested.get(15, TimeUnit.SECONDS));
         }
     }
 
