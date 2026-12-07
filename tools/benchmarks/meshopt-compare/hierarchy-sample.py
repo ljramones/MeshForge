@@ -21,7 +21,7 @@ java = ["java", "--enable-preview", "--enable-native-access=ALL-UNNAMED", "--add
 rows = []
 for path in (scratch / "models").read_text().splitlines():
     if args.mode == "native":
-        command = ["ClusterReference", str(scratch / "cluster-reference.so"), "clod-time", path]
+        command = ["ClusterReference", str(scratch / "hierarchy-timing.so"), "clod", path]
     else:
         command = ["HierarchyCompare", str(threads), "time" if timed else "check", path]
     result = subprocess.run(java + command, check=True, text=True, stdout=subprocess.PIPE)
@@ -31,4 +31,3 @@ for path in (scratch / "models").read_text().splitlines():
 # Keep independent samples for median times and verify every repeat in the scoring step.
 with (scratch / f"{args.mode}-{threads}.tsv").open("a") as output:
     print(*rows, sep="\n", file=output)
-

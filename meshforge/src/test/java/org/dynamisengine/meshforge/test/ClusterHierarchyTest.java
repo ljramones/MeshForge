@@ -133,6 +133,25 @@ class ClusterHierarchyTest {
         }
     }
 
+    @Test void emptyMeshesAndUnassignedTriangleRangesKeepTheirTopology() {
+        var schema = VertexSchema.builder().add(AttributeSemantic.POSITION,0,VertexFormat.F32x3).build();
+        var empty = ClusterHierarchy.build(new MeshData(schema, 0));
+        assertTrue(empty.groups().isEmpty());
+        assertTrue(empty.clusters().isEmpty());
+        // Non-indexed with a single assigned draw between two unclaimed triangles.
+        var mesh = new MeshData(Topology.TRIANGLES, schema, 9, null, List.of(new Submesh(3,3,"middle")));
+        var p = mesh.attribute(AttributeSemantic.POSITION, 0);
+        for (int i=0; i<9; i++) p.set3f(i, i/3 + (i%3==1 ? 1 : 0), i%3==2 ? 1 : 0, 0);
+        var h = ClusterHierarchy.build(mesh);
+        assertEquals(List.of(-1,0,-1), h.groups().stream().map(ClusterHierarchy.Group::draw).toList());
+        var used = new BitSet();
+        for (var c : h.clusters()) {
+            var corners = c.indices();
+            while (corners.hasRemaining()) used.set(corners.get());
+        }
+        assertEquals(9, used.cardinality());
+    }
+
     @Test void aSingleClusterIsTerminalWithFiniteOwnBounds() {
         var h = ClusterHierarchy.build(grid(1));
         assertEquals(1, h.clusters().size());
