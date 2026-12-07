@@ -39,26 +39,20 @@ public final class SloppySimplifier {
             return new MeshSimplifier.Result(indices.length, 0, TARGET_REACHED);
         }
 
-        int[] cells = new int[vertices];
-        int grid = selectGrid(cells, xyz, flags, indices, target / 3, maxError);
-        encode(cells, xyz, flags, grid);
-        int count = numberCells(cells, active);
-        float[] quadrics = new float[Math.multiplyExact(count, CollapseQuadrics.STRIDE)];
-        float[] plane = new float[CollapseQuadrics.STRIDE];
-        for (int i = 0; i < indices.length; i += 3) {
-            int a = indices[i], b = indices[i + 1], c = indices[i + 2];
-            int ca = cells[a], cb = cells[b], cc = cells[c];
-            boolean single = ca == cb && cb == cc;
-            CollapseQuadrics.triangle(plane, xyz, a, b, c, single ? 3 : 1);
-            addPlane(quadrics, ca, plane);
-            if (!single) {
-                addPlane(quadrics, cb, plane);
-                addPlane(quadrics, cc, plane);
-            }
+        int[] gridIds = new int[vertices];
+        Grid grid = selectGrid(gridIds, xyz, flags, indices, target / 3, maxError);
+        if (grid.triangles == 0 && flags == null) {
+            return new MeshSimplifier.Result(0, absoluteResult ? extent : 1, TARGET_REACHED);
         }
-        int[] representatives = new int[count];
+        encode(gridIds, xyz, flags, grid.resolution);
+        int[] cells = new int[vertices];
+        int count = numberCells(cells, gridIds, active);
+        float[] quadrics = new float[Math.multiplyExact(count, CollapseQuadrics.STRIDE)];
+        accumulateQuadrics(quadrics, indices, cells, xyz);
+        // Dense cell IDs now cover all later lookups, so reuse the grid key storage.
+        int[] representatives = gridIds;
+        Arrays.fill(representatives, 0, count, -1);
         float[] errors = new float[count];
-        Arrays.fill(representatives, -1);
         for (int v = 0; v < vertices; v++) {
             if (!active[v]) continue;
             int cell = cells[v], q = cell * CollapseQuadrics.STRIDE;
@@ -71,7 +65,7 @@ public final class SloppySimplifier {
             }
         }
         int[] destination = flags != null && output == indices ? new int[indices.length] : output;
-        int written = filterTriangles(destination, indices, cells, representatives);
+        int written = filterTriangles(destination, indices, cells, representatives, grid.triangles);
         if (flags != null) {
             boolean[] retained = new boolean[vertices];
             for (int i = 0; i < written; i++) retained[destination[i]] = true;
@@ -116,7 +110,9 @@ public final class SloppySimplifier {
         return extent;
     }
 
-    private static int selectGrid(int[] cells, float[] xyz, byte[] flags, int[] indices, int goal, float error) {
+    private record Grid(int resolution, int triangles) {}
+
+    private static Grid selectGrid(int[] cells, float[] xyz, byte[] flags, int[] indices, int goal, float error) {
         int lower = (int)(1f / Math.clamp(error, 0.001f, 1f)), upper = 1025;
         int below = 0, above = indices.length / 3;
         if (lower > 1 || flags != null) {
@@ -138,7 +134,7 @@ public final class SloppySimplifier {
             }
             next = pass < 5 ? (int)(prediction + 0.5f) : (lower + upper) / 2;
         }
-        return lower;
+        return new Grid(lower, below);
     }
 
     private static float interpolate(float y, float x0, float y0, float x1, float y1, float x2, float y2) {
@@ -160,7 +156,7 @@ public final class SloppySimplifier {
         int count = 0;
         for (int i = 0; i < indices.length; i += 3) {
             int a = cells[indices[i]], b = cells[indices[i+1]], c = cells[indices[i+2]];
-            if (a != b && b != c && c != a) count++;
+            count += (a != b ? 1 : 0) & (b != c ? 1 : 0) & (a != c ? 1 : 0);
         }
         return count;
     }
@@ -171,29 +167,46 @@ public final class SloppySimplifier {
         return size;
     }
 
-    private static int numberCells(int[] cells, boolean[] active) {
-        int[] keys = new int[tableSize(cells.length)], ids = new int[keys.length];
-        int count = 0, mask = keys.length - 1;
-        for (int v = 0; v < cells.length; v++) {
+    private static int numberCells(int[] cells, int[] keys, boolean[] active) {
+        int[] table = new int[tableSize(keys.length)];
+        int count = 0, mask = table.length - 1;
+        for (int v = 0; v < keys.length; v++) {
             if (!active[v]) continue;
-            int key = cells[v], h = (key ^ (key >>> 13)) * 0x5bd1e995;
+            int key = keys[v], h = (key ^ (key >>> 13)) * 0x5bd1e995;
             int slot = (h ^ (h >>> 15)) & mask;
-            while (ids[slot] != 0 && keys[slot] != key) slot = (slot + 1) & mask;
-            if (ids[slot] == 0) {
-                ids[slot] = ++count;
-                keys[slot] = key;
+            while (table[slot] != 0 && keys[table[slot] - 1] != key) slot = (slot + 1) & mask;
+            if (table[slot] == 0) {
+                table[slot] = v + 1;
+                cells[v] = count++;
+            } else {
+                cells[v] = cells[table[slot] - 1];
             }
-            cells[v] = ids[slot] - 1;
         }
         return count;
     }
 
-    private static void addPlane(float[] quadrics, int cell, float[] plane) {
-        CollapseQuadrics.add(quadrics, cell * plane.length, plane, 0, plane.length);
+    private static void accumulateQuadrics(float[] quadrics, int[] indices, int[] cells, float[] xyz) {
+        float[] plane = new float[CollapseQuadrics.STRIDE];
+        for (int i = 0; i < indices.length; i += 3) {
+            int a = indices[i], b = indices[i + 1], c = indices[i + 2];
+            int ca = cells[a], cb = cells[b], cc = cells[c];
+            boolean single = ca == cb && cb == cc;
+            CollapseQuadrics.triangle(plane, xyz, a, b, c, single ? 3 : 1);
+            addPlane(quadrics, ca, plane);
+            if (!single) {
+                addPlane(quadrics, cb, plane);
+                addPlane(quadrics, cc, plane);
+            }
+        }
     }
 
-    private static int filterTriangles(int[] output, int[] indices, int[] cells, int[] reps) {
-        int[] table = new int[tableSize(survivors(cells, indices))];
+    private static void addPlane(float[] quadrics, int cell, float[] plane) {
+        int base = cell * CollapseQuadrics.STRIDE;
+        for (int k = 0; k < CollapseQuadrics.STRIDE; k++) quadrics[base + k] += plane[k];
+    }
+
+    private static int filterTriangles(int[] output, int[] indices, int[] cells, int[] reps, int survivingTriangles) {
+        int[] table = new int[tableSize(survivingTriangles)];
         int written = 0, mask = table.length - 1;
         for (int i = 0; i < indices.length; i += 3) {
             int a = reps[cells[indices[i]]], b = reps[cells[indices[i+1]]], c = reps[cells[indices[i+2]]];
