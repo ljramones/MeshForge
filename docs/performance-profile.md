@@ -874,3 +874,30 @@ The A1 surface and topology checks covered all 14 meshes at 50%, 10% and 1%. Nin
 | Flagged surviving faces, Java / native | 62 / 163 | 714 / 918 | 1.10× |
 
 The baseline XYZRGB dragon and ABeautifulGame (49 material draws) also reproduced B2’s four fingerprints for simplified geometry, cache ordering, clustered geometry and packed meshlet streams. ABeautifulGame exceeds the scheduling threshold in total while each of its draws stays below the region threshold.
+
+### B3 baseline dragon guards
+
+The first two timing columns use the 249,882-triangle XYZRGB dragon. The initial run overlapped another project's heavy VM workload. After that workload joined the shared lock, all five absolute guards passed. The vertex-cache and meshlet rows used the same comparison run. Java and native took 59.1 / 31.5 ms for vertex cache and 138.555 / 72.784 ms for the meshlet builder.
+
+| Measurement | Initial ms | Repeat ms | Limit ms |
+|---|---:|---:|---:|
+| Normals at 180° | 2.573 | 2.612 | 3.300 |
+| Realtime fast | 3.713 | 3.659 | 4.290 |
+| Realtime | 122.079 | 74.735 | 90.200 |
+| Vertex cache | 69.8 | 59.1 | 72.05 |
+| Meshlet builder | 200.508 | 138.555 | 171.6 |
+
+On bunny, Lucy, the baseline dragon and Nefertiti, FIFO16 ACMR remained 0.693 / 0.678 / 0.679 / 0.676 and the cone-culled shares remained 30.8% / 8.2% / 12.2% / 22.8%. The RevitHouse diagnostic took 52.3 ms to weld and a further 91.9 ms to optimize the vertex cache, with LRU32 ACMR 0.683.
+
+### B3 tracked simplifier comparisons
+
+On A1’s two tracked meshes, both implementations ran 150 untimed calls before the seven timed calls. The table gives the median time at a 50% target. MeshForge used its default executor and meshoptimizer ran on one thread.
+
+| Mesh | Attributes | Output triangles | MeshForge ms | meshoptimizer ms | Java/native | MeshForge CRC32C |
+|---|---|---:|---:|---:|---:|---|
+| Suzanne | Positions | 484 | 0.197 | 0.065 | 3.031× | `34394a29` |
+| Suzanne | Weighted attributes | 484 | 0.222 | 0.100 | 2.220× | `787366a6` |
+| Million-triangle sphere | Positions | 500,000 | 38.922 | 147.215 | 0.264× | `dae11576` |
+| Million-triangle sphere | Weighted attributes | 500,000 | 60.777 | 222.831 | 0.273× | `32b0e90b` |
+
+The geometric mean of the four Java/native time ratios was 0.835×. For the two pairs with a native median over 5 ms, it was 0.269×.
