@@ -10,6 +10,7 @@ module org.dynamisengine.meshforge {
     exports org.dynamisengine.meshforge.core.builder;
     exports org.dynamisengine.meshforge.core.mesh;
     exports org.dynamisengine.meshforge.core.topology;
+    exports org.dynamisengine.meshforge.ops.cluster;
     exports org.dynamisengine.meshforge.ops.generate;
     exports org.dynamisengine.meshforge.ops.lod;
     exports org.dynamisengine.meshforge.ops.modify;

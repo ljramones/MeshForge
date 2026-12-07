@@ -742,3 +742,29 @@ FIFO16 ACMR on bunny, Lucy, dragon and Nefertiti was 0.693 / 0.678 / 0.679 / 0.6
 The geometric mean of paired MeshForge/meshoptimizer times across all 14 meshes was 2.057× for shadow indices and 2.269× for exact remap. On the five pairs per operation where meshoptimizer took over 5 ms, the means were 1.319× and 1.539×. In the separate RevitHouse diagnostic, weld took 33.5 ms and the subsequent vertex-cache operation took 83.0 ms at LRU32 ACMR 0.683.
 
 The clean release-bundle build passed all 361 tests with BrainStem present. The packing change retains bake version 16 and MGI 2.1.
+
+## P11 cluster partitioning
+
+On the M4 Max with Eclipse Temurin 25.0.4+7, the Java port at `c96cd02` matched P10's
+group count and median group size on all 14 acceptance meshes. All 157,935 draw-local
+group IDs matched upstream meshoptimizer v1.0 at `73583c3`. Both implementations used
+the same P10 leaf meshlets and exact-position representatives, targeting 16 meshlets per
+group. The committed TSV gives counts, medians, exact matches, assignment CRC32Cs and
+both single-thread times for every mesh. [Per-mesh results](../tools/benchmarks/meshopt-compare/results/p11-partition.tsv)
+
+| Native partition time | Meshes | Geometric mean of Java / native |
+|---|---:|---:|
+| All | 14 | 0.962× |
+| Above 5 ms | 4 | 0.930× |
+| At most 5 ms | 10 | 0.975× |
+
+Every individual ratio met the 2× limit. The highest was 1.184× on RevitHouse.
+The TOOL-2 determinism checker reproduced all 14 assignment CRC32Cs in each of three
+fresh JVMs at 1, 2, 8 and 16 active processors. The timing run used a fresh JVM per mesh
+under the shared benchmark lock.
+[Reproduction commands and timing method](../tools/benchmarks/meshopt-compare/cluster-reference.md#comparing-the-p11-port)
+
+The separate JMH guard uses MeshForge’s existing meshlet descriptors from a 256 × 256
+grid and includes reading and flattening them. The two-fork calibration measured
+1.807 ms/op. An independent two-fork run measured 1.806 ms/op against the 2.078 ms/op
+limit. Both used five warm-up and ten measurement iterations per fork under the lock.

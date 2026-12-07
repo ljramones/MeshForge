@@ -39,3 +39,6 @@ The MIT license is included in META-INF/LICENSE-meshoptimizer.txt.
 
 VertexIdentity adapts first-reference remapping from indexgenerator.cpp in meshoptimizer v1.0,
 copyright 2016–2025 Arseny Kapoulkine (MIT). See META-INF/LICENSE-meshoptimizer.txt.
+
+ClusterPartition and PartitionGroups adapt partition.cpp from meshoptimizer v1.0 at 73583c3,
+copyright 2016–2025 Arseny Kapoulkine (MIT). See META-INF/LICENSE-meshoptimizer.txt.
