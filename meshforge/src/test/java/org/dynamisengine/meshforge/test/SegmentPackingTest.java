@@ -36,6 +36,18 @@ class SegmentPackingTest {
     @Test
     void everyPackedStreamBorrowsItsSliceAndMatchesTheByteBufferPath() {
         var mesh = Meshes.cube(1);
+        var normals = mesh.addAttribute(AttributeSemantic.NORMAL, 0, VertexFormat.F32x3);
+        var tangents = mesh.addAttribute(AttributeSemantic.TANGENT, 0, VertexFormat.F32x4);
+        var uv = mesh.addAttribute(AttributeSemantic.UV, 0, VertexFormat.F32x2);
+        var colors = mesh.addAttribute(AttributeSemantic.COLOR, 0, VertexFormat.F32x4);
+        var weights = mesh.addAttribute(AttributeSemantic.WEIGHTS, 0, VertexFormat.F32x4);
+        for (int v = 0; v < mesh.vertexCount(); v++) {
+            normals.set3f(v, 0, 1, 0);
+            tangents.set4f(v, 1, 0, 0, v % 2 == 0 ? 1 : -1);
+            uv.set2f(v, v / 8f, (7 - v) / 8f);
+            colors.set4f(v, v / 8f, 0.75f, 0.5f, 0.25f);
+            weights.set4f(v, 0.4f, 0.3f, 0.2f, 0.1f);
+        }
         var range = new Submesh(0, 3, mesh.submeshes().isEmpty() ? null : mesh.submeshes().getFirst().materialId());
         mesh.setLodLevels(List.of(new LodLevel(new int[]{0,1,2}, 0.5,
             List.of(new LodLevel.Draw(range, 3, LodLevel.Method.SLOPPY, LodLevel.Status.TARGET_REACHED)))));
@@ -125,6 +137,8 @@ class SegmentPackingTest {
         var spec = PackSpec.realtime();
         var expected = MeshPacker.pack(mesh, spec);
         var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+        assertNotNull(bean, "Allocation verification needs the JDK thread allocation counter");
+        assertTrue(bean.isThreadAllocatedMemoryEnabled(), "Thread allocation counting must be enabled");
         var pool = ManagementFactory.getPlatformMXBeans(BufferPoolMXBean.class).stream()
             .filter(p -> p.getName().equals("direct")).findFirst().orElseThrow();
         try (var arena = Arena.ofConfined()) {
