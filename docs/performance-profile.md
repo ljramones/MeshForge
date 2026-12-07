@@ -914,7 +914,8 @@ was 22.5% slower and remains diagnostic.
 The shared-runner measurements at `7ffba2b` encountered host contention.
 In the published configuration, the bunny took 5.151 ms/op on main and
 6.134 ms/op on P8 against a 1.3944 ms/op limit. The dragon took 14.550 and
-16.499 ms/op against 4.5420. On one processor, the dragon's two main forks
+16.499 ms/op against 4.5420. The grid angle row took 8.260 and 8.664 ms/op
+against 1.8906. On one processor, the dragon's two main forks
 were 10.579 and 33.670 ms/op. These runs do not establish a passing final
 absolute guard. The original thresholds are still in force.
 

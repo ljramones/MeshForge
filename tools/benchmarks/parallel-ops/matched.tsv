@@ -19,6 +19,7 @@ p8_revision	jvm	benchmark	fixture	main_fork1_ms	p8_fork1_ms	p8_fork2_ms	main_for
 7ffba2b	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	RevitHouse	23.333612	28.504269	28.782078	23.428992	23.381302	28.643173	22.504611	20	diagnostic	7.340400	diagnostic
 7ffba2b	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	stanford-bunny	2.365106	2.848173	2.939810	2.634408	2.499757	2.893991	15.770920	20	within	1.394400	n/a
 7ffba2b	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	xyzrgb_dragon	10.579210	17.178535	41.970324	33.669608	22.124409	29.574430	33.673311	20	over	4.542000	n/a
+7ffba2b	published	org.dynamisengine.meshforge.bench.MeshOpsBenchmark.angleNormals		8.171256	8.484107	8.843402	8.348586	8.259921	8.663755	4.889075	15	within	1.890600	over
 7ffba2b	published	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	RevitHouse	22.133175	28.164385	27.211979	30.620891	26.377033	27.688182	4.970796	20	diagnostic	7.340400	diagnostic
 7ffba2b	published	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	stanford-bunny	5.158307	6.132220	6.136541	5.144117	5.151212	6.134381	19.086167	20	within	1.394400	over
 7ffba2b	published	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	xyzrgb_dragon	13.475439	16.631901	16.366399	15.625351	14.550395	16.499150	13.393143	20	within	4.542000	over
