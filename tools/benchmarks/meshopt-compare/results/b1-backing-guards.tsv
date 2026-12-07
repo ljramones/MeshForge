@@ -1,0 +1,29 @@
+experiment	guard	unit	limit	p7_fork_1	candidate_fork_1	p7_fork_2	candidate_fork_2	score	result
+A	recalculateNormals	ms/op	1.415650	1.131230	1.549652	1.223314	1.547144	1.548398	over
+A	angleNormals	ms/op	1.890600	1.624257	2.080331	1.602263	2.021652	2.050992	over
+A	shadowIndexBuffer	ms/op	0.970600	0.853582	0.723739	0.833044	0.724989	0.724364	pass
+A	weldExact	ms/op	4.861050	4.176134	7.115832	4.213975	7.086544	7.101188	over
+A	shadow_all	x native						3.707223	report
+A	shadow_native_over_5ms	x native	2					2.087857	over
+A	exact_all	x native						4.033925	report
+A	exact_native_over_5ms	x native	2					2.551193	over
+A	dragon_normals180	ms	3.3					3.158	pass
+A	dragon_realtimeFast	ms	4.29					4.945	over
+A	dragon_realtime	ms	90.2					85.997	pass
+A	dragon_cache	ms	72.05					67.0	pass
+A	dragon_meshlets	ms	171.6					137.0	pass
+B	recalculateNormals	ms/op	1.415650	1.165732	1.461813	1.161001	1.476680	1.469247	over
+B	angleNormals	ms/op	1.890600	1.628986	1.922621	1.664950	1.882048	1.902334	over
+B	shadowIndexBuffer	ms/op	0.970600	0.817832	1.324024	0.826424	1.340427	1.332226	over
+B	weldExact	ms/op	4.861050	4.173071	6.858030	4.253883	6.968513	6.913272	over
+B	shadow_all	x native						2.985069	report
+B	shadow_native_over_5ms	x native	2					1.440277	pass
+B	exact_all	x native						3.443103	report
+B	exact_native_over_5ms	x native	2					2.107825	over
+B	dragon_normals180	ms	3.3					2.943	pass
+B	dragon_realtimeFast	ms	4.29					4.476	over
+B	dragon_realtime	ms	90.2					85.732	pass
+B	dragon_cache	ms	72.05					68.2	pass
+B	dragon_meshlets	ms	171.6					137.2	pass
+per-type	recalculateNormals	ms/op	1.415650	1.207555	1.370609	1.16655	1.38496	1.377784	pass
+per-type	angleNormals	ms/op	1.890600	1.608083	1.813421	1.618987	1.826595	1.820008	pass

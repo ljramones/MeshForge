@@ -139,7 +139,7 @@ Codex 2 records these in the parallel-track work order's status table.
 
 | Phase | IDs | Session | PR | Merged | Notes |
 |---|---|---|---|---|---|
-| B1 | ARCH-1 | Codex 1 | [#45](https://github.com/ljramones/MeshForge/pull/45) | Open | Heap-segment experiment stopped at the performance gate. Three JMH rows exceeded their limits. Both P7 operations retained exact native outputs on all 14 meshes. [Comparison and profile](performance-profile.md#b1-heap-segment-experiment) |
+| B1 | ARCH-1 | Codex 1 | [#45](https://github.com/ljramones/MeshForge/pull/45) | Open | Both single-backing experiments exceeded the complete-weld and large-mesh exact-remap guards. Stopped for owner review. [Measurements and inlining](performance-profile.md#b1-single-backing-experiments) |
 | B2 | ARCH-4 | Codex 1 | | | |
 | B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | | | |
 | B4 | 2.0.0 | Codex 1 | | | |

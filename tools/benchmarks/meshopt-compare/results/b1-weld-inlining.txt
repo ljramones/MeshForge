@@ -1,0 +1,47 @@
+HotSpot compiler output for MeshOpsBenchmark.weldExact (56a1143), Temurin 25.0.4+7
+Flags: -XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining -XX:+PrintCompilation -XX:+LogCompilation
+
+PrintInlining excerpts (the JVM interleaved output from compiler threads):
+\-> TypeProfile (604870/869066 counts) = jdk/internal/foreign/HeapMemorySegmentImpl$OfFloat
+\-> TypeProfile (264196/869066 counts) = jdk/internal/foreign/HeapMemorySegmentImpl$OfInt
+
+LogCompilation, C2 task #917, bytecode index 115:
+task {'compile_id': '917', 'method': 'org.dynamisengine.meshforge.ops.weld.VertexIdentity$Words writeAttribute ([IIILorg/dynamisengine/meshforge/core/attr/VertexAttributeView;)V', 'bytes': '147', 'count': '6', 'backedge_count': '1234572', 'iicount': '6', 'decompiles': '4', 'class_check_traps': '5', 'profile_predicate_traps': '5', 'predicate_traps': '1', 'stamp': '0.355'}
+<klass id="1397" name="java.lang.foreign.MemorySegment" flags="1537" />
+<klass id="1393" name="jdk.internal.foreign.HeapMemorySegmentImpl$OfFloat" flags="25" />
+<klass id="1394" name="jdk.internal.foreign.HeapMemorySegmentImpl$OfInt" flags="25" />
+<klass id="1422" name="jdk.internal.foreign.AbstractMemorySegmentImpl" flags="1025" />
+<method id="1405" holder="1397" name="getAtIndex" return="1210" arguments="1403 1211" flags="1025" bytes="0" iicount="1" />
+<call method="1405" count="869066" prof_factor="1.000000" virtual="1" inline="1" receiver="1393" receiver_count="604870" receiver2="1394" receiver2_count="264196" />
+<klass id="1422" name="jdk.internal.foreign.AbstractMemorySegmentImpl" flags="1025" />
+<method id="1423" holder="1422" name="getAtIndex" return="1210" arguments="1403 1211" flags="1" bytes="26" compile_id="870" compiler="c2" level="4" iicount="800652" />
+<call method="1423" count="869066" prof_factor="1.000000" inline="1" />
+<inline_success reason="force inline by annotation" />
+<call method="1423" count="869066" prof_factor="1.000000" inline="1" />
+<inline_success reason="force inline by annotation" />
+<predicted_call bci="115" exact="1" klass="1393" />
+<uncommon_trap bci="115" reason="null_check" action="maybe_recompile" debug_id="0" />
+<predicted_call bci="115" exact="1" klass="1394" />
+<uncommon_trap bci="115" reason="bimorphic_or_optimized_type_check" action="maybe_recompile" debug_id="0" />
+
+LogCompilation, backing-address accessor call and immediate inline result:
+<klass id="1394" name="jdk.internal.foreign.HeapMemorySegmentImpl$OfInt" flags="25" />
+<method id="1533" holder="1394" name="unsafeGetBase" return="1217" flags="4161" bytes="5" compile_id="868" compiler="c2" level="4" iicount="49995" />
+<call method="1533" count="819267" prof_factor="0.919001" inline="1" />
+<inline_success reason="inline (hot)" />
+<klass id="1394" name="jdk.internal.foreign.HeapMemorySegmentImpl$OfInt" flags="25" />
+<method id="1521" holder="1394" name="unsafeGetOffset" return="1211" flags="4161" bytes="5" compile_id="826" compiler="c2" level="4" iicount="5842" />
+<call method="1521" count="762066" prof_factor="1.000000" inline="1" />
+<inline_success reason="inline (hot)" />
+<klass id="1393" name="jdk.internal.foreign.HeapMemorySegmentImpl$OfFloat" flags="25" />
+<method id="1561" holder="1393" name="unsafeGetBase" return="1217" flags="4161" bytes="5" compile_id="850" compiler="c2" level="4" iicount="82657" />
+<call method="1561" count="819267" prof_factor="0.919001" inline="1" />
+<inline_success reason="inline (hot)" />
+<klass id="1393" name="jdk.internal.foreign.HeapMemorySegmentImpl$OfFloat" flags="25" />
+<method id="1557" holder="1393" name="unsafeGetOffset" return="1211" flags="4161" bytes="5" compile_id="818" compiler="c2" level="4" iicount="9048" />
+<call method="1557" count="762066" prof_factor="1.000000" inline="1" />
+<inline_success reason="inline (hot)" />
+
+Complete local logs, SHA-256:
+d13c9f2bc36180959d94805c3f941c1b0ffe9a67174427af91be2a00b86b842f  inlining.log
+fbbb53a9361811f113a720f53c1eb04bb9021c7b4b30da02bb7c7e0476a87bee  inlining.xml

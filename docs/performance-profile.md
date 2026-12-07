@@ -689,3 +689,36 @@ The large-pair exact-remap mean exceeded 2×. In a separate run with 20 warm-ups
 | A Beautiful Game | 5.700 | 11.964 | 26.470 | 37.528 | 32.267 | 49.552 |
 
 The prototype passed all 359 reactor tests with BrainStem present, including P7, golden bakes and the new segment aliasing and copy-isolation test. B1 stops here under the issued storage rule. Bake 16 and MGI 2.1 still apply.
+
+## B1 single-backing experiments
+
+Both storage candidates exceeded the complete-weld limit and the large-mesh exact-remap limit. The B1 migration stopped at the storage experiment.
+
+The exact-weld rich grid exercised two segment types at bytecode offset 115 of `VertexIdentity.Words.writeAttribute`. C2 compilation 917 profiled 604,870 float-backed reads and 264,196 int-backed reads, inlined both `getAtIndex` targets and inlined both backing-address accessors. The fixture exercised seven float or integer channels. Short and byte segments did not occur at this site. All segment accesses in the measured runtime use the JDK’s static-final `JAVA_FLOAT`, `JAVA_INT`, `JAVA_SHORT` or `JAVA_BYTE` at the call site. [HotSpot inlining output](../tools/benchmarks/meshopt-compare/results/b1-weld-inlining.txt)
+
+The experiment base is `e1d018f` (the runtime tree at `56a1143`), with P7 `a0389aa` as the array control. JMH 1.37 used Temurin 25.0.4+7 on the M4 Max. Each series alternated fresh forks of P7 and the candidate twice, with five 500 ms warm-ups and ten 800 ms measurements per fork. The table uses the arithmetic mean of the two fork scores. Each native comparison ran in a fresh JVM per mesh with three warm-ups and seven measurements. The large subset uses the paired native median above 5 ms. The shared host lock covered every timed invocation.
+
+The experiments changed the allocation of mesh-owned indices, attributes and morph streams. A uses an eight-byte-aligned `long[]` segment sliced to the logical byte length. B uses eight-byte-aligned native allocations in an automatic arena for each mesh or morph target. Both use the same readers, fixed layouts and remap algorithm. P7’s temporary hash tables, word arrays and returned remaps keep their original representation. Corpus ingress was captured once through the existing loader, including vertex formats, channel bytes, indices, material ranges and morph deltas. Each candidate restored those bytes outside the timing and checked the backing of each stream. The legacy array-only parts of the dragon pipeline export arrays as needed. The public weld and the normal loops read the tested buffers directly. These are storage experiments for the guard check.
+
+| Guard (ms/op or ms) | Limit | A, long array | B, automatic arena |
+| --- | --- | --- | --- |
+| Grid area normals | 1.415650 | 1.548398 | 1.469247 |
+| Grid angle normals | 1.890600 | 2.050992 | 1.902334 |
+| Grid shadow indices | 0.970600 | 0.724364 | 1.332226 |
+| Complete grid weld | 4.861050 | 7.101188 | 6.913272 |
+| Dragon normals at 180° | 3.300 | 3.158 | 2.943 |
+| Dragon realtimeFast | 4.290 | 4.945 | 4.476 |
+| Dragon realtime | 90.200 | 85.997 | 85.732 |
+| Dragon vertex cache | 72.050 | 67.000 | 68.200 |
+| Dragon meshlet builder | 171.600 | 137.000 | 137.200 |
+
+Each grid result has two independent candidate forks and two interleaved P7 controls. On the original per-type prototype the area-normal repeats measured 1.371 and 1.385 ms/op, and the angle-normal repeats measured 1.813 and 1.827 ms/op. All four fell inside their limits. A exceeded both grid-normal limits in both forks. B exceeded the area-normal limit in both forks. Its angle-normal forks straddled the limit at 1.923 and 1.882 ms/op. [Individual fork scores, controls and guard limits](../tools/benchmarks/meshopt-compare/results/b1-backing-guards.tsv)
+
+| Operation | Paired meshes | P7 arrays | A | B |
+| --- | --- | --- | --- | --- |
+| Shadow indices | All 14 | 2.101× | 3.707× | 2.985× |
+| Shadow indices | Native >5 ms (5) | 1.340× | 2.088× | 1.440× |
+| Exact remap | All 14 | 2.269× | 4.034× | 3.443× |
+| Exact remap | Native >5 ms (5) | 1.514× | 2.551× | 2.108× |
+
+Both experiments matched every native shadow index and exact remap entry on all 14 meshes, as well as all 28 P7 output CRCs. The synthetic complete weld produced CRC32C `8a206157` and both normal modes produced `7b5b4f14` on all three backings tested in that grid comparison (P7 arrays, A and B). FIFO16 ACMR remained 0.693 / 0.678 / 0.679 / 0.676 on bunny, Lucy, dragon and Nefertiti. Cone-culling rates were 30.8% / 8.2% / 12.2% / 22.8%. [Per-mesh times and fingerprints](../tools/benchmarks/meshopt-compare/results/b1-backing-p7.tsv)
