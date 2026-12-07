@@ -11,6 +11,8 @@ import org.dynamisengine.meshforge.ops.optimize.MeshAnalyzers;
 import org.dynamisengine.meshforge.ops.optimize.MeshletLocality;
 import org.dynamisengine.meshforge.ops.optimize.OptimizeOverdrawOp;
 import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
+import org.dynamisengine.meshforge.ops.simplify.SimplifierAudit;
+import java.util.concurrent.atomic.LongAdder;
 import org.dynamisengine.meshforge.ops.simplify.SloppySimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
 import org.lwjgl.system.MemoryUtil;
@@ -114,7 +116,7 @@ public class MilestoneCompare {
             int[] counts = new int[input.ranges.size()];
             float[] errors = new float[counts.length];
             try {
-                double ms = Compare.medianMs(() -> {
+                double ms = simplificationTime(() -> {
                     for (int i=0; i<counts.length; ++i) {
                         var group = input.ranges.get(i);
                         if (group.indexCount()==0) continue;
@@ -289,6 +291,8 @@ public class MilestoneCompare {
         }
 
         void compareSimplifiers(Groups input, double ratio, String method) throws Exception {
+            if (Boolean.getBoolean("simplify.qualityOnly")) System.out.println("regional_draws=" +
+                input.ranges.stream().filter(r -> r.indexCount() >= org.dynamisengine.meshforge.ops.parallel.TriangleRegions.MIN_DRAW_INDICES).count());
             Reduction nativeRun = reduce(input,ratio,method);
             boolean weighted = method.equals("attributes");
             float[] data = weighted ? new float[vc*width] : null;
@@ -310,23 +314,34 @@ public class MilestoneCompare {
                 javaRun = runJava(input,data,weightsArray,targets);
             }
             System.out.printf(Locale.ROOT,"%s target=%.4f retarget=%s stalled_ranges=%d%n",method,ratio,retarget,javaRun.stalled);
+            if (Boolean.getBoolean("simplify.qualityOnly")) System.out.println("flagged_faces=" + javaRun.flaggedFaces);
             System.out.println("MeshForge     " + measurement(javaRun.reduction,0));
             System.out.println("meshoptimizer " + measurement(nativeRun,0));
             System.out.flush();
         }
 
-        record JavaRun(Reduction reduction, int stalled) {}
+        private static double simplificationTime(Compare.Job run) throws Exception {
+            if (!Boolean.getBoolean("simplify.qualityOnly")) return Compare.medianMs(run);
+            run.run();
+            return Double.NaN;
+        }
+
+        record JavaRun(Reduction reduction, int stalled, long flaggedFaces) {}
 
         JavaRun runJava(Groups input, float[] data, float[] componentWeights, int[] targets) throws Exception {
             var results = new MeshSimplifier.Result[input.ranges.size()];
             int[] temporary = new int[input.ranges.stream().mapToInt(Submesh::indexCount).max().orElse(0)];
             var limits = new SimplifyOptions.Constraints(Float.MAX_VALUE,false,false,false);
             int[] output = new int[input.indices.length];
-            double ms = Compare.medianMs(() -> {
+            var flaggedFaces = new LongAdder();
+            double ms = simplificationTime(() -> {
                 int offset = 0;
                 for (int i = 0; i < results.length; i++) {
                     var range = input.ranges.get(i);
-                    results[i] = MeshSimplifier.simplify(temporary,input.indices,range.firstIndex(),range.indexCount(),
+                    results[i] = Boolean.getBoolean("simplify.qualityOnly")
+                        ? SimplifierAudit.run(temporary, input.indices, range.firstIndex(), range.indexCount(),
+                            source.positions(), data, componentWeights, targets[i], limits, flaggedFaces::add)
+                        : MeshSimplifier.simplify(temporary,input.indices,range.firstIndex(),range.indexCount(),
                         source.positions(),data,componentWeights,null,targets[i],limits);
                     System.arraycopy(temporary,0,output,offset,results[i].indexCount());
                     offset += results[i].indexCount();
@@ -342,7 +357,7 @@ public class MilestoneCompare {
                 error = Math.max(error,r.error());
                 if (r.reason() != MeshSimplifier.StopReason.TARGET_REACHED) stalled++;
             }
-            return new JavaRun(new Reduction(new Groups(Arrays.copyOf(output,count),ranges),error,ms),stalled);
+            return new JavaRun(new Reduction(new Groups(Arrays.copyOf(output,count),ranges),error,ms),stalled,flaggedFaces.sum());
         }
 
         void compareLevels(Groups base, List<LodLevel> levels) {

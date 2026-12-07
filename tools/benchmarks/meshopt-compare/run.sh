@@ -20,7 +20,7 @@ M2="${MAVEN_REPO:-${MAVEN_REPOSITORY:-$HOME/.m2/repository}}"
 mode="cache"
 case "${1:-}" in
   self-test) exec java "$HERE/MetricSelfTest.java" ;;
-  meshlet-scaling|cache-crc|cache|weld|shadow|partition|clod|cone|stages|creases|simplify|sloppy|lod|analyzers|overdraw|meshlet-order|spatial)
+  simplify-scaling|meshlet-scaling|cache-crc|cache|weld|shadow|partition|clod|cone|stages|creases|simplify|sloppy|lod|analyzers|overdraw|meshlet-order|spatial)
     mode="$1"; shift ;;
 esac
 milestone=false
@@ -59,9 +59,11 @@ mvn -q "-Dmaven.repo.local=$M2" -pl :meshforge-loader -am compile \
   -Dexec.classpathScope=compile '-Dexec.args=%classpath' "-Dexec.outputFile=$classpath_file"
 CP="$(cat "$classpath_file")$lwjgl_cp"
 
-if [[ "$mode" == "meshlet-scaling" ]]; then
+if [[ "$mode" == "meshlet-scaling" || "$mode" == "simplify-scaling" ]]; then
+  main="MeshletScaling.java"
+  [[ "$mode" == "simplify-scaling" ]] && main="SimplifyScaling.java"
   java --enable-preview --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector \
-    --source 25 -Xmx12g -cp "$CP" "$HERE/MeshletScaling.java" "$@"
+    --source 25 -Xmx12g -cp "$CP" "$HERE/$main" "$@"
   exit
 fi
 
@@ -81,7 +83,11 @@ if [[ "$milestone" == true ]]; then
     done
     exit
   fi
-  java --enable-preview --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector --source 25 -Xmx12g -cp "$CP" "$HERE/MilestoneCompare.java" "$mode" "$@"
+  # Keep the benchmark-only winding observer in the same runtime package as the simplifier.
+  javac --enable-preview --release 25 --add-modules jdk.incubator.vector -cp "$CP" -sourcepath "$HERE" \
+    -d "$scratch" "$HERE/MilestoneCompare.java"
+  java --enable-preview --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector -Xmx12g \
+    -cp "$scratch:$CP" MilestoneCompare "$mode" "$@"
   exit
 fi
 

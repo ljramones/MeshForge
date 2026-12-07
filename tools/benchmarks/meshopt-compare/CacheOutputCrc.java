@@ -1,4 +1,9 @@
 import java.nio.file.Path;
+import java.lang.management.ManagementFactory;
+import java.util.Locale;
+import java.util.concurrent.Executors;
+import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
+import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
 import java.util.zip.CRC32C;
 import org.dynamisengine.meshforge.api.Ops;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
@@ -36,6 +41,14 @@ public class CacheOutputCrc {
     public static void main(String[] args) throws Exception {
         for (String file : args) {
             MeshData source = MeshLoaders.defaults().load(Path.of(file));
+            if (System.getProperty("cache.workers") != null) {
+                timeCache(source, Integer.getInteger("cache.workers"));
+                continue;
+            }
+            if (Boolean.getBoolean("cache.verifySimplify")) {
+                MeshData reduced = MeshPipeline.run(source, Ops.simplify(new SimplifyOptions(.5)));
+                System.out.printf("simplified geometry crc32c=%08x%n", crc(reduced));
+            }
             MeshData result = MeshPipeline.runOwned(source,Ops.optimizeVertexCache());
             System.out.printf("%s crc32c=%08x%n",file,crc(result));
             if (Boolean.getBoolean("cache.verifyMeshlets")) {
@@ -48,6 +61,25 @@ public class CacheOutputCrc {
                 System.out.printf("clustered geometry crc32c=%08x%n", crc(clustered));
                 System.out.printf("meshlet streams crc32c=%08x%n", fingerprint.getValue());
             }
+        }
+    }
+
+    private static void timeCache(MeshData mesh, int workers) throws Exception {
+        if (ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+                .anyMatch(s -> s.startsWith("-XX:ActiveProcessorCount=")))
+            throw new IllegalArgumentException("Select timing concurrency through cache.workers");
+        try (var pool = Executors.newFixedThreadPool(workers)) {
+            var op = Ops.optimizeVertexCache();
+            var warm = mesh.copy();
+            pool.submit(() -> MeshPipeline.runOwned(warm, new MeshContext(pool), op)).get();
+            var input = mesh.copy();
+            var context = new MeshContext(pool);
+            long start = System.nanoTime();
+            var result = pool.submit(() -> MeshPipeline.runOwned(input, context, op)).get();
+            double ms = (System.nanoTime() - start) / 1e6;
+            System.out.printf(Locale.ROOT, "workers=%d processors=%d ms=%.3f acmr_before=%s acmr_after=%s crc32c=%08x%n",
+                workers, Runtime.getRuntime().availableProcessors(), ms, context.get("optimizeVertexCache.acmrBefore"),
+                context.get("optimizeVertexCache.acmrAfter"), crc(result));
         }
     }
 }
