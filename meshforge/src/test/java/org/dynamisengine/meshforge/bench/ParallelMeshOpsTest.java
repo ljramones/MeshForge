@@ -38,6 +38,13 @@ class ParallelMeshOpsTest {
     }
 
     @Test
+    void varyingNormalsKeepSerialHandednessAcrossDraws() {
+        var mesh = fixture();
+        mesh.attribute(NORMAL, 0).set3f(8192, 0, 0, -1);
+        assertEquals(349253339L, fingerprint(mesh, Ops.tangents(), new MeshContext()));
+    }
+
+    @Test
     void smallInputsRunInlineAndNestedSingleWorkerCallsComplete() throws Exception {
         var small = BenchmarkFixtures.createRichGrid(8, 8);
         var inline = new MeshContext(task -> fail("Small input submitted a task"));

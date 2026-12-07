@@ -54,12 +54,14 @@ public final class RecalculateNormalsOp implements MeshOp {
         double[] sums = new double[Math.multiplyExact(3, shadow.length)];
         boolean[] used = new boolean[shadow.length];
         var owners = new VertexFaceRanges.Owners(mesh, shadow);
-        if (owners.count == 1) {
-            sumFaces(points, stride, shadow, indices, sums, used, null, count / 3, -1, owners);
+        var draws = MeshRegions.faces(mesh);
+        if (owners.count == 1 || MeshRegions.singleWorker(executor)) {
+            for (int r = 0; r < draws.count(); r++)
+                sumFaces(points, stride, shadow, indices, sums, used, null, draws.start(r), draws.end(r), -1, owners);
         } else {
-            var incident = new VertexFaceRanges(shadow, indices, count, owners);
+            var incident = new VertexFaceRanges(shadow, indices, count, owners, draws);
             MeshRegions.run(executor, owners.count, r ->
-                sumFaces(points, stride, shadow, indices, sums, used, incident.faces(r), incident.sizes[r], r, owners));
+                sumFaces(points, stride, shadow, indices, sums, used, incident.faces(r), 0, incident.sizes[r], r, owners));
         }
         var normals = normals(mesh);
         for (int i = 0; i < shadow.length; i++) {
@@ -72,8 +74,8 @@ public final class RecalculateNormalsOp implements MeshOp {
     }
 
     private void sumFaces(float[] points, int stride, int[] shadow, int[] indices, double[] sums,
-                          boolean[] used, int[] faces, int faceCount, int region, VertexFaceRanges.Owners owners) {
-        for (int f = 0; f < faceCount; f++) {
+                          boolean[] used, int[] faces, int first, int end, int region, VertexFaceRanges.Owners owners) {
+        for (int f = first; f < end; f++) {
             int i = faces == null ? 3 * f : faces[f];
             int va = indices == null ? i : indices[i], vb = indices == null ? i+1 : indices[i+1],
                 vc = indices == null ? i+2 : indices[i+2];

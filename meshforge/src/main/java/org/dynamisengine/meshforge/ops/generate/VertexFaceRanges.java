@@ -10,18 +10,20 @@ final class VertexFaceRanges {
     private final int[][] faces;
     final int[] sizes;
 
-    VertexFaceRanges(int[] shadow, int[] indices, int corners, Owners owners) {
+    VertexFaceRanges(int[] shadow, int[] indices, int corners, Owners owners, MeshRegions draws) {
         int ranges = owners.count;
         sizes = new int[ranges];
         faces = new int[ranges][];
         for (int r = 0; r < ranges; r++) faces[r] = new int[Math.max(1, corners / 3 / ranges)];
-        for (int k = 0; k + 2 < corners; k += 3) {
-            int a = owners.region(shadow[indices == null ? k : indices[k]]);
-            int b = owners.region(shadow[indices == null ? k+1 : indices[k+1]]);
-            int c = owners.region(shadow[indices == null ? k+2 : indices[k+2]]);
-            add(a, k);
-            if (b != a) add(b, k);
-            if (c != a && c != b) add(c, k);
+        for (int r = 0; r < draws.count(); r++) {
+            for (int k = 3 * draws.start(r); k < 3 * draws.end(r); k += 3) {
+                int a = owners.region(shadow[indices == null ? k : indices[k]]);
+                int b = owners.region(shadow[indices == null ? k+1 : indices[k+1]]);
+                int c = owners.region(shadow[indices == null ? k+2 : indices[k+2]]);
+                add(a, k);
+                if (b != a) add(b, k);
+                if (c != a && c != b) add(c, k);
+            }
         }
     }
 

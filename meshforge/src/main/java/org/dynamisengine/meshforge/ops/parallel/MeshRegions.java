@@ -53,6 +53,10 @@ public final class MeshRegions {
         return vertices < THRESHOLD ? 1 : Math.ceilDiv(vertices, BLOCK);
     }
 
+    public static boolean singleWorker(Executor executor) {
+        return executor instanceof ForkJoinPool pool && pool.getParallelism() == 1;
+    }
+
     /** Joins every submitted task before returning, including when a task fails. */
     public static void run(Executor executor, int count, IntConsumer job) {
         if (count <= 1) {

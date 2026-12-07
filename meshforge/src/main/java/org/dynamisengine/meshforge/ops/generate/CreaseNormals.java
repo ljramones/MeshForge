@@ -11,6 +11,7 @@ final class CreaseNormals {
     final int stride, cornerCount;
     final int[] shadow, indices, heads, firstGroup;
     final VertexFaceRanges.Owners owners;
+    final MeshRegions draws;
     private int[] remapped, splitHeads;
     final double threshold;
     final NormalWeighting weighting;
@@ -28,28 +29,32 @@ final class CreaseNormals {
         this.stride = stride;
         this.shadow = shadow;
         owners = new VertexFaceRanges.Owners(mesh, shadow);
+        draws = MeshRegions.faces(mesh);
         this.indices = indices;
         cornerCount = count;
         this.threshold = threshold;
         this.weighting = weighting;
         ranges = new Range[owners.count];
         for (int i = 0; i < ranges.length; i++)
-            ranges[i] = new Range(i, owners.vertices(i));
+            ranges[i] = new Range(owners.vertices(i));
         heads = new int[shadow.length];
         firstGroup = new int[shadow.length];
     }
 
     private void compute(Executor executor) {
-        if (ranges.length == 1) {
-            for (int k = 0; k + 2 < cornerCount; k += 3) ranges[0].face(k);
-            ranges[0].normalize();
+        if (ranges.length == 1 || MeshRegions.singleWorker(executor)) {
+            // Same draw regions and position owners. With one writer the source-order traversal
+            // can deliver corners directly, without materializing the per-owner face lists.
+            for (int draw = 0; draw < draws.count(); draw++)
+                for (int k = 3 * draws.start(draw); k < 3 * draws.end(draw); k += 3) face(k, null);
+            for (var range : ranges) range.normalize();
             return;
         }
-        var incident = new VertexFaceRanges(shadow, indices, cornerCount, owners);
+        var incident = new VertexFaceRanges(shadow, indices, cornerCount, owners, draws);
         MeshRegions.run(executor, ranges.length, r -> {
             int[] faces = incident.faces(r);
             Range range = ranges[r];
-            for (int f = 0; f < incident.sizes[r]; f++) range.face(faces[f]);
+            for (int f = 0; f < incident.sizes[r]; f++) face(faces[f], range);
             range.normalize();
         });
     }
@@ -93,48 +98,52 @@ final class CreaseNormals {
         }
     }
 
+    private void face(int k, Range owner) {
+        int a = vertex(k), b = vertex(k+1), c = vertex(k+2);
+        int pa = a*stride, pb = b*stride, pc = c*stride;
+        double ux = (double)positions[pb]-positions[pa], uy = (double)positions[pb+1]-positions[pa+1], uz = (double)positions[pb+2]-positions[pa+2];
+        double vx = (double)positions[pc]-positions[pa], vy = (double)positions[pc+1]-positions[pa+1], vz = (double)positions[pc+2]-positions[pa+2];
+        double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
+        double length = Math.sqrt(x*x + y*y + z*z);
+        if (length == 0) return;
+        double nx = x/length, ny = y/length, nz = z/length;
+        if (weighting == NormalWeighting.AREA) {
+            deliver(owner, a, k, nx, ny, nz, x, y, z);
+            deliver(owner, b, k+1, nx, ny, nz, x, y, z);
+            deliver(owner, c, k+2, nx, ny, nz, x, y, z);
+        } else {
+            double dot = ux*vx + uy*vy + uz*vz;
+            double sa = weighting.cornerScale(length, dot);
+            double sb = weighting.cornerScale(length, ux*ux + uy*uy + uz*uz - dot);
+            double sc = weighting.cornerScale(length, vx*vx + vy*vy + vz*vz - dot);
+            deliver(owner, a, k, nx, ny, nz, sa*x, sa*y, sa*z);
+            deliver(owner, b, k+1, nx, ny, nz, sb*x, sb*y, sb*z);
+            deliver(owner, c, k+2, nx, ny, nz, sc*x, sc*y, sc*z);
+        }
+    }
+
+    private void deliver(Range owner, int vertex, int corner, double nx, double ny, double nz,
+                         double x, double y, double z) {
+        int position = shadow[vertex];
+        Range target = ranges[owners.region(position)];
+        if (owner == null || target == owner)
+            target.corner(position, vertex, corner, nx, ny, nz, x, y, z);
+    }
+
     private final class Range {
-        final int id;
         int[] next;
         double[] frames;
         int groupCount, splitCount;
         int[] firstCorners = new int[16], splitGroups = new int[16], splitNext = new int[16];
 
-        Range(int id, int vertices) {
-            this.id = id;
+        Range(int vertices) {
             int capacity = 1 + vertices + vertices / 8;
             next = new int[capacity];
             frames = new double[Math.multiplyExact(6, capacity)];
             frames[4] = 1; // Unused group zero supplies the normal for isolated vertices.
         }
 
-        void face(int k) {
-            int a = vertex(k), b = vertex(k+1), c = vertex(k+2);
-            int pa = a*stride, pb = b*stride, pc = c*stride;
-            double ux = (double)positions[pb]-positions[pa], uy = (double)positions[pb+1]-positions[pa+1], uz = (double)positions[pb+2]-positions[pa+2];
-            double vx = (double)positions[pc]-positions[pa], vy = (double)positions[pc+1]-positions[pa+1], vz = (double)positions[pc+2]-positions[pa+2];
-            double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
-            double length = Math.sqrt(x*x + y*y + z*z);
-            if (length == 0) return;
-            double nx = x/length, ny = y/length, nz = z/length;
-            if (weighting == NormalWeighting.AREA) {
-                corner(a, k, nx, ny, nz, x, y, z);
-                corner(b, k+1, nx, ny, nz, x, y, z);
-                corner(c, k+2, nx, ny, nz, x, y, z);
-            } else {
-                double dot = ux*vx + uy*vy + uz*vz;
-                double sa = weighting.cornerScale(length, dot);
-                double sb = weighting.cornerScale(length, ux*ux + uy*uy + uz*uz - dot);
-                double sc = weighting.cornerScale(length, vx*vx + vy*vy + vz*vz - dot);
-                corner(a, k, nx, ny, nz, sa*x, sa*y, sa*z);
-                corner(b, k+1, nx, ny, nz, sb*x, sb*y, sb*z);
-                corner(c, k+2, nx, ny, nz, sc*x, sc*y, sc*z);
-            }
-        }
-
-        void corner(int vertex, int corner, double nx, double ny, double nz, double x, double y, double z) {
-            int position = shadow[vertex];
-            if (owners.region(position) != id) return;
+        void corner(int position, int vertex, int corner, double nx, double ny, double nz, double x, double y, double z) {
             int group = heads[position];
             while (group != 0) {
                 int p = group * 6;
