@@ -5,15 +5,15 @@ measures both libraries' output with the same analyzers. meshoptimizer is called
 `lwjgl-meshoptimizer` bindings. The script downloads them into the Maven repository selected by `MAVEN_REPO` or `MAVEN_REPOSITORY` (default `~/.m2/repository`) for this tool only. No
 MeshForge module depends on LWJGL, so the dependency guardrails still pass.
 
-On the shared M4 Max, run every timing and every job expected to use more than about four cores for longer than about a minute through the same bounded lock wrapper. Run the controller in the foreground so it holds the lock until its workers exit. This covers 16-thread determinism sweeps and corpus-wide hierarchy or meshlet runs. Ordinary Maven builds and tests can run directly. In the examples, `lock_wrapper` names the host’s bounded benchmark-lock command. [Cross-session coordination](../../../docs/meshforge-parallel-track-work-order.md#coordination-between-the-two-sessions)
+On the shared M4 Max, run every timing and every job expected to use more than about four cores for longer than about a minute through the same bounded lock wrapper. Run the controller in the foreground so it holds the lock until its workers exit. This covers 16-thread determinism sweeps and corpus-wide hierarchy or meshlet runs. Ordinary Maven builds and tests can run directly. In the examples, `lock_wrapper` is the path to the shared host’s bounded Python lock wrapper. [Cross-session coordination](../../../docs/meshforge-parallel-track-work-order.md#coordination-between-the-two-sessions)
 
 ```bash
-tools/benchmarks/meshopt-compare/run.sh                 # cache, fetch, overdraw and meshlets on fixtures/baseline
-tools/benchmarks/meshopt-compare/run.sh cache a.obj b.glb
-tools/benchmarks/meshopt-compare/run.sh stages          # normals and both realtime pipelines, fresh mesh per run
-tools/benchmarks/meshopt-compare/run.sh creases         # 60° and 180° normals, alternating order, median of 31 after 15 warmups
-tools/benchmarks/meshopt-compare/run.sh cone            # seeded camera/meshlet culling comparison
-tools/benchmarks/meshopt-compare/run.sh weld            # weld then cache, on RevitHouse.obj (a triangle soup)
+python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh                 # cache, fetch, overdraw and meshlets on fixtures/baseline
+python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh cache a.obj b.glb
+python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh stages          # normals and both realtime pipelines, fresh mesh per run
+python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh creases         # 60° and 180° normals, alternating order, median of 31 after 15 warmups
+python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh cone            # seeded camera/meshlet culling comparison
+python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh weld            # weld then cache, on RevitHouse.obj (a triangle soup)
 ```
 
 Requirements: JDK 25 and Maven. The first run compiles `meshforge` and `meshforge-loader` if they
@@ -110,7 +110,7 @@ for edge counting, including vertices duplicated by UV seams.
 
 ```sh
 tools/benchmarks/meshopt-compare/run.sh self-test
-python3 tools/benchmarks/meshopt-compare/determinism.py -- \
+python3 "$lock_wrapper" python3 tools/benchmarks/meshopt-compare/determinism.py -- \
   tools/benchmarks/meshopt-compare/run.sh cache-crc fixtures/baseline/cow.obj
 ```
 
@@ -227,7 +227,7 @@ The driver submits the coordinating call to the fixed-size executor that runs it
 For the separate TOOL-2 correctness run, use the cache and meshlet pipeline on a draw above the threshold. For example, after building the reactor, run the following with the pinned corpus available.
 
 ```bash
-JAVA_TOOL_OPTIONS=-Dcache.verifyMeshlets=true "$lock_wrapper" python3 tools/benchmarks/meshopt-compare/determinism.py -- \
+JAVA_TOOL_OPTIONS=-Dcache.verifyMeshlets=true python3 "$lock_wrapper" python3 tools/benchmarks/meshopt-compare/determinism.py -- \
   bash tools/benchmarks/meshopt-compare/run.sh cache-crc "$MESHFORGE_CORPUS/sphere-1m.ply"
 ```
 
@@ -236,18 +236,18 @@ JAVA_TOOL_OPTIONS=-Dcache.verifyMeshlets=true "$lock_wrapper" python3 tools/benc
 Use the full Stanford dragon from the pinned corpus. For each worker count, run each command in three fresh JVMs under the shared benchmark lock. All timing JVMs must see the host processor count. The cache benchmark copies the source before starting the timer and reports the full operation including vertex remap, attribute compaction and LRU metrics. The simplification benchmark uses the same source positions, indices and 50% target for both builders. The native row times the single-thread LWJGL call with the input and output buffers already allocated.
 
 ```bash
-tools/benchmarks/meshopt-compare/run.sh simplify-scaling regions 1 .5 "$MESHFORGE_CORPUS/dragon.ply"
-tools/benchmarks/meshopt-compare/run.sh simplify-scaling regions 8 .5 "$MESHFORGE_CORPUS/dragon.ply"
-tools/benchmarks/meshopt-compare/run.sh simplify-scaling regions 16 .5 "$MESHFORGE_CORPUS/dragon.ply"
-tools/benchmarks/meshopt-compare/run.sh simplify-scaling native 1 .5 "$MESHFORGE_CORPUS/dragon.ply"
-JAVA_TOOL_OPTIONS=-Dcache.workers=8 tools/benchmarks/meshopt-compare/run.sh cache-crc "$MESHFORGE_CORPUS/dragon.ply"
+python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh simplify-scaling regions 1 .5 "$MESHFORGE_CORPUS/dragon.ply"
+python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh simplify-scaling regions 8 .5 "$MESHFORGE_CORPUS/dragon.ply"
+python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh simplify-scaling regions 16 .5 "$MESHFORGE_CORPUS/dragon.ply"
+python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh simplify-scaling native 1 .5 "$MESHFORGE_CORPUS/dragon.ply"
+JAVA_TOOL_OPTIONS=-Dcache.workers=8 python3 "$lock_wrapper" tools/benchmarks/meshopt-compare/run.sh cache-crc "$MESHFORGE_CORPUS/dragon.ply"
 ```
 
 TOOL-2 sets the processor count for correctness checks. The commands below check simplified geometry, cache-ordered geometry, clustered geometry and packed meshlet descriptors, vertex IDs and triangles. Set the final worker count in the timing commands to the host’s actual processor count.
 
 ```bash
 JAVA_TOOL_OPTIONS='-Dcache.verifySimplify=true -Dcache.verifyMeshlets=true' \
-  "$lock_wrapper" python3 tools/benchmarks/meshopt-compare/determinism.py -- \
+  python3 "$lock_wrapper" python3 tools/benchmarks/meshopt-compare/determinism.py -- \
   bash tools/benchmarks/meshopt-compare/run.sh cache-crc "$MESHFORGE_CORPUS/dragon.ply" "$MESHFORGE_CORPUS/sphere-1m.ply"
 ```
 
@@ -255,5 +255,5 @@ For A1 quality checks, run the pinned 14 meshes at 50%, 10% and 1% with position
 
 ```bash
 JAVA_TOOL_OPTIONS="-Dsimplify.qualityOnly=true -Dsimplify.qualityBaseline=$PWD/tools/benchmarks/meshopt-compare/results/a1-simplify.tsv" \
-  "$lock_wrapper" bash tools/benchmarks/meshopt-compare/run.sh simplify
+  python3 "$lock_wrapper" bash tools/benchmarks/meshopt-compare/run.sh simplify
 ```
