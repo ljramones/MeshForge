@@ -20,8 +20,8 @@ remaining restructure items that MeshForge doesn't need wait until after this mi
 1. **Restructure rules 1, 3, 4, 5 and 7 apply:** no compatibility work, one PR per phase, bundles
    only, test first, and stop and report.
    [Rules](dynamis-restructure-work-order.md#rules)
-2. **Scope.** MeshForge, plus DynamisProving in Phase A5. No other repository changes in this
-   milestone. DynamisTexture is a separate stream: consume only its published bundles, and send
+2. **Scope.** MeshForge only. No other repository changes in this milestone. Phase A5 moved
+   to Codex 2 as [parallel track P6](meshforge-parallel-track-work-order.md#phase-p6-sponza-showcase-moved-from-a5). DynamisTexture is a separate stream: consume only its published bundles, and send
    feature requests to the owner instead of changing it.
 3. **Measure against meshoptimizer.**
    - Each phase's PR includes `meshopt-compare` output from before and after the change.
@@ -249,7 +249,15 @@ Record the vertex-cache and meshlet ratios against meshoptimizer. The roadmap's 
 - **Docs:** update `docs/api.md`, `docs/releases/unreleased.md`, `docs/performance-profile.md` and
   the roadmap's status table.
 
+**Then stop for review.** The report covers A0–A4. For each item it gives the comparison table
+against meshoptimizer, the gates and the determinism results, plus the bundle's SHA-256. Wait for
+the Milestone B work order.
+
 ## Phase A5. Showcase: Sponza, cooked by Dynamis (DynamisProving)
+
+**Moved on 2026-12-06 to Codex 2 as [parallel track P6](meshforge-parallel-track-work-order.md#phase-p6-sponza-showcase-moved-from-a5).**
+It touches no MeshForge code, so Codex 1 goes straight from A4 to Milestone B. The
+specification below still applies, with P6's changes.
 
 A demo that pairs MeshForge with DynamisTexture, its peer for textures. It cooks a real scene with
 both libraries, scores the result against each library's reference tools, and shows the cooked
@@ -333,8 +341,7 @@ through small JavaScript readers, so the page shows exactly what a GPU would rec
 - The self-check banner is green.
 - The scorecard is complete, and every skipped texture has its reason.
 
-**Then stop for review.** The report covers A0–A5. For each item it gives the comparison table
-against meshoptimizer, the gates and the determinism results, plus the showcase scorecard and the
+**Then stop for review.** The P6 report gives the showcase scorecard, the screenshots and the
 viewer bundle.
 
 ## After this milestone
@@ -359,4 +366,4 @@ exists, the cooked showcase scene becomes its first scene.
 | A2 | SIMP-2, SIMP-3 | | | |
 | A3 | OPT-1, OPT-2 | | | |
 | A4 | Pre-release | | | |
-| A5 | Sponza showcase (DynamisProving) | | | |
+| A5 | Sponza showcase (DynamisProving) | — | — | Moved to [parallel track P6](meshforge-parallel-track-work-order.md#phase-p6-sponza-showcase-moved-from-a5). |
