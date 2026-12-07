@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cmath>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -125,7 +126,7 @@ struct Level {
     Crc crc;
 };
 
-void hierarchy(const clodMesh& m, unsigned draw, std::vector<Level>& levels)
+clodConfig hierarchyConfig()
 {
     clodConfig config = clodDefaultConfig(maxTriangles);
     // These Flex parameters are exactly meshopt_buildMeshlets(..., 64, 124, 0).
@@ -136,6 +137,38 @@ void hierarchy(const clodMesh& m, unsigned draw, std::vector<Level>& levels)
     config.simplify_permissive = false;
     config.simplify_fallback_sloppy = false;
 
+    return config;
+}
+
+// P12 times the pinned serial builder with its complete output retained across draws.
+struct TimedHierarchy {
+    struct Cluster {
+        unsigned draw;
+        int level, group, refined;
+        size_t vertices;
+        clodBounds bounds, parent;
+        Indices indices;
+    };
+    std::vector<Cluster> clusters;
+    int groupCount = 0;
+    void append(const clodMesh& m, unsigned draw, const Indices& original) {
+        clodBuild(hierarchyConfig(), m, [&](clodGroup group, const clodCluster* children, size_t count) {
+            int id = groupCount++;
+            for (size_t i = 0; i < count; ++i) {
+                const auto& c = children[i];
+                Cluster result{draw, group.depth, id, c.refined, c.vertex_count, c.bounds, group.simplified, {}};
+                result.indices.reserve(c.index_count);
+                for (size_t j = 0; j < c.index_count; ++j) result.indices.push_back(original[c.indices[j]]);
+                clusters.push_back(std::move(result));
+            }
+            return id;
+        });
+    }
+};
+
+void hierarchy(const clodMesh& m, unsigned draw, std::vector<Level>& levels)
+{
+    clodConfig config = hierarchyConfig();
     struct Group { int depth; std::vector<float> childErrors; bool terminal; };
     std::vector<Group> groups;
     size_t emitted = 0;
@@ -215,6 +248,9 @@ extern "C" int clusterReference(const char* asset, int clod, const float* xyz, i
     const float* attrs, int width, const unsigned* indices, int indexCount, const int* ends, int draws)
 {
     try {
+        using Clock = std::chrono::steady_clock;
+        auto startTime = clod == 2 ? Clock::now() : Clock::time_point{};
+        TimedHierarchy timed;
         // Do not merge materials. Keep a position shared between draws locked on *both*
         // sides, including split UV/normal vertices with different source indices.
         Indices canonical(vertexCount);
@@ -269,11 +305,17 @@ extern "C" int clusterReference(const char* asset, int clod, const float* xyz, i
             mesh.attribute_weights = weights;
             mesh.attribute_count = width;
             mesh.vertex_lock = locks.data();
-            if (clod) hierarchy(mesh, d, levels);
+            if (clod == 2) timed.append(mesh, d, source);
+            else if (clod) hierarchy(mesh, d, levels);
             else partition.measure(mesh, d);
         }
         if (partition.fixture.is_open()) partition.fixture.close();
-        if (clod) printLevels(asset, levels, indexCount / 3);
+        if (clod == 2) {
+            double ms = std::chrono::duration<double, std::milli>(Clock::now() - startTime).count();
+            size_t triangles = 0;
+            for (const auto& c : timed.clusters) triangles += c.indices.size()/3;
+            printf("%s\t%zu\t%zu\t%.3f\n", asset, timed.clusters.size(), triangles, ms);
+        } else if (clod) printLevels(asset, levels, indexCount / 3);
         else {
             require(partition.triangles == size_t(indexCount / 3), "input triangle count differs");
             printf("%s\t%zu\t%zu\t%zu\t%s\tcrc32c=%08x\n", asset, partition.clusters, partition.triangles,

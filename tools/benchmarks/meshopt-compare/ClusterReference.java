@@ -15,23 +15,24 @@ import static java.lang.foreign.ValueLayout.*;
 /** Supplies the standard A-set loader inputs to the native Milestone C yardstick. */
 public final class ClusterReference {
     public static void main(String[] args) throws Throwable {
-        boolean hierarchy = switch (args[1]) {
-            case "partition" -> false;
-            case "clod" -> true;
+        int mode = switch (args[1]) {
+            case "partition" -> 0;
+            case "clod" -> 1;
+            case "clod-time" -> 2;
             default -> throw new IllegalArgumentException("Expected partition or clod");
         };
         try (var library = Arena.ofConfined()) {
             var symbol = SymbolLookup.libraryLookup(Path.of(args[0]), library).findOrThrow("clusterReference");
             var run = Linker.nativeLinker().downcallHandle(symbol, FunctionDescriptor.of(JAVA_INT,
                     ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT));
-            System.out.println(hierarchy
+            System.out.println(mode == 2 ? "asset\tclusters\ttriangles\tnative_ms" : mode == 1
                     ? "asset\tlevel\tnew_clusters\tnew_triangles\tterminal_clusters\tterminal_triangles\tcut_clusters\tcut_triangles\tmax_error_absolute\tlinks_checked\tviolations\tmonotonic\treduction_pct\tgroup_size:frequency\tcrc32c"
                     : "asset\tclusters\ttriangles\tgroups\tgroup_size:frequency\tcrc32c");
-            for (int i = 2; i < args.length; i++) measure(Path.of(args[i]), hierarchy, run);
+            for (int i = 2; i < args.length; i++) measure(Path.of(args[i]), mode, run);
         }
     }
 
-    private static void measure(Path path, boolean hierarchy, MethodHandle run) throws Throwable {
+    private static void measure(Path path, int mode, MethodHandle run) throws Throwable {
         String name = path.getFileName().toString();
         if (name.indexOf('\t') >= 0 || name.indexOf('\n') >= 0 || name.indexOf('\r') >= 0)
             throw new IllegalArgumentException("TSV asset names must fit one field");
@@ -72,10 +73,16 @@ public final class ClusterReference {
             if (uv != null) for (int c = 0; c < 2; c++) attrs[offset++] = uv.getFloat(v,c);
         }
         try (var arena = Arena.ofConfined()) {
-            int status = (int) run.invokeExact(arena.allocateFrom(name), hierarchy ? 1 : 0,
-                    arena.allocateFrom(JAVA_FLOAT, xyz), mesh.vertexCount(), arena.allocateFrom(JAVA_FLOAT, attrs), width,
-                    arena.allocateFrom(JAVA_INT, indices), indices.length, arena.allocateFrom(JAVA_INT, drawEnds), drawEnds.length);
-            if (status != 0) throw new IllegalStateException("Native reference failed for " + path);
+            var label = arena.allocateFrom(name);
+            var positions = arena.allocateFrom(JAVA_FLOAT, xyz);
+            var attributes = arena.allocateFrom(JAVA_FLOAT, attrs);
+            var corners = arena.allocateFrom(JAVA_INT, indices);
+            var draws = arena.allocateFrom(JAVA_INT, drawEnds);
+            for (int repeat = 0; repeat < (mode == 2 ? 2 : 1); repeat++) {
+                int status = (int) run.invokeExact(label, mode,
+                    positions, mesh.vertexCount(), attributes, width, corners, indices.length, draws, drawEnds.length);
+                if (status != 0) throw new IllegalStateException("Native reference failed for " + path);
+            }
         }
     }
 }
