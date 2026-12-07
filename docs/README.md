@@ -4,6 +4,7 @@ Last updated 2026-12-06
 
 ## Releases
 
+- [MeshForge 2.0.0-alpha.3](releases/2.0.0-alpha.3.md) includes the preview bundle, Milestone A comparisons and determinism results.
 - [MeshForge 1.3.0](releases/1.3.0.md) includes the Maven bundle installation and upgrade guide.
 
 ## Core
@@ -43,6 +44,7 @@ Last updated 2026-12-06
 - [Restructure Amendment 1](dynamis-restructure-amendment-2026-12-04.md) gives the current execution order, DynamisGPU and NNJava responsibilities, and G0 status.
 - [Dynamis boundary audit](dynamis-boundary-audit-2026-12-04.md) records the findings and ownership decisions behind the restructure.
 - [MeshForge AAA geometry roadmap](meshforge-aaa-roadmap.md) describes the approved geometry milestones.
+- [Milestone B work order](meshforge-milestone-b-work-order.md) sets the storage, threading and performance gates for 2.0.0.
 - [Milestone A work order](meshforge-milestone-a-work-order.md) sets the corpus, measurement rules and simplification acceptance checks.
 
 - [MeshForge 1.3 release and API work order](meshforge-1.3-release-and-api-work-order.md) records the completed release and consumer upgrades, and the performance guards carried into the restructure.

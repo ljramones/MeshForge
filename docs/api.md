@@ -1,9 +1,6 @@
 # MeshForge API
 
-Last updated: 2026-02-23
-
-This is the current API shape for MeshForge v1.
-Canonical top-level API reference: `API.md`.
+The 2.0.0-alpha.3 preview loads, processes and packs geometry on the CPU. Applications can pass the packed mesh to the separate DynamisGPU connector for upload. [Full API reference](../API.md)
 
 ## Layers
 
@@ -72,6 +69,23 @@ mesh = MeshPipeline.run(mesh,
 
 PackedMesh packed = MeshPacker.pack(mesh, Packers.realtime());
 ```
+
+## Simplification, LODs and overdraw
+
+Use `Ops.simplify(new SimplifyOptions(0.5))` for attribute-aware triangle reduction per material draw. The low-level `SloppySimplifier.simplify` uses a spatial grid and accepts caller-owned output indices. To retain the full-detail mesh and attach coarser levels, pass LOD options to the realtime preset.
+
+```java
+var source = MeshLoaders.defaults().load(path);
+var options = RealtimeOptions.builder().lodChain(LodOptions.DEFAULT).build();
+var mesh = Pipelines.realtime(source, options);
+var packed = MeshPacker.pack(mesh, Packers.realtime());
+byte[] bytes = MgiPackedMeshCodec.write(packed, mesh.boundsOrNull().aabb());
+var levels = MgiPackedMeshCodec.read(bytes).mesh().lodLevels();
+```
+
+The four default levels target 50%, 25%, 12.5% and 6.25% of the original triangle count. Each shares the base vertex stream and carries its own indices, draw ranges and accumulated error. A material draw can stall before its target. MGI 2.1 carries these levels in the optional `LOD_TABLE` chunk at `0x1200`. Existing 2.0 files read with an empty list.
+
+The full realtime preset runs `Ops.optimizeOverdraw(1.05f)` after vertex-cache optimization. The default fast preset omits both ordering passes. When either preset builds a LOD chain, it applies the overdraw pass after the chain establishes the base vertex order. When building meshlets, MeshForge reorders triangles locally and numbers vertices in first-use order. Use `MeshAnalyzers.vertexCache`, `vertexFetch` and `overdraw` to estimate the effects on an indexed draw. [Milestone A measurements](releases/2.0.0-alpha.3.md)
 
 ## Loader Notes
 

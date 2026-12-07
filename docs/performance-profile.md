@@ -603,3 +603,7 @@ the baseline dragon. The older stage checks measured 2.343 ms for dragon
 normals at 180°, 3.537 ms for the fast preset and 82.629 ms for the full preset.
 Cache-only FIFO-16 ACMR stayed at 0.693 / 0.678 / 0.679 / 0.676 on the four
 original fixtures. [All 38 guard measurements](../tools/benchmarks/meshopt-compare/results/a3-jmh.tsv)
+
+## Milestone A release measurements
+
+The 2.0.0-alpha.3 preview packages the measured A3 implementation at bake 16. The release report brings together the A0 reference runs, A1 and A2 simplification errors, LOD checks, A3 ordering times and the determinism runs. It also distinguishes the 31 enforced JMH rows from the seven diagnostic RevitHouse rows. ARCH-4 carries forward the sloppy simplifier and small-mesh timing measurements. [A0–A4 results and per-mesh tables](releases/2.0.0-alpha.3.md#corpus-and-performance)

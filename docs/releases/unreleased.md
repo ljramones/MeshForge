@@ -1,5 +1,6 @@
 # Unreleased changes
 
+The 2.0 preview through bake 16 is tagged. The release notes give its verified bundle, installation prerequisites and A0–A4 results. [MeshForge 2.0.0-alpha.3](2.0.0-alpha.3.md)
 ## Realtime draw order and meshlet locality
 
 Bake 16 orders cache-optimized indexed draws to reduce overdraw, then preserves
@@ -23,7 +24,7 @@ table. Existing 2.0 assets read with zero additional levels. The default OBJ bak
 remains `c0356e37`. [API and wire layout](../../API.md)
 
 
-The latest release is [MeshForge 1.3.0](1.3.0.md).
+The latest stable release is [MeshForge 1.3.0](1.3.0.md).
 
 Bake 10 regenerates tangents with a UV-scale-relative cutoff. Independent changes in U and V
 units preserve the degeneracy test. A near-collinear UV face no longer contaminates a shared
