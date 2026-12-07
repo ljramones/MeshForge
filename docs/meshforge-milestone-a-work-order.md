@@ -253,7 +253,7 @@ Record the vertex-cache and meshlet ratios against meshoptimizer. The roadmap's 
   the roadmap's status table.
 
 **Then stop for review.** The report covers A0–A4. For each item it gives the comparison table
-against meshoptimizer, the gates and the determinism results, plus the bundle's SHA-256. The [Milestone B work order](meshforge-milestone-b-work-order.md) is issued. Open B1 after the owner accepts A0–A4 and PR P7 (OPT-3) has merged.
+against meshoptimizer, the gates and the determinism results, plus the bundle's SHA-256. The [Milestone B work order](meshforge-milestone-b-work-order.md) is issued. Open B1 after the owner accepts A0–A4 and [P7 (OPT-3)](https://github.com/ljramones/MeshForge/pull/43) has merged.
 
 ## Phase A5. Showcase: Sponza, cooked by Dynamis (DynamisProving)
 
@@ -367,5 +367,5 @@ exists, the cooked showcase scene becomes its first scene.
 | A1 | SIMP-1 | [#35](https://github.com/ljramones/MeshForge/pull/35) | [`a8404df`](https://github.com/ljramones/MeshForge/commit/a8404dfacff674f06bb24f617d889541cd945087) | Strict-float sphere matches byte-for-byte in both modes. The 60-run geometric means pass. Aggregate topology ratios are 1.027× for boundary edges, 0.986× for non-manifold edges and 0.854× for flagged faces. [Results](performance-profile.md#a1-strict-float-sphere-check-and-revised-parity-gates) |
 | A2 | SIMP-2, SIMP-3 | [#39](https://github.com/ljramones/MeshForge/pull/39) | [`3319b75`](https://github.com/ljramones/MeshForge/commit/3319b75c8f6064fcabc005283a89cfeaffdf6ecd) | Grid simplification and opt-in LOD chains share the base vertex stream. Owned and borrowed packing, MGI 2.1 round-trips and the bake 15 golden pass. Full A-set time was 3.697× after profiling (speed gate moved to ARCH-4). Achieved counts agree on all 42 pairs. All 56 LOD levels passed the draw, vertex and error checks. [Measurements](performance-profile.md#a2-grid-simplification-and-lod-chains). |
 | A3 | OPT-1, OPT-2 | [#42](https://github.com/ljramones/MeshForge/pull/42) | [`2dcec2c`](https://github.com/ljramones/MeshForge/commit/2dcec2c73146d7976c001d4e18722dbc087c6bd2) | All 14 analyzer, overdraw and local-reorder comparisons passed. Overall time ratios are 1.565× and 1.544×, with 0.461× and 1.501× on the >5 ms split. ARCH-4 tracks small-mesh warm-up. [Measurements](performance-profile.md#a3-overdraw-and-meshlet-locality). |
-| A4 | Pre-release | [Release evidence](releases/2.0.0-alpha.3.md) | [Phase PR](https://github.com/ljramones/MeshForge/pulls?q=is%3Apr+head%3Amilestone%2Fa4-preview) | 2.0.0-alpha.3, bake 16, MGI 2.1. Two isolated builds produced identical bytes. Owner review follows publication. |
+| A4 | Pre-release | [#44](https://github.com/ljramones/MeshForge/pull/44) | [Merge record](https://github.com/ljramones/MeshForge/pull/44) | 2.0.0-alpha.3, bake 16, MGI 2.1. Two isolated builds produced identical bytes. [Owner review and comparison tables](releases/2.0.0-alpha.3.md). |
 | A5 | Sponza showcase (DynamisProving) | — | — | Moved to [parallel track P6](meshforge-parallel-track-work-order.md#phase-p6-sponza-showcase-moved-from-a5). |
