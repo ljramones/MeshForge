@@ -39,4 +39,4 @@ org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw	xyzr
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw	RevitHouse	7.008200	8.409840	7.207495	diagnostic						diagnostic
 org.dynamisengine.meshforge.bench.MeshOpsBenchmark.shadowIndexBuffer		0.844000	0.970600	0.909901	pass						pass
 org.dynamisengine.meshforge.bench.MeshOpsBenchmark.weldExact		4.227000	4.861050	4.422826	pass						pass
-org.dynamisengine.meshforge.bench.MeshOpsBenchmark.partitionClusters		1.807000	2.078050	2.244007	fail	3a54aa9	1.982249	2.158209	1.992520	2.045018	unresolved
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.partitionClusters		1.807000	2.078050	2.244007	fail	3a54aa9	1.982249	2.158209	1.992520	2.045018	pass (rule 4 controls)

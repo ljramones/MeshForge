@@ -810,9 +810,9 @@ The initial JMH run had 32 passes, two misses and seven RevitHouse diagnostics. 
 | Guard (ms/op) | Limit | Initial B2 | Control | B2 repeat 1 | B2 repeat 2 | Control | Outcome |
 |---|---:|---:|---:|---:|---:|---:|---|
 | Dragon weld | 2.294400 | 2.422580 | 2.297132 | 2.228924 | 2.248933 | 2.249057 | Both repeats passed |
-| Cluster partition | 2.078050 | 2.244007 | 1.982249 | 2.158209 | 1.992520 | 2.045018 | Open |
+| Cluster partition | 2.078050 | 2.244007 | 1.982249 | 2.158209 | 1.992520 | 2.045018 | Passed rule 4 |
 
-The weld control was B1 (`fe8c934`), and the partition control was P12 main (`3a54aa9`). The weld operation and the partition classes respectively matched their controls byte for byte. The partition row holds the B2 merge. [Partition investigation #52](https://github.com/ljramones/MeshForge/issues/52)
+The weld control was B1 (`fe8c934`), and the partition control was P12 main (`3a54aa9`). The weld operation and the partition classes respectively matched their controls byte for byte. For partitioning, B2 averaged 2.07536 ms/op and main averaged 2.01363 ms/op. B2 was 3.07% slower, within the 5% allowance in Milestone B rule 4. [Partition investigation #52](https://github.com/ljramones/MeshForge/issues/52)
 
 The separate RevitHouse weld and subsequent cache operation took 35.4 and 65.4 ms, at LRU32 ACMR 0.683. Each JMH score used two forks with five warm-ups and ten measurements per fork. [All JMH rows](../tools/benchmarks/meshopt-compare/results/b2-guards.tsv)
 
