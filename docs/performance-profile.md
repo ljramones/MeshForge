@@ -596,3 +596,10 @@ The new JMH overdraw baselines are 1.178 ms/op for bunny and 6.330 ms/op for the
 baseline dragon. Welded RevitHouse measured 7.008 ms/op and remains diagnostic.
 The synthetic cache-ordered grid took 1.167 ms/op and the local 124-triangle
 ordering case took 0.006003 ms/op. [JMH gates](../perf/baseline.csv)
+
+All 31 enforced JMH rows passed. The seven RevitHouse rows were recorded as
+diagnostics under issue #31. The final real-mesh builder took 144.234 ms/op on
+the baseline dragon. The older stage checks measured 2.343 ms for dragon
+normals at 180°, 3.537 ms for the fast preset and 82.629 ms for the full preset.
+Cache-only FIFO-16 ACMR stayed at 0.693 / 0.678 / 0.679 / 0.676 on the four
+original fixtures. [All 38 guard measurements](../tools/benchmarks/meshopt-compare/results/a3-jmh.tsv)
