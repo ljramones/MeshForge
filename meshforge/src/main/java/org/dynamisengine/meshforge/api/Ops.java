@@ -19,6 +19,8 @@ import org.dynamisengine.meshforge.ops.optimize.CompactVerticesOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 import org.dynamisengine.meshforge.ops.pipeline.ValidateOp;
 import org.dynamisengine.meshforge.ops.weld.WeldVerticesOp;
+import org.dynamisengine.meshforge.ops.lod.LodChainOp;
+import org.dynamisengine.meshforge.ops.lod.LodOptions;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOp;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
 
@@ -30,6 +32,11 @@ public final class Ops {
     /** Simplifies triangle draw ranges and compacts surviving vertices. */
     public static MeshOp simplify(SimplifyOptions options) {
         return new SimplifyOp(options);
+    }
+
+    /** Builds index-only detail levels over one fetch-optimized vertex buffer. */
+    public static MeshOp lodChain(LodOptions options) {
+        return new LodChainOp(options);
     }
 
     private Ops() {

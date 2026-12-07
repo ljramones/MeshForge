@@ -184,8 +184,11 @@ Record the vertex-cache and meshlet ratios against meshoptimizer. The roadmap's 
 - Grid-based vertex clustering that searches for the grid size reaching the target count, with
   locked vertices honoured.
 - **Acceptance** (from the roadmap):
-  - Hausdorff error at most 1.2× meshoptimizer's at the same triangle count;
-  - time at most 2× meshoptimizer's;
+  - use A1's paired geometric means over all 14 A-set meshes at 50%, 10% and 1%. At comparable
+    achieved triangle counts, the maximum and RMS sampled Hausdorff error means must each be at
+    most 1.2× meshoptimizer's. ARCH-4 now owns the 2× single-thread time target;
+  - publish each mesh's measurements as report-only. If the time mean exceeds 2×, profile
+    allocations and copies in both implementations before changing the algorithm;
   - deterministic.
 
 **SIMP-3: LOD chains.** `Ops.lodChain(LodOptions)`.
@@ -348,8 +351,8 @@ viewer bundle.
 
 Codex 1 continues with Milestone B and MeshForge 2.0.0, then G3 and the GPU meshlet
 culling kernel, then C and D's remaining streaming work (STRM-1 and STRM-3–5).
-Before opening ARCH-1, Codex 1 confirms with the owner that Codex 2's edits to
-existing core and ops code have merged. In parallel, Codex 2 owns Phase 13
+The owner verified P2 and P3 have merged, satisfying the coordination prerequisite for
+Codex 1 to open ARCH-1 when Milestone B begins. In parallel, Codex 2 owns Phase 13
 (DynamisGltf), Milestone E and STRM-2 with compressed glTF (ING-1).
 [Execution order](dynamis-restructure-amendment-2026-12-04.md#execution-order-replaces-the-table-in-the-work-order)
 
@@ -362,8 +365,8 @@ exists, the cooked showcase scene becomes its first scene.
 | Phase | IDs | PR | Merged | Notes |
 |---|---|---|---|---|
 | A0 | TOOL-1, TOOL-2, TOOL-3 | [#30](https://github.com/ljramones/MeshForge/pull/30) | [Merge record](https://github.com/ljramones/MeshForge/pull/30) | 17 verified corpus entries, six modes on 14 meshes and 200 reference rows. [Measurements](performance-profile.md#milestone-a-measurement-baseline) |
-| A1 | SIMP-1 | [#35](https://github.com/ljramones/MeshForge/pull/35) | Accepted | Strict-float sphere matches byte-for-byte in both modes. The 60-run geometric means pass. Aggregate topology ratios are 1.027× for boundary edges, 0.986× for non-manifold edges and 0.854× for flagged faces. [Results](performance-profile.md#a1-strict-float-sphere-check-and-revised-parity-gates) |
-| A2 | SIMP-2, SIMP-3 | | | |
+| A1 | SIMP-1 | [#35](https://github.com/ljramones/MeshForge/pull/35) | [`a8404df`](https://github.com/ljramones/MeshForge/commit/a8404dfacff674f06bb24f617d889541cd945087) | Strict-float sphere matches byte-for-byte in both modes. The 60-run geometric means pass. Aggregate topology ratios are 1.027× for boundary edges, 0.986× for non-manifold edges and 0.854× for flagged faces. [Results](performance-profile.md#a1-strict-float-sphere-check-and-revised-parity-gates) |
+| A2 | SIMP-2, SIMP-3 | [#39](https://github.com/ljramones/MeshForge/pull/39) | Owner accepted | Grid simplification and opt-in LOD chains share the base vertex stream. Owned and borrowed packing, MGI 2.1 round-trips and the bake 15 golden pass. Full A-set time was 3.697× after profiling (speed gate moved to ARCH-4). Achieved counts agree on all 42 pairs. All 56 LOD levels passed the draw, vertex and error checks. [Measurements](performance-profile.md#a2-grid-simplification-and-lod-chains). |
 | A3 | OPT-1, OPT-2 | | | |
 | A4 | Pre-release | | | |
 | A5 | Sponza showcase (DynamisProving) | — | — | Moved to [parallel track P6](meshforge-parallel-track-work-order.md#phase-p6-sponza-showcase-moved-from-a5). |

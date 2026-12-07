@@ -16,7 +16,7 @@ import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
 /** Realtime preparation presets. Each preset returns independently editable geometry. */
 public final class Pipelines {
     /** Revision of the preparation and packing algorithms used in cooked asset stamps. */
-    public static final int BAKE_VERSION = 14;
+    public static final int BAKE_VERSION = 15;
 
     private Pipelines() {}
 
@@ -72,6 +72,11 @@ public final class Pipelines {
     /** Import-time preparation, including weld and vertex-cache optimization. */
     public static MeshData realtime(MeshData mesh) {
         return MeshPipeline.run(mesh, realtimeOps(mesh));
+    }
+
+    /** Full preparation with optional detail levels. Trusted-asset shortcuts apply only to the fast preset. */
+    public static MeshData realtime(MeshData mesh, RealtimeOptions options) {
+        return MeshPipeline.run(mesh, select(mesh, options.withLods(REALTIME)));
     }
 
     /** Fast preparation for clean meshes. */

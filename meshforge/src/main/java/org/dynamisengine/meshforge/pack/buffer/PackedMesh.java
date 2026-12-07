@@ -12,6 +12,7 @@ import java.util.List;
  * optional meshlet streams/descriptor metadata.
  */
 public final class PackedMesh implements PackedMeshView {
+    private final List<PackedLodLevel> lodLevels;
     private final VertexLayout layout;
     private final ByteBuffer vertexBuffer;
     private final IndexBufferView indexBuffer;
@@ -78,7 +79,7 @@ public final class PackedMesh implements PackedMeshView {
     ) {
         this(snapshot(vertexBuffer), layout, indexBuffer, submeshes,
             meshlets, meshletDescriptorBuffer == null ? null : snapshot(meshletDescriptorBuffer),
-            meshletDescriptorStrideBytes);
+            meshletDescriptorStrideBytes, List.of());
     }
 
     /**
@@ -89,12 +90,20 @@ public final class PackedMesh implements PackedMeshView {
     public static PackedMesh takeOwnership(VertexLayout layout, ByteBuffer vertices, IndexBufferView indices,
                                           List<SubmeshRange> submeshes, MeshletBufferView meshlets,
                                           ByteBuffer descriptors, int descriptorStride) {
-        return new PackedMesh(vertices, layout, indices, submeshes, meshlets, descriptors, descriptorStride);
+        return takeOwnership(layout, vertices, indices, submeshes, meshlets, descriptors, descriptorStride, List.of());
+    }
+
+    /** Adopts fresh buffers together with immutable lower levels sharing the supplied vertices. */
+    public static PackedMesh takeOwnership(VertexLayout layout, ByteBuffer vertices, IndexBufferView indices,
+                                          List<SubmeshRange> submeshes, MeshletBufferView meshlets,
+                                          ByteBuffer descriptors, int descriptorStride, List<PackedLodLevel> lodLevels) {
+        return new PackedMesh(vertices, layout, indices, submeshes, meshlets, descriptors, descriptorStride, lodLevels);
     }
 
     private PackedMesh(ByteBuffer vertices, VertexLayout layout, IndexBufferView indexBuffer,
                        List<SubmeshRange> submeshes, MeshletBufferView meshlets, ByteBuffer descriptors,
-                       int meshletDescriptorStrideBytes) {
+                       int meshletDescriptorStrideBytes, List<PackedLodLevel> lodLevels) {
+        this.lodLevels = List.copyOf(lodLevels);
         this.layout = layout;
         this.vertexBuffer = vertices.slice().asReadOnlyBuffer().order(vertices.order());
         this.indexBuffer = indexBuffer;
@@ -184,9 +193,18 @@ public final class PackedMesh implements PackedMeshView {
         return indexBuffer == null ? 0 : indexBuffer.indexCount();
     }
 
+    @Override public List<PackedLodLevel> lodLevels() { return lodLevels; }
+
     @Override
     public PackedMesh copy() {
         return this;
+    }
+
+    static PackedMesh snapshotOf(PackedMeshView view) {
+        var indices = view.indexType() == null ? null : new IndexBufferView(view.indexType(), view.indexBytes(), view.indexCount());
+        var descriptors = view.meshletDescriptorBufferOrNull();
+        return takeOwnership(view.layout(), snapshot(view.vertexBuffer()), indices, view.submeshes(), view.meshletsOrNull(),
+            descriptors == null ? null : snapshot(descriptors), view.meshletDescriptorStrideBytes(), view.lodLevels());
     }
 
     private static ByteBuffer snapshot(ByteBuffer source) {

@@ -5,7 +5,7 @@ import java.util.Arrays;
 /** Single-precision face, point, edge and attribute quadrics from meshoptimizer 1.0 (MIT). */
 final class CollapseQuadrics {
     // Symmetric matrix diagonal, xy/xz/yz, linear terms, constant, accumulated weight.
-    private static final int STRIDE = 11, WEIGHT = 10;
+    static final int STRIDE = 11, WEIGHT = 10;
     private final LocalMesh m;
     private final float[] geometry, attributes, gradients;
     private final float[] q = new float[STRIDE], plane = new float[STRIDE];
@@ -53,7 +53,7 @@ final class CollapseQuadrics {
         add(geometry, STRIDE*m.position[v], q, 0, STRIDE);
     }
 
-    private static void add(float[] dst, int target, float[] src, int source, int length) {
+    static void add(float[] dst, int target, float[] src, int source, int length) {
         for (int k = 0; k < length; k++) dst[target+k] += src[source+k];
     }
 
@@ -77,7 +77,10 @@ final class CollapseQuadrics {
     }
 
     private void triangle(float[] out, int a, int b, int c, float weight) {
-        float[] p = m.xyz;
+        triangle(out, m.xyz, a, b, c, weight);
+    }
+
+    static void triangle(float[] out, float[] p, int a, int b, int c, float weight) {
         int i = 3*a, j = 3*b, k = 3*c;
         float x = p[j]-p[i], y = p[j+1]-p[i+1], z = p[j+2]-p[i+2];
         float u = p[k]-p[i], v = p[k+1]-p[i+1], w = p[k+2]-p[i+2];
@@ -156,7 +159,7 @@ final class CollapseQuadrics {
         gradients[i+3] += w;
     }
 
-    private static float evaluate(float[] quad, int i, float x, float y, float z) {
+    static float evaluate(float[] quad, int i, float x, float y, float z) {
         float rx = 2*(quad[i+6]+quad[i+3]*y)+quad[i]*x;
         float ry = 2*(quad[i+7]+quad[i+5]*z)+quad[i+1]*y;
         float rz = 2*(quad[i+8]+quad[i+4]*x)+quad[i+2]*z;

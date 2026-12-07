@@ -17,8 +17,8 @@ class PackedBakeGoldenTest {
     @Test
     void packedObjMatchesBakeVersion() throws Exception {
         Path source = Path.of(getClass().getResource("/meshes/golden-bake.obj").toURI());
-        assertEquals(14, Pipelines.BAKE_VERSION, "record a packed golden for each bake version");
-        assertEquals(0xc0356e37L, packedCrc(source), "packed geometry CRC32C for bake 14");
+        assertEquals(15, Pipelines.BAKE_VERSION, "record a packed golden for each bake version");
+        assertEquals(0xc0356e37L, packedCrc(source), "packed geometry CRC32C for bake 15");
     }
 
     @ParameterizedTest

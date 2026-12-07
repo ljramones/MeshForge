@@ -85,8 +85,8 @@ RevitHouse input is welded with epsilon 1e-6 before either library sees it.
 | Mode | Native operation and output |
 |---|---|
 | simplify | Compare MeshForge and meshoptimizer per material at 50%, 10% and 1%, positions only and with unit weights on every supplied normal and UV0 component. If the output counts differ by more than 2%, retarget the Java call to each native material count. Report both achieved counts and the number of stalled Java ranges. |
-| sloppy | simplifySloppy at the same three targets. |
-| lod | Four successive half-size reductions, with triangle counts, cumulative reported error and sampled distance to the original surface. |
+| sloppy | Compare the two grid simplifiers at 50%, 10% and 1%. Each receives the same draw-local vertices in original ID order. Both outputs map back to LOD 0 for surface measurements. |
+| lod | Compare four successive reductions against fractions of the same fetch-optimized LOD 0. Both paths cache-optimize each draw before the next reduction. Report triangle counts, accumulated per-draw error in model units (maximum over draws), and sampled maximum/RMS Hausdorff distance to LOD 0 relative to its diagonal. |
 | overdraw | Vertex-cache optimization by material, optimizeOverdraw at threshold 1.05, FIFO16 ACMR, vertex fetch, overdraw and directional coverage. |
 | meshlet-order | optimizeMeshlet on 64/124 meshlets, local FIFO16 ACMR and summed box surface area. The original local indices and vertices are restored before every timed run. |
 | spatial | buildMeshletsSpatial with 64 vertices, 32 minimum and 124 maximum triangles, and fill weight 0.5. Reports count, local FIFO16 ACMR and summed box surface area. |
@@ -114,6 +114,25 @@ count (1, 2, 8 and all available cores). It compares the ordered sequence of CRC
 and fails on the first mismatch. The cache probe hashes indices and the actual
 component bytes of every output attribute. Collect reported timings under the shared
 M4 Max benchmark lock.
+
+### A2 scoring and profiling
+
+Pair the two implementations by asset and fraction. Use all 42 pairs for the geometric mean of
+each speed, sampled maximum and sampled RMS ratio. Keep asset-level results with the gate.
+For timing only, pass `-Dsloppy.timingsOnly=true` to the JVM and hold the shared benchmark
+lock. Use `-Dsloppy.qualityOnly=true` in a separate JVM for the seeded surface measurements.
+Both switches use the same draw-local vertices, targets and output buffers. For a diagnostic at a
+single requested fraction, set `-Dsloppy.target=FRACTION`. The default runs all three targets.
+For a separate JIT warmup diagnostic, `-Dsloppy.extraWarmups=N` adds N untimed calls to both
+implementations. Leave it at zero for acceptance.
+
+If the aggregate time exceeds 2×, run a separate JVM with `-Dsloppy.allocations=true`.
+It reports Java thread allocations and bytes requested by the shipped native library's allocator
+for the same draw. Neither count includes caller-provided input and destination buffers.
+Set `-Dsloppy.profileRepeats=N` and enable JFR to collect CPU and allocation samples separately
+from the timing gate. For LOD determinism, run TOOL-2's checker with `-Dlod.verifyOnly=true`.
+The LOD comparison checks each draw against its predecessor, validates stall reasons and
+prints CRC32Cs alongside the surface results.
 
 ### A1 simplifier pass comparison
 
@@ -156,3 +175,16 @@ positions (through `sparse_remap`) in double precision with FP contraction off
 and count nonpositive normal dot products. Keep the simplifier’s own build flags
 for selection. Compare each instrumented native output against the shipped binary;
 the evidence records how many material index hashes match.
+
+Recompute the A2 SIMP-2 gates with
+`python3 tools/benchmarks/meshopt-compare/score-a2.py tools/benchmarks/meshopt-compare/results/a2-sloppy.tsv`.
+
+Run the scorer from the repository root.
+
+```sh
+python3 tools/benchmarks/meshopt-compare/score-a2.py tools/benchmarks/meshopt-compare/results/a2-sloppy.tsv
+```
+
+The table retains both original timing columns for the pre-profile run. Blank distance cells
+identify two empty outputs. The scorer prints the number of defined pairs and exits with
+status 1 when a threshold is exceeded, or 2 when only distance coverage is incomplete.
