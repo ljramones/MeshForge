@@ -16,7 +16,7 @@ import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
 /** Realtime preparation presets. Each preset returns independently editable geometry. */
 public final class Pipelines {
     /** Revision of the preparation and packing algorithms used in cooked asset stamps. */
-    public static final int BAKE_VERSION = 15;
+    public static final int BAKE_VERSION = 16;
 
     private Pipelines() {}
 
