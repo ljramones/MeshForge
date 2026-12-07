@@ -116,7 +116,7 @@ Codex 2 records these in the parallel-track work order's status table.
 | Phase | IDs | Session | PR | Merged | Notes |
 |---|---|---|---|---|---|
 | B1 | ARCH-1 | Codex 1 | [#45](https://github.com/ljramones/MeshForge/pull/45) | See linked merge record | Caller-supplied segment packing from primitive arrays. Bake 16 goldens, allocation check and all performance guards pass. [B1 results](performance-profile.md#b1-caller-supplied-packing) |
-| B2 | ARCH-4 | Codex 1 | [#50](https://github.com/ljramones/MeshForge/pull/50) | Open | Both dragon ratios and TOOL-2 pass. [Measurements](performance-profile.md#b2-single-thread-vertex-cache-and-meshlets) |
+| B2 | ARCH-4 | Codex 1 | [#50](https://github.com/ljramones/MeshForge/pull/50) | Open | Both dragon ratios and TOOL-2 pass. Partition guard under [#52](https://github.com/ljramones/MeshForge/issues/52). [Measurements](performance-profile.md#b2-single-thread-vertex-cache-and-meshlets) |
 | B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | | | |
 | B4 | 2.0.0 | Codex 1 | | | |
 | P7 | OPT-3 | Codex 2 | [#43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | All 14 shadow index buffers and exact remaps match. Large-mesh ratios are 1.318× and 1.525×. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
