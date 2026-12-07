@@ -21,7 +21,7 @@ from roughly 3–5 weeks to 2–3. The track covers:
 1. **Same rules as Milestone A:** its rules 1 and 3–8 apply. Measure against the reference;
    determinism; storage-neutral hot loops; attribution; guard values; format versions.
    [Milestone A rules](meshforge-milestone-a-work-order.md#rules)
-2. **Scope.** MeshForge, DynamisGltf, and Animis for Phase 13 only.
+2. **Scope.** MeshForge, DynamisGltf, Animis for Phase 13 only, and DynamisProving for P6.
    - Animis has uncommitted files the owner wants kept. Don't touch, stage or delete them, and
      list them in the Phase 13 report.
    - DynamisTexture is a separate stream.
@@ -140,8 +140,26 @@ A report covering P1–P4, with:
 - the gates, determinism and corruption-test results;
 - every release with its SHA-256.
 
-Then wait for the next work order. Milestone D's remaining pieces (STRM-1, STRM-3–5) build on
-Milestone C's clusters, so they stay on Codex 1's path.
+Milestone D's remaining pieces (STRM-1, STRM-3–5) build on Milestone C's clusters, so they stay
+on Codex 1's path.
+
+## Phase P6. Sponza showcase (moved from A5)
+
+Build the showcase exactly as [Milestone A's Phase A5](meshforge-milestone-a-work-order.md#phase-a5-showcase-sponza-cooked-by-dynamis-dynamisproving)
+specifies, with these changes:
+- **Why it moved.** It lives in DynamisProving and changes no MeshForge code. Moving it lets
+  Codex 1 go straight from A4 to Milestone B.
+- **Start now.** Develop against MeshForge `main` installed locally.
+  - The viewer's MGI reader adds the `LOD_TABLE` chunk when A2 merges.
+  - Before merging, pin the A4 bundle and the newest DynamisTexture bundle. CI builds from
+    bundles alone.
+- **MeshForge changes.** If the cook needs one, ask Codex 1 first, because it owns the packers,
+  the meshlet code and the comparison tools. Running `meshopt-compare` is fine; changing it isn't.
+- **DynamisTexture.** File gaps for the owner to pass to the DynamisTexture stream. Don't
+  change DynamisTexture.
+- **Waiting on A4.** If only the A4 pin remains, report and wait.
+- **Then stop for review.** The report gives the scorecard, the screenshots, the self-check
+  banner and the determinism hashes. Claude publishes the viewer as a shareable page.
 
 ## Status (Codex 2 updates this table in each phase's pull request)
 
@@ -151,4 +169,5 @@ Milestone C's clusters, so they stay on Codex 1's path.
 | P2 | NRM-1, TAN-1 | [MeshForge #37](https://github.com/ljramones/MeshForge/pull/37) | See linked merge record | Bake 13. Reference parity on the 14 acceptance meshes and three additional fixtures. MirrorTest 15,720/15,720. |
 | P3 | ANIM-1, ANIM-3 | [MeshForge #38](https://github.com/ljramones/MeshForge/pull/38) | See linked merge record | Bake 14. Four influences, exact-sum U8 and float weights. Independent morph ranges and caller-supplied pose envelopes. |
 | P4 | STRM-2, ING-1 | [DynamisGltf #3](https://github.com/ljramones/DynamisGltf/pull/3), [MeshForge #40](https://github.com/ljramones/MeshForge/pull/40) | See linked merge records | [DynamisGltf 1.1.0](https://github.com/ljramones/DynamisGltf/releases/tag/v1.1.0), SHA-256 `be5593b9350f1742f4d933a6c49d1565e22d4cf8a05fc76187db61663d8a4866`. All three compressed glTF imports matched the scalar reference. All six stream throughput rows exceeded 1 GB/s. |
-| P5 | Report | | | |
+| P5 | Report | — | — | Accepted 2026-12-06: the P4 report plus this table. |
+| P6 | Sponza showcase (DynamisProving) | | | |
