@@ -42,7 +42,7 @@ from roughly 3–5 weeks to 2–3. The track covers:
 | **Shared files** | `perf/baseline.csv`, `docs/performance-profile.md` and `NOTICE` only gain rows or sections. Resolve conflicts by keeping both sides. |
 | **Releases** | Only Codex 1 publishes MeshForge releases (A4, B's 2.0.0 and later). Codex 2's MeshForge changes ship in Codex 1's next release. Codex 2 publishes the DynamisGltf releases. |
 | **Loader API** | During Phase 13, MeshForge's public loading API (`MeshLoaders` and the registry) keeps its shape, so the corpus tools and the Sponza showcase work without changes. |
-| **The M4 Max** | Both sessions take the shared benchmark lock, with the bounded wait, for every timing. Never time without it. |
+| **The M4 Max** | Run every timing and any job expected to use more than about four cores for more than about a minute in the foreground through the shared, bounded benchmark-lock wrapper. This includes 16-thread determinism sweeps and corpus-wide hierarchy or meshlet runs. Run normal builds and tests directly. DynamisTexture is adopting the same rule. |
 | **Reports** | Every report starts with the session's name ("Codex 1" or "Codex 2") and its current phase. |
 
 ## Phase P1. DynamisGltf (restructure Phase 13)

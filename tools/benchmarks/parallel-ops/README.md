@@ -5,14 +5,16 @@ The two tangent rows use smooth normals and an XY projection for missing UVs. Ev
 operation reads a fresh copy of its input. The fingerprint includes the TOOL-2 CRC of
 indices and attribute words, the draw ranges and the weld remap when present.
 
-Use JDK 25 and the project’s pinned dependencies. From the repository root, prepare
-the classpath and run three checks at each of 1, 2, 8 and all available processors.
+Use JDK 25 and the project’s pinned dependencies. Set `lock_wrapper` to the host’s
+shared bounded benchmark-lock wrapper. From the repository root, prepare the classpath,
+then run the full determinism sweep in the foreground through the wrapper. The sweep
+checks each of 1, 2, 8 and all available processors three times.
 
 ```sh
 tool=tools/benchmarks/parallel-ops/run.sh
 scratch=$(mktemp -d)
 "$tool" prepare "$scratch"
-python3 tools/benchmarks/meshopt-compare/determinism.py -- "$tool" check "$scratch"
+"$lock_wrapper" python3 tools/benchmarks/meshopt-compare/determinism.py -- "$tool" check "$scratch"
 ```
 
 For timings, invoke the command below through the shared bounded benchmark lock on
