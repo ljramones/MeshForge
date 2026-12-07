@@ -836,3 +836,52 @@ Both implementations ran 150 untimed calls before seven timed calls in each fres
 | Exact remap, cow / Suzanne / teapot | 3.304× (3) | — |
 
 All 42 sloppy simplifier pairs reproduced the recorded triangle counts. The shadow indices and exact remaps matched native output entry by entry and matched all 28 B1 fingerprints.
+
+## P8 parallel weld, normals and tangents
+
+The baseline dragon has 249,882 triangles. Weld uses a position tolerance of 1e-6.
+The normal rows use 60° area weighting and 180° area-angle weighting. Tangent inputs
+use smooth normals and XY UVs generated before timing. The scalar control uses one
+active processor and one common-pool worker. The 8- and 16-processor runs set both
+values to the indicated count. All runs use Temurin 25.0.4+7 on the M4 Max.
+
+Every index and attribute fingerprint, draw range and weld remap matched the pre-P8
+dragon result and repeated in three fresh JVMs at each of 1, 2, 8 and 16 processors.
+The six CRC32Cs in operation order were `aabf5474` (tolerance weld), `5310a43f`
+(exact weld), `f5a13448` (crease normals), `1b8a6224` (smooth normals), `7b53bddc`
+(MikkTSpace) and `fb70bbaa` (Lengyel). [Reproduction](../tools/benchmarks/parallel-ops/README.md)
+
+Independent vertex passes start at 16,384 vertices and use blocks of 8,192.
+Face passes start at 16,384 triangles and split each draw into at most 8,192
+triangles per region. Normal accumulation assigns a shared position to its
+first draw region. A single draw uses 16,384-position ranges. Each position
+receives faces in source order. The single-worker path delivers corners directly to
+the same owners. Group claims, weld survivors and split numbering keep source order
+across draw boundaries.
+
+The timings below are medians of seven measured calls after three warm-ups at kernel commit `413d2cf`.
+
+| Operation | 1 processor (ms) | 8 processors (ms) | 16 processors (ms) | Speed-up at 8 | Speed-up at 16 |
+|---|---:|---:|---:|---:|---:|
+| Tolerance weld | 2.292 | 3.047 | 2.679 | 0.75× | 0.86× |
+| Exact weld | 3.317 | 3.417 | 4.173 | 0.97× | 0.79× |
+| Crease normals | 9.134 | 4.639 | 6.805 | 1.97× | 1.34× |
+| Smooth area-angle normals | 14.571 | 5.564 | 5.534 | 2.62× | 2.63× |
+| MikkTSpace | 72.716 | 36.209 | 33.519 | 2.01× | 2.17× |
+| Lengyel tangents | 6.922 | 4.682 | 3.741 | 1.48× | 1.85× |
+
+### One-processor guard control
+
+The published normals guards predate P8. The original implementation selects its
+number of crease-normal workers using the JVM's available processor count. A locked
+control on `1907204` with one active processor, two JMH forks, five warm-ups and ten
+measurement iterations per fork gave these times. The B1, P11 and P12 merges retained
+the control's normal-generation code and all five published limits.
+
+| Fixture and operation | Pre-P8, one processor (ms/op) | Published upper limit (ms/op) |
+|---|---:|---:|
+| 256 × 256 grid, area | 1.9885 | 1.4157 |
+| 256 × 256 grid, angle | 3.7816 | 1.8906 |
+| 256 × 256 grid, area-angle | 3.6630 | 1.9573 |
+| Stanford bunny, 60° | 1.5017 | 1.3944 |
+| Baseline dragon, 60° | 5.9520 | 4.5420 |
