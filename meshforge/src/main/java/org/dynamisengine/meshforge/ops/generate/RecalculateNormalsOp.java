@@ -53,9 +53,11 @@ public final class RecalculateNormalsOp implements MeshOp {
     private MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count, Executor executor) {
         double[] sums = new double[Math.multiplyExact(3, shadow.length)];
         boolean[] used = new boolean[shadow.length];
-        var owners = new VertexFaceRanges.Owners(mesh, shadow);
+        // Area weights need only a cross product. Streaming the sums avoids routing whole
+        // triangles to several owners; normalize their independent positions in parallel.
+        var owners = weighting == NormalWeighting.AREA ? null : new VertexFaceRanges.Owners(mesh, shadow);
         var draws = MeshRegions.faces(mesh);
-        if (owners.count == 1 || MeshRegions.singleWorker(executor)) {
+        if (owners == null || owners.count == 1 || MeshRegions.singleWorker(executor)) {
             for (int r = 0; r < draws.count(); r++)
                 sumFaces(points, stride, shadow, indices, sums, used, null, draws.start(r), draws.end(r), -1, owners);
         } else {
@@ -64,13 +66,31 @@ public final class RecalculateNormalsOp implements MeshOp {
                 sumFaces(points, stride, shadow, indices, sums, used, incident.faces(r), 0, incident.sizes[r], r, owners));
         }
         var normals = normals(mesh);
-        for (int i = 0; i < shadow.length; i++) {
-            int p = 3*shadow[i];
-            if (shadow[i] == i) normalize(sums, p);
-            if (used[i]) normals.set3f(i, (float)sums[p], (float)sums[p+1], (float)sums[p+2]);
-            else normals.set3f(i, 0, 1, 0);
+        int blocks = MeshRegions.vertexBlocks(shadow.length);
+        if (weighting == NormalWeighting.AREA && blocks > 1) {
+            MeshRegions.run(executor, blocks, r -> {
+                int start = r * MeshRegions.BLOCK;
+                int end = start + Math.min(MeshRegions.BLOCK, shadow.length - start);
+                for (int v = start; v < end; v++) if (shadow[v] == v) normalize(sums, 3 * v);
+            });
+            MeshRegions.run(executor, blocks, r -> {
+                int start = r * MeshRegions.BLOCK;
+                int end = start + Math.min(MeshRegions.BLOCK, shadow.length - start);
+                for (int v = start; v < end; v++) writeNormal(normals, v, sums, 3 * shadow[v], used[v]);
+            });
+        } else {
+            for (int v = 0; v < shadow.length; v++) {
+                int p = 3 * shadow[v];
+                if (shadow[v] == v) normalize(sums, p);
+                writeNormal(normals, v, sums, p, used[v]);
+            }
         }
         return mesh;
+    }
+
+    private static void writeNormal(VertexAttributeView normals, int v, double[] sums, int p, boolean used) {
+        if (used) normals.set3f(v, (float) sums[p], (float) sums[p + 1], (float) sums[p + 2]);
+        else normals.set3f(v, 0, 1, 0);
     }
 
     private void sumFaces(float[] points, int stride, int[] shadow, int[] indices, double[] sums,
@@ -84,17 +104,18 @@ public final class RecalculateNormalsOp implements MeshOp {
             double vx = (double)points[c]-points[a], vy = (double)points[c+1]-points[a+1], vz = (double)points[c+2]-points[a+2];
             double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
             if (x == 0 && y == 0 && z == 0) continue;
-            boolean ownA = region < 0 || owners.region(shadow[va]) == region;
-            boolean ownB = region < 0 || owners.region(shadow[vb]) == region;
-            boolean ownC = region < 0 || owners.region(shadow[vc]) == region;
-            if (ownA) used[va] = true;
-            if (ownB) used[vb] = true;
-            if (ownC) used[vc] = true;
             if (weighting == NormalWeighting.AREA) {
-                if (ownA) accumulate(sums, 3*shadow[va], x,y,z);
-                if (ownB) accumulate(sums, 3*shadow[vb], x,y,z);
-                if (ownC) accumulate(sums, 3*shadow[vc], x,y,z);
+                used[va] = used[vb] = used[vc] = true;
+                accumulate(sums, 3*shadow[va], x,y,z);
+                accumulate(sums, 3*shadow[vb], x,y,z);
+                accumulate(sums, 3*shadow[vc], x,y,z);
             } else {
+                boolean ownA = region < 0 || owners.region(shadow[va]) == region;
+                boolean ownB = region < 0 || owners.region(shadow[vb]) == region;
+                boolean ownC = region < 0 || owners.region(shadow[vc]) == region;
+                if (ownA) used[va] = true;
+                if (ownB) used[vb] = true;
+                if (ownC) used[vc] = true;
                 double length = Math.sqrt(x*x + y*y + z*z);
                 double dot = ux*vx + uy*vy + uz*vz;
                 double sa = weighting.cornerScale(length, dot);
