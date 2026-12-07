@@ -162,8 +162,8 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
 - **Reference:** `simplifySloppy`.
 - **Acceptance:** over the full A set at 50%, 10% and 1%, use the geometric means of paired
   MeshForge/meshoptimizer ratios. Both sampled maximum and RMS Hausdorff means are at most
-  1.2× at comparable triangle counts. Single-thread time is at most 2×. Per-mesh figures are
-  report-only.
+  1.2× at comparable triangle counts. ARCH-4 owns the 2× single-thread speed gate.
+  Individual mesh results are report-only.
 
 **SIMP-3: LOD chains.**
 - `Ops.lodChain(ratios…)` produces LODs that keep their material ranges, with the error of each
@@ -222,13 +222,20 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
 - **Acceptance:**
   - vertex-cache optimization and meshlet building each take at most 2× meshoptimizer's single-thread time on the baseline dragon,
     measured in the same `meshopt-compare` run.
-  - track the simplifier outliers from the A1 acceptance run in the same single-thread comparison:
+  - track the A1 simplifier outliers and the A2 sloppy simplifier in the same single-thread comparison.
 
-    | Simplifier fixture at 50% | Mode | MeshForge / meshoptimizer (ms) | A1 ratio |
+    | Fixture and targets | Simplifier mode | MeshForge / meshoptimizer (ms) | Ratio |
     |---|---|---:|---:|
-    | Suzanne | Positions only | 0.152 / 0.059 | 2.58× |
-    | Million-triangle sphere | Positions only | 354.322 / 145.614 | 2.43× |
-    | Million-triangle sphere | Normals and UV0 | 524.189 / 217.788 | 2.41× |
+    | Suzanne at 50% | Positions only | 0.152 / 0.059 | 2.58× |
+    | Million-triangle sphere at 50% | Positions only | 354.322 / 145.614 | 2.43× |
+    | Million-triangle sphere at 50% | Normals and UV0 | 524.189 / 217.788 | 2.41× |
+    | Full Stanford dragon, 50%, 10% and 1% | Sloppy | 312.693 / 125.827 | 2.485× |
+    | 16 asset/target pairs with meshoptimizer time >5 ms | Sloppy | 71.131 / 27.573 | 2.58× |
+
+    The sloppy rows use geometric means of paired timings. The 2× gate covers the full
+    A set. JVM warm-up accounts for most of the small-mesh gap. At the 50% target,
+    150 additional warm-ups reduced Suzanne's ratio from 32.0× to 7.7× and Cow's
+    from 11.0× to 2.8×. [A2 measurements](performance-profile.md#a2-grid-simplification-and-lod-chains)
 
   - every Part 2 guard value holds.
 

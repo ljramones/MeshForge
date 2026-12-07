@@ -75,6 +75,7 @@ class MgiPackedMeshCodecTest {
             var cooked = MgiPackedMeshCodec.write(borrowed, bounds);
             var file = new MgiReader().read(cooked);
             assertEquals(MgiVersion.V2_1, file.header().version());
+            assertEquals(file.header().version(), MgiConstants.MAX_SUPPORTED_VERSION);
             assertTrue(file.chunks().stream().anyMatch(chunk -> chunk.type() == 0x1200));
             RuntimeMeshPacker.packInto(base, spec, workspace);
             assertTrue(borrowed.lodLevels().isEmpty());

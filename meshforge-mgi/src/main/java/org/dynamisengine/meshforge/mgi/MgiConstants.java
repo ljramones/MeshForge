@@ -11,7 +11,7 @@ public final class MgiConstants {
     public static final int FLAG_LITTLE_ENDIAN = 1 << 0;
 
     public static final MgiVersion MIN_SUPPORTED_VERSION = MgiVersion.V1_0;
-    public static final MgiVersion MAX_SUPPORTED_VERSION = MgiVersion.V2_0;
+    public static final MgiVersion MAX_SUPPORTED_VERSION = MgiVersion.V2_1;
 
     private MgiConstants() {
     }

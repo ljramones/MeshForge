@@ -453,7 +453,7 @@ destination and target. The time column is the median of seven calls after three
 warmups under the shared benchmark lock. Surface scoring runs separately.
 
 Across all 42 pairs, the geometric-mean time ratio fell from 4.410488×
-(`b2297fe`) to 3.697253× (`2df1e96`). The speed gate is 2×. Across paired runs, Java time fell 15.2% and native time rose 1.2%.
+(`b2297fe`) to 3.697253× (`2df1e96`). ARCH-4 now owns the 2× speed gate. Across paired runs, Java time fell 15.2% and native time rose 1.2%.
 The full Stanford dragon measured 2.485× across its three targets, and Suzanne
 measured 24.538×. Each pair contributes equally to the gate.
 [All paired counts, times, distances and fingerprints](../tools/benchmarks/meshopt-compare/results/a2-sloppy.tsv)
