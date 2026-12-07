@@ -103,7 +103,7 @@ Codex 2 records these in the parallel-track work order's status table.
 - **Merge:** before B1 opens.
 
 **P8. ARCH-2 for weld, normals and tangents.** Started from main alongside the packer-only B1. Merge after P11 and P12.
-- Same threading and region rules as B3.
+- Same threading and region rules as B3. P8 and B3 share one executor runner in `ops/parallel` and one `MeshContext(Executor)` constructor. The second phase to merge adopts them at rebase. P8 also switches P12 hierarchy groups to the shared runner.
 - **Acceptance:**
   - identical CRCs at 1, 2, 8 and all threads;
   - golden bake CRCs unchanged;
