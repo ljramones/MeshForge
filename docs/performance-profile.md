@@ -873,4 +873,4 @@ The A1 surface and topology checks covered all 14 meshes at 50%, 10% and 1%. Nin
 | New non-manifold edges, Java / native | 170 / 572 | 8,795 / 9,303 | 1.10× |
 | Flagged surviving faces, Java / native | 62 / 163 | 714 / 918 | 1.10× |
 
-The baseline XYZRGB dragon and ABeautifulGame (49 material draws) also matched B2 byte for byte for simplified geometry, cache ordering, clustered geometry and packed meshlet streams. ABeautifulGame exceeds the scheduling threshold in total while each of its draws stays below the region threshold.
+The baseline XYZRGB dragon and ABeautifulGame (49 material draws) also reproduced B2’s four fingerprints for simplified geometry, cache ordering, clustered geometry and packed meshlet streams. ABeautifulGame exceeds the scheduling threshold in total while each of its draws stays below the region threshold.

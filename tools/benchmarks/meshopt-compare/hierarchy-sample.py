@@ -1,4 +1,4 @@
-"""Run one P12 corpus sample in fresh JVMs. Wrap timed invocations in the shared benchmark lock."""
+"""Run one P12 corpus sample in fresh JVMs. Run the corpus controller in the foreground under the shared benchmark lock."""
 import argparse
 import os
 from pathlib import Path
