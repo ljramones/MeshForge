@@ -22,7 +22,7 @@ package org.dynamisengine.meshforge.ops.generate;
 
 import java.util.Arrays;
 import java.util.concurrent.Executor;
-import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 

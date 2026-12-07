@@ -11,7 +11,7 @@ import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 import java.util.Arrays;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
-import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 
 /** Builds a tangent frame per vertex, splitting shared vertices at changes of handedness. */
 public final class RecalculateTangentsOp implements MeshOp {
@@ -29,6 +29,8 @@ public final class RecalculateTangentsOp implements MeshOp {
         // A valid face can have a derivative larger than Float.MAX_VALUE when its U span is tiny.
         private double[] sums = new double[0];
         private byte[] signs = new byte[0];
+        private double[] faceDirections = new double[0];
+        private byte[] cornerSigns = new byte[0];
         private int[] duplicates;
         private int[] originals;
         private int[] remapped;
@@ -117,37 +119,32 @@ public final class RecalculateTangentsOp implements MeshOp {
         work.begin(mesh.vertexCount());
         int[] indices = mesh.indicesOrNull();
         int corners = indices == null ? mesh.vertexCount() : indices.length;
-        for (int corner = 0; corner + 2 < corners; corner += 3) {
-            int a = indices == null ? corner : indices[corner];
-            int b = indices == null ? corner + 1 : indices[corner + 1];
-            int c = indices == null ? corner + 2 : indices[corner + 2];
-            int uvA = a * uvWidth, uvB = b * uvWidth, uvC = c * uvWidth;
-            double s1 = (double) uv[uvB] - uv[uvA], s2 = (double) uv[uvC] - uv[uvA];
-            double t1 = (double) uv[uvB + 1] - uv[uvA + 1], t2 = (double) uv[uvC + 1] - uv[uvA + 1];
-            double det = s1 * t2 - s2 * t1;
-            double uvScale = Math.max(Math.abs(s1), Math.abs(s2)) * Math.max(Math.abs(t1), Math.abs(t2));
-            if (Math.abs(det) <= UV_RELATIVE_EPSILON * uvScale) continue;
-
-            int posA = a * positionWidth, posB = b * positionWidth, posC = c * positionWidth;
-            double x1 = (double) pos[posB] - pos[posA], x2 = (double) pos[posC] - pos[posA];
-            double y1 = (double) pos[posB + 1] - pos[posA + 1], y2 = (double) pos[posC + 1] - pos[posA + 1];
-            double z1 = (double) pos[posB + 2] - pos[posA + 2], z2 = (double) pos[posC + 2] - pos[posA + 2];
-            double inverse = 1.0 / det;
-            double tx = (t2 * x1 - t1 * x2) * inverse;
-            double ty = (t2 * y1 - t1 * y2) * inverse;
-            double tz = (t2 * z1 - t1 * z2) * inverse;
-
-            // The geometric normal and UV determinant classify each corner even with reversed winding.
-            double fx = y1 * z2 - z1 * y2, fy = z1 * x2 - x1 * z2, fz = x1 * y2 - y1 * x2;
-            byte signA = handedness(normals, a * normalWidth, fx, fy, fz, det);
-            byte signB = uniformNormal ? signA : handedness(normals, b * normalWidth, fx, fy, fz, det);
-            byte signC = uniformNormal ? signA : handedness(normals, c * normalWidth, fx, fy, fz, det);
-            a = work.vertexFor(a, signA, indices, corner);
-            b = work.vertexFor(b, signB, indices, corner + 1);
-            c = work.vertexFor(c, signC, indices, corner + 2);
-            accumulate(work.sums, a, tx, ty, tz);
-            accumulate(work.sums, b, tx, ty, tz);
-            accumulate(work.sums, c, tx, ty, tz);
+        var regions = MeshRegions.faces(mesh);
+        // Uniform normals require only one handedness classification per face.
+        // Stream that inexpensive case directly into the ordered accumulator.
+        boolean stage = !uniformNormal && regions.count() > 1;
+        if (stage && work.faceDirections.length < corners) {
+            work.faceDirections = new double[corners];
+            work.cornerSigns = new byte[corners];
+        }
+        float[] coordinates = uv;
+        if (!stage) {
+            directions(work, indices, pos, positionWidth, normals, normalWidth, coordinates, uvWidth,
+                uniformNormal, 0, corners - corners % 3, false);
+        } else {
+            MeshRegions.run(executor, regions.count(), r -> directions(work, indices, pos, positionWidth,
+                normals, normalWidth, coordinates, uvWidth, false, regions.start(r) * 3,
+                regions.end(r) * 3, true));
+            // Handedness splits and floating-point sums are numbered in original corner order.
+            for (int corner = 0; corner + 2 < corners; corner += 3) {
+                if (work.cornerSigns[corner] == 2) continue;
+                int a = indices == null ? corner : indices[corner];
+                int b = indices == null ? corner + 1 : indices[corner + 1];
+                int c = indices == null ? corner + 2 : indices[corner + 2];
+                sumFace(work, indices, corner, a, b, c, work.cornerSigns[corner], work.cornerSigns[corner + 1],
+                    work.cornerSigns[corner + 2], work.faceDirections[corner], work.faceDirections[corner + 1],
+                    work.faceDirections[corner + 2]);
+            }
         }
 
         if (work.splitCount > 0) {
@@ -171,6 +168,60 @@ public final class RecalculateTangentsOp implements MeshOp {
             }
         });
         return mesh;
+    }
+
+    private static void directions(Workspace work, int[] indices, float[] pos, int positionWidth,
+                                   float[] normals, int normalWidth, float[] uv, int uvWidth,
+                                   boolean uniformNormal, int start, int end, boolean stage) {
+        for (int corner = start; corner < end; corner += 3) {
+            int a = indices == null ? corner : indices[corner];
+            int b = indices == null ? corner + 1 : indices[corner + 1];
+            int c = indices == null ? corner + 2 : indices[corner + 2];
+            int uvA = a * uvWidth, uvB = b * uvWidth, uvC = c * uvWidth;
+            double s1 = (double) uv[uvB] - uv[uvA], s2 = (double) uv[uvC] - uv[uvA];
+            double t1 = (double) uv[uvB + 1] - uv[uvA + 1], t2 = (double) uv[uvC + 1] - uv[uvA + 1];
+            double det = s1 * t2 - s2 * t1;
+            double uvScale = Math.max(Math.abs(s1), Math.abs(s2)) * Math.max(Math.abs(t1), Math.abs(t2));
+            if (Math.abs(det) <= UV_RELATIVE_EPSILON * uvScale) {
+                if (stage) work.cornerSigns[corner] = 2;
+                continue;
+            }
+
+            int posA = a * positionWidth, posB = b * positionWidth, posC = c * positionWidth;
+            double x1 = (double) pos[posB] - pos[posA], x2 = (double) pos[posC] - pos[posA];
+            double y1 = (double) pos[posB + 1] - pos[posA + 1], y2 = (double) pos[posC + 1] - pos[posA + 1];
+            double z1 = (double) pos[posB + 2] - pos[posA + 2], z2 = (double) pos[posC + 2] - pos[posA + 2];
+            double inverse = 1.0 / det;
+            double tx = (t2 * x1 - t1 * x2) * inverse;
+            double ty = (t2 * y1 - t1 * y2) * inverse;
+            double tz = (t2 * z1 - t1 * z2) * inverse;
+
+            // The geometric normal and UV determinant classify each corner even with reversed winding.
+            double fx = y1 * z2 - z1 * y2, fy = z1 * x2 - x1 * z2, fz = x1 * y2 - y1 * x2;
+            byte signA = handedness(normals, a * normalWidth, fx, fy, fz, det);
+            byte signB = uniformNormal ? signA : handedness(normals, b * normalWidth, fx, fy, fz, det);
+            byte signC = uniformNormal ? signA : handedness(normals, c * normalWidth, fx, fy, fz, det);
+            if (stage) {
+                work.faceDirections[corner] = tx;
+                work.faceDirections[corner + 1] = ty;
+                work.faceDirections[corner + 2] = tz;
+                work.cornerSigns[corner] = signA;
+                work.cornerSigns[corner + 1] = signB;
+                work.cornerSigns[corner + 2] = signC;
+            } else {
+                sumFace(work, indices, corner, a, b, c, signA, signB, signC, tx, ty, tz);
+            }
+        }
+    }
+
+    private static void sumFace(Workspace work, int[] indices, int corner, int a, int b, int c,
+                                byte signA, byte signB, byte signC, double tx, double ty, double tz) {
+        a = work.vertexFor(a, signA, indices, corner);
+        b = work.vertexFor(b, signB, indices, corner + 1);
+        c = work.vertexFor(c, signC, indices, corner + 2);
+        accumulate(work.sums, a, tx, ty, tz);
+        accumulate(work.sums, b, tx, ty, tz);
+        accumulate(work.sums, c, tx, ty, tz);
     }
 
     private static boolean hasUniformNormal(float[] normals, int width) {

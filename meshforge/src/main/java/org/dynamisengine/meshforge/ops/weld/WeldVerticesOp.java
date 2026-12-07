@@ -9,7 +9,7 @@ import org.dynamisengine.meshforge.ops.optimize.CompactVerticesOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
-import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -97,12 +97,12 @@ public final class WeldVerticesOp implements MeshOp {
         if (blocks == 1) {
             for (int v = 0; v < vertexCount; v++) {
                 representative[v] = grid.firstMatch(v, null, false);
-                if (representative[v] == v) grid.insert(v);
+                if (representative[v] == v) grid.insert(v, false);
             }
         } else {
             // Immutable cell lists, ascending by source ID. Find the first possible representative
             // independently, then resolve only non-transitive chains in source order.
-            for (int v = vertexCount - 1; v >= 0; v--) grid.insert(v);
+            for (int v = vertexCount - 1; v >= 0; v--) grid.insert(v, true);
             MeshRegions.run(context.executor(), blocks, r -> {
                 int start = r * MeshRegions.BLOCK;
                 int end = start + Math.min(MeshRegions.BLOCK, vertexCount - start);
@@ -139,9 +139,11 @@ public final class WeldVerticesOp implements MeshOp {
             }
         }
         int[] remapped = new int[indices.length];
-        for (int i = 0; i < indices.length; i++) {
-            remapped[i] = oldToNew[representative[indices[i]]];
-        }
+        var draws = MeshRegions.faces(mesh);
+        MeshRegions.run(context.executor(), draws.count(), r -> {
+            int end = r + 1 == draws.count() ? indices.length : 3 * draws.end(r);
+            for (int i = 3 * draws.start(r); i < end; i++) remapped[i] = oldToNew[representative[indices[i]]];
+        });
         MeshData compacted = CompactVerticesOp.reorderAndCompact(mesh, remapped, oldToNew, kept);
         compacted.setBounds(null);
         for (int vertex = 0; vertex < vertexCount; vertex++) {
@@ -186,6 +188,8 @@ public final class WeldVerticesOp implements MeshOp {
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
                 return vertex;
             }
+            if (sorted && work.interiorSlot[vertex] >= 0)
+                return scan(vertex, work.interiorSlot[vertex], x, y, z, vertex, survivors, true);
             int best = vertex;
             int endX = cell(x + epsilon), endY = cell(y + epsilon), endZ = cell(z + epsilon);
             int startY = cell(y - epsilon), startZ = cell(z - epsilon);
@@ -193,28 +197,43 @@ public final class WeldVerticesOp implements MeshOp {
                 for (int iy = startY; iy <= endY; iy++) {
                     for (int iz = startZ; iz <= endZ; iz++) {
                         int slot = slot(key(ix, iy, iz));
-                        for (int link = work.head[slot]; link != 0; link = work.next[link - 1]) {
-                            int other = link - 1;
-                            if (sorted && other >= best) break;
-                            if (other >= best || survivors != null && survivors[other] != other) continue;
-                            int q = other * posComps;
-                            double dx = x - pos[q], dy = y - pos[q + 1], dz = z - pos[q + 2];
-                            if (dx * dx + dy * dy + dz * dz <= epsilonSquared && (seams == null || seams.match(vertex, other))) {
-                                best = other;
-                            }
-                        }
+                        best = scan(vertex, slot, x, y, z, best, survivors, sorted);
                     }
                 }
             }
             return best;
         }
 
-        void insert(int vertex) {
+        private int scan(int vertex, int slot, double x, double y, double z, int best,
+                         int[] survivors, boolean sorted) {
+            for (int link = work.head[slot]; link != 0; link = work.next[link - 1]) {
+                int other = link - 1;
+                if (sorted && other >= best) break;
+                if (other >= best || survivors != null && survivors[other] != other) continue;
+                int q = other * posComps;
+                double dx = x - pos[q], dy = y - pos[q + 1], dz = z - pos[q + 2];
+                if (dx * dx + dy * dy + dz * dz <= epsilonSquared && (seams == null || seams.match(vertex, other))) {
+                    best = other;
+                }
+            }
+            return best;
+        }
+
+        void insert(int vertex, boolean trackInterior) {
             int p = vertex * posComps;
             double x = pos[p], y = pos[p + 1], z = pos[p + 2];
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
-            long key = key(cell(x), cell(y), cell(z));
+            double gx = x * scale, gy = y * scale, gz = z * scale;
+            int ix = (int) Math.floor(gx + 0.5), iy = (int) Math.floor(gy + 0.5), iz = (int) Math.floor(gz + 0.5);
+            long key = key(ix, iy, iz);
             int slot = slot(key);
+            if (trackInterior) {
+                // Normalized coordinates are bounded by 2^19. Allow two ulps at 2^20
+                // for the position and epsilon multiplications before skipping adjacent cells.
+                double margin = 0.5 - epsilon * scale - 2 * Math.ulp(0x1p20);
+                work.interiorSlot[vertex] = Math.abs(gx - ix) < margin && Math.abs(gy - iy) < margin
+                    && Math.abs(gz - iz) < margin ? slot : -1;
+            }
             work.keys[slot] = key;
             work.next[vertex] = work.head[slot];
             work.head[slot] = vertex + 1;
@@ -351,14 +370,17 @@ public final class WeldVerticesOp implements MeshOp {
     private static final class WeldWorkBuffers {
         long[] keys;
         int[] head;
-        int[] next;
+        int[] next, interiorSlot;
 
         void ensure(int vertices, int slots) {
             if (keys == null || keys.length < slots) {
                 keys = new long[slots];
                 head = new int[slots];
             }
-            if (next == null || next.length < vertices) next = new int[vertices];
+            if (next == null || next.length < vertices) {
+                next = new int[vertices];
+                interiorSlot = new int[vertices];
+            }
         }
     }
 }

@@ -5,7 +5,7 @@ import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import java.util.concurrent.Executor;
-import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
@@ -53,13 +53,13 @@ public final class RecalculateNormalsOp implements MeshOp {
     private MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count, Executor executor) {
         double[] sums = new double[Math.multiplyExact(3, shadow.length)];
         boolean[] used = new boolean[shadow.length];
-        int blocks = MeshRegions.vertexBlocks(shadow.length);
-        if (blocks == 1) {
-            sumFaces(points, stride, shadow, indices, sums, used, null, count / 3, -1);
+        var owners = new VertexFaceRanges.Owners(mesh, shadow);
+        if (owners.count == 1) {
+            sumFaces(points, stride, shadow, indices, sums, used, null, count / 3, -1, owners);
         } else {
-            var incident = new VertexFaceRanges(shadow, indices, count, blocks);
-            MeshRegions.run(executor, blocks, r ->
-                sumFaces(points, stride, shadow, indices, sums, used, incident.faces(r), incident.sizes[r], r));
+            var incident = new VertexFaceRanges(shadow, indices, count, owners);
+            MeshRegions.run(executor, owners.count, r ->
+                sumFaces(points, stride, shadow, indices, sums, used, incident.faces(r), incident.sizes[r], r, owners));
         }
         var normals = normals(mesh);
         for (int i = 0; i < shadow.length; i++) {
@@ -72,7 +72,7 @@ public final class RecalculateNormalsOp implements MeshOp {
     }
 
     private void sumFaces(float[] points, int stride, int[] shadow, int[] indices, double[] sums,
-                          boolean[] used, int[] faces, int faceCount, int region) {
+                          boolean[] used, int[] faces, int faceCount, int region, VertexFaceRanges.Owners owners) {
         for (int f = 0; f < faceCount; f++) {
             int i = faces == null ? 3 * f : faces[f];
             int va = indices == null ? i : indices[i], vb = indices == null ? i+1 : indices[i+1],
@@ -82,9 +82,9 @@ public final class RecalculateNormalsOp implements MeshOp {
             double vx = (double)points[c]-points[a], vy = (double)points[c+1]-points[a+1], vz = (double)points[c+2]-points[a+2];
             double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
             if (x == 0 && y == 0 && z == 0) continue;
-            boolean ownA = region < 0 || shadow[va] / MeshRegions.BLOCK == region;
-            boolean ownB = region < 0 || shadow[vb] / MeshRegions.BLOCK == region;
-            boolean ownC = region < 0 || shadow[vc] / MeshRegions.BLOCK == region;
+            boolean ownA = region < 0 || owners.region(shadow[va]) == region;
+            boolean ownB = region < 0 || owners.region(shadow[vb]) == region;
+            boolean ownC = region < 0 || owners.region(shadow[vc]) == region;
             if (ownA) used[va] = true;
             if (ownB) used[vb] = true;
             if (ownC) used[vc] = true;

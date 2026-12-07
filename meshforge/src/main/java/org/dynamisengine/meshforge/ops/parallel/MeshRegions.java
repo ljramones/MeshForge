@@ -1,4 +1,4 @@
-package org.dynamisengine.meshforge.ops.pipeline;
+package org.dynamisengine.meshforge.ops.parallel;
 
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
@@ -55,8 +55,16 @@ public final class MeshRegions {
 
     /** Joins every submitted task before returning, including when a task fails. */
     public static void run(Executor executor, int count, IntConsumer job) {
-        if (count <= 1 || executor instanceof ForkJoinPool pool && pool.getParallelism() == 1) {
+        if (count <= 1) {
             for (int i = 0; i < count; i++) job.accept(i);
+            return;
+        }
+        if (executor instanceof ForkJoinPool pool && pool.getParallelism() == 1) {
+            Runnable serial = () -> {
+                for (int i = 0; i < count; i++) job.accept(i);
+            };
+            if (pool == ForkJoinPool.commonPool() || java.util.concurrent.ForkJoinTask.getPool() == pool) serial.run();
+            else pool.submit(serial).join();
             return;
         }
         Runnable[] joins = new Runnable[count];

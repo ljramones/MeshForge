@@ -4,7 +4,7 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.ops.optimize.CompactVerticesOp;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
-import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 
 /** Welds bit-identical attribute and morph rows in first-reference order. */
 public final class ExactWeldOp implements MeshOp {

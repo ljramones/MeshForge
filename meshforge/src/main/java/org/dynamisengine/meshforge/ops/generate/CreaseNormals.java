@@ -2,43 +2,41 @@ package org.dynamisengine.meshforge.ops.generate;
 
 import java.util.Arrays;
 import java.util.concurrent.Executor;
-import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 
 /** Positions in different ranges are independent. Within a position, visit faces in source order. */
 final class CreaseNormals {
     final float[] positions;
-    final int stride, shift, cornerCount;
-    final int[] shadow, indices, heads, firstGroup, splitHeads, remapped;
+    final int stride, cornerCount;
+    final int[] shadow, indices, heads, firstGroup;
+    final VertexFaceRanges.Owners owners;
+    private int[] remapped, splitHeads;
     final double threshold;
     final NormalWeighting weighting;
     final Range[] ranges;
 
     static MeshData generate(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices,
                              int count, double threshold, NormalWeighting weighting, Executor executor) {
-        var pass = new CreaseNormals(points, stride, shadow, indices, count, threshold, weighting);
+        var pass = new CreaseNormals(mesh, points, stride, shadow, indices, count, threshold, weighting);
         pass.compute(executor);
         return pass.finish(mesh);
     }
 
-    private CreaseNormals(float[] points, int stride, int[] shadow, int[] indices, int count, double threshold, NormalWeighting weighting) {
+    private CreaseNormals(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count, double threshold, NormalWeighting weighting) {
         this.positions = points;
         this.stride = stride;
         this.shadow = shadow;
+        owners = new VertexFaceRanges.Owners(mesh, shadow);
         this.indices = indices;
         cornerCount = count;
         this.threshold = threshold;
         this.weighting = weighting;
-        int blocks = MeshRegions.vertexBlocks(shadow.length);
-        int size = blocks == 1 ? Math.max(1, shadow.length) : MeshRegions.BLOCK;
-        shift = 32 - Integer.numberOfLeadingZeros(size - 1);
-        ranges = new Range[blocks];
-        for (int i = 0; i < blocks; i++)
-            ranges[i] = new Range(i, Math.min(size, shadow.length - i * size));
+        ranges = new Range[owners.count];
+        for (int i = 0; i < ranges.length; i++)
+            ranges[i] = new Range(i, owners.vertices(i));
         heads = new int[shadow.length];
         firstGroup = new int[shadow.length];
-        splitHeads = new int[shadow.length];
-        remapped = indices == null ? null : indices.clone();
     }
 
     private void compute(Executor executor) {
@@ -47,7 +45,7 @@ final class CreaseNormals {
             ranges[0].normalize();
             return;
         }
-        var incident = new VertexFaceRanges(shadow, indices, cornerCount, ranges.length);
+        var incident = new VertexFaceRanges(shadow, indices, cornerCount, owners);
         MeshRegions.run(executor, ranges.length, r -> {
             int[] faces = incident.faces(r);
             Range range = ranges[r];
@@ -80,12 +78,19 @@ final class CreaseNormals {
         float[] output = normals.rawFloatArrayOrNull();
         int width = normals.format().components();
         for (int v = 0; v < shadow.length; v++)
-            ranges[shadow[v] >>> shift].writeNormal(output, v * width, firstGroup[v]);
+            ranges[owners.region(shadow[v])].writeNormal(output, v * width, firstGroup[v]);
         for (var range : ranges) {
             for (int i = 0; i < range.splitCount; i++)
                 range.writeNormal(output, remapped[range.firstCorners[i]] * width, range.splitGroups[i]);
         }
         return mesh;
+    }
+
+    private synchronized void prepareSplits() {
+        if (remapped == null) {
+            remapped = indices.clone();
+            splitHeads = new int[shadow.length];
+        }
     }
 
     private final class Range {
@@ -129,7 +134,7 @@ final class CreaseNormals {
 
         void corner(int vertex, int corner, double nx, double ny, double nz, double x, double y, double z) {
             int position = shadow[vertex];
-            if (position >>> shift != id) return;
+            if (owners.region(position) != id) return;
             int group = heads[position];
             while (group != 0) {
                 int p = group * 6;
@@ -162,6 +167,7 @@ final class CreaseNormals {
         }
 
         private void split(int vertex, int group, int corner) {
+            if (splitCount == 0) prepareSplits();
             int split = splitHeads[vertex] - 1;
             while (split >= 0 && splitGroups[split] != group) split = splitNext[split];
             if (split < 0) {

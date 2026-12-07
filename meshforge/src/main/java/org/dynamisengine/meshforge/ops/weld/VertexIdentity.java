@@ -2,9 +2,10 @@ package org.dynamisengine.meshforge.ops.weld;
 
 import java.nio.FloatBuffer;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
-import org.dynamisengine.meshforge.ops.pipeline.MeshRegions;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
@@ -25,7 +26,7 @@ final class VertexIdentity {
         int[] remap = new int[vertices];
         Arrays.fill(remap, -1);
         if (corners == 0) return new ExactWeldOp.Remap(remap, 0);
-        Words words = Words.of(mesh, positionOnly);
+        Words words = Words.of(mesh, positionOnly, executor);
         int limit = Math.min(corners, vertices);
         long slots = limit + (long)limit / 4;
         if (slots > (1 << 30)) throw new IllegalArgumentException("Vertex hash table too large");
@@ -75,7 +76,7 @@ final class VertexIdentity {
     // Read the common three-float key directly. For mixed formats, build one raw word per
     // authoring component in schema order, followed by the available morph triples.
     private record Words(float[] xyz, int[] rows, int width) {
-        static Words of(MeshData mesh, boolean positionOnly) {
+        static Words of(MeshData mesh, boolean positionOnly, Executor executor) {
             if (positionOnly || (mesh.schema().attributeCount() == 1 && mesh.morphTargets().isEmpty()
                     && mesh.has(AttributeSemantic.POSITION, 0))) {
                 var pos = mesh.attribute(AttributeSemantic.POSITION, 0);
@@ -83,49 +84,56 @@ final class VertexIdentity {
                 if (positionOnly) {
                     int count = pos.format().components();
                     int[] rows = new int[Math.multiplyExact(mesh.vertexCount(), count)];
-                    writeAttribute(rows, count, 0, pos);
+                    writeAttribute(rows, count, 0, pos, 0, mesh.vertexCount());
                     return new Words(null, rows, count);
                 }
             }
-            int width = 0;
-            for (var entry : mesh.schema().entries()) width += entry.getValue().components();
+            var attributes = mesh.schema().entries().stream().map(e -> mesh.attribute(e.getKey()))
+                .toArray(VertexAttributeView[]::new);
+            var deltas = new ArrayList<FloatBuffer>();
             for (var morph : mesh.morphTargets()) {
-                width += 3;
-                if (morph.normalView() != null) width += 3;
-                if (morph.tangentView() != null) width += 3;
+                deltas.add(morph.positionView());
+                var normals = morph.normalView();
+                var tangents = morph.tangentView();
+                if (normals != null) deltas.add(normals);
+                if (tangents != null) deltas.add(tangents);
             }
-            int[] rows = new int[Math.multiplyExact(mesh.vertexCount(), width)];
-            int offset = 0;
-            for (var entry : mesh.schema().entries()) {
-                writeAttribute(rows, width, offset, mesh.attribute(entry.getKey()));
-                offset += entry.getValue().components();
-            }
-            for (var morph : mesh.morphTargets()) {
-                offset = writeMorph(rows, width, offset, morph.positionView());
-                offset = writeMorph(rows, width, offset, morph.normalView());
-                offset = writeMorph(rows, width, offset, morph.tangentView());
-            }
+            int components = 3 * deltas.size();
+            for (var attr : attributes) components += attr.format().components();
+            int width = components;
+            int vertices = mesh.vertexCount();
+            int[] rows = new int[Math.multiplyExact(vertices, width)];
+            int blocks = MeshRegions.vertexBlocks(vertices);
+            MeshRegions.run(executor, blocks, r -> {
+                int start = r * MeshRegions.BLOCK;
+                int end = blocks == 1 ? vertices : start + Math.min(MeshRegions.BLOCK, vertices - start);
+                int offset = 0;
+                for (var attr : attributes) {
+                    writeAttribute(rows, width, offset, attr, start, end);
+                    offset += attr.format().components();
+                }
+                for (var delta : deltas) {
+                    for (int v = start; v < end; v++) {
+                        for (int c = 0; c < 3; c++)
+                            rows[v * width + offset + c] = Float.floatToRawIntBits(delta.get(3 * v + c));
+                    }
+                    offset += 3;
+                }
+            });
             return new Words(null, rows, width);
         }
 
-        static void writeAttribute(int[] rows, int width, int offset, VertexAttributeView attr) {
+        static void writeAttribute(int[] rows, int width, int offset, VertexAttributeView attr, int start, int end) {
             int count = attr.format().components();
             float[] floats = attr.rawFloatArrayOrNull();
             int[] ints = attr.rawIntArrayOrNull();
-            for (int v = 0; v < attr.vertexCount(); v++) {
+            for (int v = start; v < end; v++) {
                 int dest = v * width + offset;
                 for (int c = 0; c < count; c++) {
                     rows[dest + c] = floats != null ? Float.floatToRawIntBits(floats[v * count + c])
                         : ints != null ? ints[v * count + c] : attr.getInt(v, c);
                 }
             }
-        }
-
-        static int writeMorph(int[] rows, int width, int offset, FloatBuffer data) {
-            if (data == null) return offset;
-            for (int i = 0; i < data.remaining(); i++)
-                rows[(i / 3) * width + offset + i % 3] = Float.floatToRawIntBits(data.get(i));
-            return offset + 3;
         }
 
         int hash(int v) {
