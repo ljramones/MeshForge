@@ -861,7 +861,7 @@ across draw boundaries. A conservative half-angle cone test can prove all face
 pairs pass the crease threshold. In that case the smooth kernel performs the same
 ordered sums without allocating crease groups.
 
-At the final kernel commit `3877395`, each JVM ran three warm-ups and seven measured calls. The table gives the median of three fresh-JVM medians per cell. [Individual samples](../tools/benchmarks/parallel-ops/scaling.tsv)
+At kernel commit `3877395`, before the hierarchy adopted the shared runner, each JVM ran three warm-ups and seven measured calls. The table gives the median of three fresh-JVM medians per cell. [Individual samples](../tools/benchmarks/parallel-ops/scaling.tsv)
 
 | Operation | 1 processor (ms) | 8 processors (ms) | 16 processors (ms) | Speed-up at 8 | Speed-up at 16 |
 |---|---:|---:|---:|---:|---:|
@@ -890,6 +890,14 @@ and 1.9156 ms/op, respectively. The final kernel passed both on the focused
 normals runs below. All seven RevitHouse rows were recorded as diagnostics.
 [Guard measurements](../tools/benchmarks/parallel-ops/guards.tsv)
 
+P8 and B3 share the indexed runner in `ops/parallel`. The P8 region operations
+keep their inline path for a single small region. The hierarchy submits even a
+single group to its supplied executor, then publishes every level in partition
+order. This preserves the caller's executor policy for small hierarchies. The 14 accepted
+hierarchies reproduced their recorded level, cluster, triangle, reduction and
+CRC values at 1, 2, 8 and 16 processors. Each run checked 3,068,405 refinement
+links with zero error decreases. [P12 reference rows](../tools/benchmarks/meshopt-compare/results/p12-hierarchy.tsv)
+
 ### One-processor guard control
 
 The published normals guards predate P8. The original implementation selects its
@@ -898,7 +906,7 @@ control on `1907204` with one active processor, two JMH forks, five warm-ups and
 measurement iterations per fork gave these times. The B1, P11 and P12 merges retained
 the control's normal-generation code and all five published limits.
 
-The final kernel used the same two CPU settings. With one JMH caller and the
+The pre-migration P8 kernel used the same two CPU settings. With one JMH caller and the
 default pool, it passed each absolute limit. With the whole JVM restricted to
 one processor, main and P8 both exceeded those limits. Against the matched
 one-processor main control, all five P8 results fell within the published

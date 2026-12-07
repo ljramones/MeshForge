@@ -40,3 +40,28 @@ checks on the final kernel. Each number is in ms/op. The default-pool result use
 the final normals check where available. RevitHouse is diagnostic under the
 repository's existing guard policy. Blank cells mark combinations that were not
 measured.
+
+### Matched measurements on main and P8
+
+The paired run uses the affected weld, normal, tangent and realtime pipeline
+rows, plus shadow indices (shared vertex identity code) and the standalone
+tangent-repair control. Both sides read the same OBJ files and use the compiled
+JMH test classes from main. Only the core and loader production class
+directories switch. Run each benchmark and fixture four times under one
+acquisition of the shared lock, in main, P8, P8, main order. Each invocation
+starts one fresh JVM fork. Retain both fork means for each revision.
+
+Use JDK 25 and the classpath from `scripts/run-jmh.sh`. Run from main’s repository
+root so both builds resolve the same fixtures. Give the two main test directories
+and the selected production directories precedence over the Maven dependencies.
+
+```sh
+java --enable-preview --add-modules jdk.incubator.vector -cp "$classpath" \
+  org.openjdk.jmh.Main "$benchmark_regex" -f 1 -wi 5 -i 10 -t 1 -foe true \
+  -rf json -rff "$fork_result"
+```
+
+Add `-p fixture="$fixture"` to select a real mesh. The published run uses the
+default common pool. For the one-processor run, set
+`JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=1 -Djava.util.concurrent.ForkJoinPool.common.parallelism=1"`
+for both sides. JMH uses the timing intervals declared by each benchmark.
