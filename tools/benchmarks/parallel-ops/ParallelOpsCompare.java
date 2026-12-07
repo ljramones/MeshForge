@@ -44,10 +44,9 @@ public class ParallelOpsCompare {
         for (int i = timed ? -3 : 6; i < times.length; i++) {
             var mesh = source.copy();
             context = new MeshContext();
-            long before = System.nanoTime();
+            long before = timed ? System.nanoTime() : 0;
             result = op.apply(mesh, context);
-            long elapsed = System.nanoTime() - before;
-            if (i >= 0) times[i] = elapsed;
+            if (timed && i >= 0) times[i] = System.nanoTime() - before;
         }
         var crc = new CRC32C();
         word(crc, (int) CacheOutputCrc.crc(result));

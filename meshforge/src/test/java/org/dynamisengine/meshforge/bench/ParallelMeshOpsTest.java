@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.CRC32C;
 import org.dynamisengine.meshforge.api.Ops;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
+import org.dynamisengine.meshforge.core.mesh.MorphTarget;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.ops.generate.NormalWeighting;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
@@ -46,6 +47,23 @@ class ParallelMeshOpsTest {
         try (var worker = Executors.newSingleThreadExecutor()) {
             var nested = worker.submit(() -> fingerprint(fixture(), Ops.mikkTangents(), new MeshContext(worker)));
             assertEquals(1816458534L, nested.get(15, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void morphSeamAcrossRegionsRetainsItsOwnRemapAndDelta() {
+        var mesh = fixture();
+        float[] deltas = new float[3 * mesh.vertexCount()];
+        deltas[3 * 24576 + 1] = .25f;
+        mesh.addMorphTarget(new MorphTarget("raise", deltas, null, null));
+        for (var op : List.of(Ops.weld(.01f), Ops.weldExact())) {
+            var context = new MeshContext();
+            var result = MeshPipeline.run(mesh, context, op);
+            var remap = (int[]) context.get("weld.vertexRemap");
+            assertNotEquals(remap[8191], remap[24576]);
+            var out = result.morphTargets().getFirst().positionView();
+            assertEquals(0f, out.get(remap[8191] * 3 + 1));
+            assertEquals(.25f, out.get(remap[24576] * 3 + 1));
         }
     }
 
