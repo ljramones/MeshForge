@@ -78,10 +78,10 @@ public final class MeshLoadOptions {
         return new Builder();
     }
 
-    /** @deprecated Both meshopt extensions currently require preprocessing. */
+    /** @deprecated DynamisGltf decodes compressed views automatically. */
     @Deprecated
     public boolean meshoptDecodeEnabled() {
-        return false;
+        return true;
     }
 
     public static final class Builder {
@@ -127,7 +127,7 @@ public final class MeshLoadOptions {
             return this;
         }
 
-        /** @deprecated Retained for source compatibility. Both modes report unsupported compression. */
+        /** @deprecated DynamisGltf always decodes compressed views. */
         @Deprecated
         public Builder meshoptDecodeEnabled(boolean enabled) {
             return this;

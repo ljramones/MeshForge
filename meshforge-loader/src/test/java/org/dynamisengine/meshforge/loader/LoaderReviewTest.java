@@ -80,13 +80,21 @@ class LoaderReviewTest {
         assertEquals("B", mesh.submeshes().get(1).materialId());
     }
 
-    @Test void rejectsBothMeshoptExtensions() throws Exception {
-        for (String prefix : List.of("KHR", "EXT")) {
-            var file = Files.writeString(dir.resolve("codec.gltf"),
-                "{\"extensionsRequired\":[\"" + prefix + "_meshopt_compression\"]}");
-            var ex = assertThrows(IOException.class, () -> new GltfMeshLoader().load(file));
-            assertTrue(ex.getMessage().contains("meshopt compression is not supported yet"));
-            assertTrue(ex.getMessage().contains(file.toString()));
+    @Test void bothMeshoptExtensionsLoadNativeCompressedPositions() throws Exception {
+        String payload = "oAAAATwAAAD//wE8AAAAfn0AAAEMAAAA/wEMAAAAfgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+        for (String extension : List.of("KHR_meshopt_compression", "EXT_meshopt_compression")) {
+            var json = """
+                {"asset":{"version":"2.0"},"extensionsRequired":["%1$s"],
+                 "buffers":[{"byteLength":67,"uri":"data:application/octet-stream;base64,%2$s"},{"byteLength":36}],
+                 "bufferViews":[{"buffer":1,"byteLength":36,"extensions":{"%1$s":{
+                    "buffer":0,"byteLength":67,"byteStride":12,"count":3,"mode":"ATTRIBUTES"}}}],
+                 "accessors":[{"bufferView":0,"count":3,"componentType":5126,"type":"VEC3"}],
+                 "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]}
+                """.formatted(extension,payload);
+            var mesh = new GltfMeshLoader().load(Files.writeString(dir.resolve("codec.gltf"),json));
+            assertEquals(3,mesh.vertexCount());
+            assertEquals(1f,mesh.attribute(POSITION,0).getFloat(1,0));
+            assertEquals(1f,mesh.attribute(POSITION,0).getFloat(2,1));
         }
     }
 

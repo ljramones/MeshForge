@@ -123,8 +123,12 @@ consumer. Codex 1 records their deferral in the roadmap.
     that malformed streams produce a controlled error.
 
 **ING-1:**
-- `gltfpack -cc` output of the corpus's glTF files loads to the same `MeshData` as the
-  uncompressed sources.
+- For each corpus glTF, compare a DynamisGltf load of its `gltfpack -cc` file with a
+  load of native meshoptimizer v1.0's expansion of that exact file. Require exact
+  `MeshData` equality. Pin upstream `73583c335e541c139821d0de2bf5f12960a04941` with SIMD
+  and floating-point contraction disabled as the reference for both filter parity and ING-1.
+  Report the largest difference from the default M4 Max NEON build in quantization steps or ULPs.
+  Report the authored-source CRC separately because gltfpack rewrites geometry.
 - `gltfpack` runs only in `tools/`.
 
 **Release:** DynamisGltf 1.1.0, bundling `dynamis-gltf` and `dynamis-meshopt-codec`.
@@ -146,5 +150,5 @@ Milestone C's clusters, so they stay on Codex 1's path.
 | P1 | Restructure Phase 13, D5a | [DynamisGltf #2](https://github.com/ljramones/DynamisGltf/pull/2), [Animis #3](https://github.com/ljramones/animis/pull/3), [MeshForge #32](https://github.com/ljramones/MeshForge/pull/32) | See linked merge records | [DynamisGltf 1.0.0](https://github.com/ljramones/DynamisGltf/releases/tag/v1.0.0), SHA-256 `6c239ee7862b53bf3b43cc148c55f2c6e20c10a9f54e7791ac6ef855c2c94468`. All three A0 import CRCs matched. |
 | P2 | NRM-1, TAN-1 | [MeshForge #37](https://github.com/ljramones/MeshForge/pull/37) | See linked merge record | Bake 13. Reference parity on the 14 acceptance meshes and three additional fixtures. MirrorTest 15,720/15,720. |
 | P3 | ANIM-1, ANIM-3 | [MeshForge #38](https://github.com/ljramones/MeshForge/pull/38) | See linked merge record | Bake 14. Four influences, exact-sum U8 and float weights. Independent morph ranges and caller-supplied pose envelopes. |
-| P4 | STRM-2, ING-1 | | | |
+| P4 | STRM-2, ING-1 | [DynamisGltf #3](https://github.com/ljramones/DynamisGltf/pull/3), [MeshForge #40](https://github.com/ljramones/MeshForge/pull/40) | See linked merge records | [DynamisGltf 1.1.0](https://github.com/ljramones/DynamisGltf/releases/tag/v1.1.0), SHA-256 `be5593b9350f1742f4d933a6c49d1565e22d4cf8a05fc76187db61663d8a4866`. All three compressed glTF imports matched the scalar reference. All six stream throughput rows exceeded 1 GB/s. |
 | P5 | Report | | | |
