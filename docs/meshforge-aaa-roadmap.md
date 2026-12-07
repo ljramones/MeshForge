@@ -265,7 +265,7 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
   5. record each parent's and child's error.
 - **Acceptance:**
   - error is monotonic from child to parent;
-  - every level reduces the triangle count by 40–60% on average;
+  - for each mesh, average per-level triangle reduction is within 10 percentage points of its TOOL-2 reference;
   - total clusters and triangles are within 10% of the TOOL-2 reference hierarchy;
   - the result is deterministic and the build runs in parallel.
 

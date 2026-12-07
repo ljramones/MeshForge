@@ -195,6 +195,25 @@ report the large-mesh split.
 
 After B1 merges, rebase P11, verify the gates and merge. P12 merges next, followed by P8 when ready.
 
+## Phase P12. Building the cluster hierarchy (CLOD-2)
+
+Stack `track/p12-cluster-hierarchy` on P11. Port MIT-licensed upstream `clodBuild`
+using MeshForge’s meshlet builder, P11 partitioning and the attribute-aware simplifier.
+Use P10’s 64-vertex, 124-triangle meshlets, 16-meshlet target groups, shared group-border
+locks and 50% triangle target. Read Codex 1’s code and ask before changing it.
+
+Return an in-memory hierarchy with each cluster’s level, group, refinement link, own
+and parent bounds and error. Process independent groups within a level on the common
+ForkJoinPool or a caller-supplied Executor, publishing their results in deterministic
+order. MGI, preset and bake changes belong to CLOD-4.
+
+Compare all 14 meshes with [P10](../tools/benchmarks/meshopt-compare/results/p10-clod.tsv).
+Every child-to-parent link must have nondecreasing error. Total clusters and total
+triangles across all levels must each be within 10% of native. The average per-level
+triangle reduction must be within 10 percentage points of the reference for that mesh.
+Check CRCs at 1, 2, 8 and 16 threads. Report single-thread and all-core time against
+native meshoptimizer. Open a draft PR. Merge B1, then P8, then P11, then P12.
+
 ## Status (Codex 2 updates this table in each phase's pull request)
 
 | Phase | IDs | PR | Merged | Notes |
@@ -210,3 +229,4 @@ After B1 merges, rebase P11, verify the gates and merge. P12 merges next, follow
 | [P9](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-3: out-of-core processing and large meshes | — | Deferred | Resume when a consumer needs out-of-core processing. |
 | P10 | TOOL-2: partition and cluster LOD | [MeshForge #47](https://github.com/ljramones/MeshForge/pull/47) | Accepted | [10,176 partition groups](../tools/benchmarks/meshopt-compare/results/p10-partition.tsv) on 14 meshes. [151 hierarchy levels](../tools/benchmarks/meshopt-compare/results/p10-clod.tsv), with zero decreases across 3,016,004 child-to-parent error checks. |
 | P11 | CLOD-1: cluster partitioning | [MeshForge #48](https://github.com/ljramones/MeshForge/pull/48) | See linked merge record | All 157,935 assignments match P10’s native reference on the same inputs. All 14 meshes meet the timing and determinism gates. [Per-mesh results](../tools/benchmarks/meshopt-compare/results/p11-partition.tsv). |
+| P12 | CLOD-2: cluster hierarchy | Pending | In development | Stacked on P11. |
