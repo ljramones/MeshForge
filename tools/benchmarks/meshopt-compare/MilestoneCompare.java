@@ -1,5 +1,6 @@
 import java.nio.*;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.util.*;
 import org.dynamisengine.meshforge.api.Ops;
 import org.dynamisengine.meshforge.core.attr.*;
@@ -48,8 +49,8 @@ public class MilestoneCompare {
                 switch (mode) {
                     case "simplify" -> {
                         for (double ratio : targets("simplify.target")) {
-                            reference.compareSimplifiers(input,ratio,"simplify");
-                            if (reference.width > 0) reference.compareSimplifiers(input,ratio,"attributes");
+                            reference.compareSimplifiers(path,input,ratio,"simplify");
+                            if (reference.width > 0) reference.compareSimplifiers(path,input,ratio,"attributes");
                         }
                     }
                     case "sloppy" -> {
@@ -290,7 +291,7 @@ public class MilestoneCompare {
             }
         }
 
-        void compareSimplifiers(Groups input, double ratio, String method) throws Exception {
+        void compareSimplifiers(Path path, Groups input, double ratio, String method) throws Exception {
             if (Boolean.getBoolean("simplify.qualityOnly")) System.out.println("regional_draws=" +
                 input.ranges.stream().filter(r -> r.indexCount() >= org.dynamisengine.meshforge.ops.parallel.TriangleRegions.MIN_DRAW_INDICES).count());
             Reduction nativeRun = reduce(input,ratio,method);
@@ -315,9 +316,31 @@ public class MilestoneCompare {
             }
             System.out.printf(Locale.ROOT,"%s target=%.4f retarget=%s stalled_ranges=%d%n",method,ratio,retarget,javaRun.stalled);
             if (Boolean.getBoolean("simplify.qualityOnly")) System.out.println("flagged_faces=" + javaRun.flaggedFaces);
-            System.out.println("MeshForge     " + measurement(javaRun.reduction,0));
-            System.out.println("meshoptimizer " + measurement(nativeRun,0));
+            System.out.println("MeshForge     " + qualityMeasurement(path, method, ratio, "java", javaRun.reduction));
+            System.out.println("meshoptimizer " + qualityMeasurement(path, method, ratio, "native", nativeRun));
             System.out.flush();
+        }
+
+        private String qualityMeasurement(Path asset, String method, double ratio, String language,
+                                          Reduction reduction) throws Exception {
+            String baseline = System.getProperty("simplify.qualityBaseline");
+            if (Boolean.getBoolean("simplify.qualityOnly") && baseline != null) {
+                var rows = Files.readAllLines(Path.of(baseline));
+                var columns = Arrays.asList(rows.getFirst().split("\t"));
+                int[] indices = reduction.groups.indices;
+                var surface = new SurfaceMetrics.Surface(source.positions(), indices, source.normals(), source.uv());
+                String crc = String.format(Locale.ROOT, "%08x", SurfaceMetrics.crc(surface));
+                for (int i = 1; i < rows.size(); i++) {
+                    String[] fields = rows.get(i).split("\t");
+                    if (fields[columns.indexOf("asset")].equals(asset.getFileName().toString())
+                            && fields[columns.indexOf("metric")].equals(method)
+                            && Double.parseDouble(fields[columns.indexOf("target")]) == ratio
+                            && fields[columns.indexOf(language + "_crc32c")].equals(crc)
+                            && Integer.parseInt(fields[columns.indexOf(language + "_triangles")]) == indices.length / 3)
+                        return "triangles=" + indices.length / 3 + " matched_baseline=true crc32c=" + crc;
+                }
+            }
+            return measurement(reduction, 0);
         }
 
         private static double simplificationTime(Compare.Job run) throws Exception {
