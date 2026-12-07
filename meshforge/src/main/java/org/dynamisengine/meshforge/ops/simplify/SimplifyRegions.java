@@ -28,8 +28,14 @@ final class SimplifyRegions {
             for (int i = 0; i < result.indexCount(); i++) output[i] = subset.original()[output[i]];
             return result;
         }
-        int[] ordered = TriangleRegions.spatialOrder(indices, new Submesh(first, count, null), xyz, 3);
-        int[] root = TriangleSubset.representatives(xyz);
+        // Both preparations read the original positions. Run them independently before
+        // classifying which exact positions occur on more than one region.
+        int[][] prepared = new int[2][];
+        ParallelTasks.run(executor, 2, i -> {
+            if (i == 0) prepared[0] = TriangleRegions.spatialOrder(indices, new Submesh(first, count, null), xyz, 3, executor);
+            else prepared[1] = TriangleSubset.representatives(xyz, executor);
+        });
+        int[] ordered = prepared[0], root = prepared[1];
         int[] owner = new int[root.length];
         byte[] locks = new byte[root.length];
         float[] min = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
