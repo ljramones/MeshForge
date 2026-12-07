@@ -17,18 +17,20 @@ scratch=$(mktemp -d)
 "$lock_wrapper" python3 tools/benchmarks/meshopt-compare/determinism.py -- "$tool" check "$scratch"
 ```
 
-For timings, invoke the command below through the shared bounded benchmark lock on
-the M4 Max. Each operation runs in a fresh JVM. Load, copy, attribute preparation and
-fingerprinting are outside the timer. Record the median of seven calls after three warm-ups in each JVM.
-Repeat the loop in three fresh JVMs per operation and worker count, then take the
-median of those three samples. An optional asset path after the scratch directory
-selects a different mesh.
+For scaling, use separate classpaths built from P8 and pre-P8 main. Set
+`main_checkout` to the local control checkout. Run the measurement on the M4 Max
+through the shared foreground lock. Each operation runs in a fresh JVM. Load,
+copy, attribute preparation and fingerprinting stay outside the timer. Each cell
+is the median of three JVM medians (three warm-ups and seven measured calls per
+JVM). The report includes both default-pool controls and the percent change in
+P8 time against main. The TSV preserves the three samples and the output CRC.
+Supply `--asset PATH` to select a different mesh.
 
 ```sh
-for processors in 1 8 16; do
-  JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=$processors -Djava.util.concurrent.ForkJoinPool.common.parallelism=$processors" \
-    "$lock_wrapper" "$tool" time "$scratch"
-done
+main_scratch=$(mktemp -d)
+"$tool" prepare "$main_scratch" "$main_checkout"
+"$lock_wrapper" python3 tools/benchmarks/parallel-ops/scaling.py \
+  "$scratch" "$main_scratch" "$scratch/scaling.tsv"
 ```
 
 The JMH guard results use the limits in `perf/baseline.csv` and the standard two
@@ -50,7 +52,8 @@ rows, plus shadow indices (shared vertex identity code) and the standalone
 tangent-repair control. Both sides read the same OBJ files and use the compiled
 JMH test classes from main. Only the core and loader production class
 directories switch. Run each benchmark and fixture four times under one
-acquisition of the shared lock, in main, P8, P8, main order. Each invocation
+acquisition of the shared lock, alternating main and P8. The historical rows in
+`matched.tsv` used main, P8, P8, main. Each invocation
 starts one fresh JVM fork. Retain both fork means for each revision.
 
 Use JDK 25 and the classpath from `scripts/run-jmh.sh`. Run from main’s repository

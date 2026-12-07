@@ -107,8 +107,11 @@ Codex 2 records these in the parallel-track work order's status table.
 - **Acceptance:**
   - identical CRCs at 1, 2, 8 and all threads;
   - golden bake CRCs unchanged;
-  - single-thread guard values hold;
-  - the speed-up at 8 and all threads is reported.
+  - retain the single-thread gains for tolerance weld, exact weld, shadow indices and grid normals, and retain the MikkTSpace speed-up;
+  - alternate changed JMH rows with pre-P8 main under the shared lock. Keep the published absolute guards and the five dragon guards;
+  - 60° crease normals take at most 105% of matched main time on both bunny and dragon, with one processor and with the default pool;
+  - use regions for each weld only where they beat that weld’s serial path. Each of the six operations takes at most its one-processor time at 16 processors;
+  - report speed-up at 8 and 16 processors and the default-pool change against main.
 
 **P9. ARCH-3 and the 100M-triangle target.** Deferred until a consumer needs out-of-core meshes.
 
@@ -121,5 +124,5 @@ Codex 2 records these in the parallel-track work order's status table.
 | B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | | | |
 | B4 | 2.0.0 | Codex 1 | | | |
 | P7 | OPT-3 | Codex 2 | [#43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | All 14 shadow index buffers and exact remaps match. Large-mesh ratios are 1.318× and 1.525×. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
-| P8 | ARCH-2: weld, normals, tangents | Codex 2 | [#51](https://github.com/ljramones/MeshForge/pull/51) | | Rebased after B1, P11 and P12. Shared P12 runner verified. Draft pending [final timing and guard review](performance-profile.md#paired-measurements-against-b2-main). |
+| P8 | ARCH-2: weld, normals, tangents | Codex 2 | [#51](https://github.com/ljramones/MeshForge/pull/51) | | Rebased after B1, P11 and P12. Shared P12 runner verified. Restored main’s crease kernel and revised weld dispatch. [Final performance gates](performance-profile.md#crease-and-weld-rework) await a quiet host. |
 | P9 | ARCH-3 | Codex 2 | — | Deferred | When a consumer needs it. |

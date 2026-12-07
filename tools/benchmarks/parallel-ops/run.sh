@@ -7,7 +7,8 @@ scratch="$(cd "$scratch" && pwd)"
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$root"
 if [[ "$mode" == prepare ]]; then
-  mvn -q -pl :meshforge-loader -am compile org.codehaus.mojo:exec-maven-plugin:3.5.0:exec \
+  reactor="${3:-$root}"
+  mvn -q -f "$reactor/pom.xml" -pl :meshforge-loader -am compile org.codehaus.mojo:exec-maven-plugin:3.5.0:exec \
     -Dexec.executable=echo -Dexec.classpathScope=compile '-Dexec.args=%classpath' "-Dexec.outputFile=$scratch/loader.cp"
   javac --release 25 -cp "$(cat "$scratch/loader.cp")" -d "$scratch" \
     tools/benchmarks/meshopt-compare/CacheOutputCrc.java tools/benchmarks/parallel-ops/ParallelOpsCompare.java

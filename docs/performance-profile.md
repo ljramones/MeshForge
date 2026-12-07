@@ -853,7 +853,7 @@ The six CRC32Cs in operation order were `aabf5474` (tolerance weld), `5310a43f`
 
 Independent vertex passes start at 16,384 vertices and use blocks of 8,192.
 Face passes start at 16,384 triangles and split each draw into at most 8,192
-triangles per region. Normal accumulation assigns a shared position to its
+triangles per region. Smooth normal accumulation assigns a shared position to its
 first draw region. A single draw uses 16,384-position ranges. Each position
 receives faces in source order. The single-worker path delivers corners directly to
 the same owners. Group claims, weld survivors and split numbering keep source order
@@ -886,7 +886,7 @@ vertex-cache operation at LRU32 ACMR 0.683.
 
 The JMH sweep covered all 41 published rows. Of the 34 enforced rows, 32 passed
 on the initial sweep. The bunny crease and grid angle rows initially took 1.4114
-and 1.9156 ms/op, respectively. The final kernel passed both on the focused
+and 1.9156 ms/op, respectively. The pre-rework kernel passed both on the focused
 normals runs below. All seven RevitHouse rows were recorded as diagnostics.
 [Guard measurements](../tools/benchmarks/parallel-ops/guards.tsv)
 
@@ -897,6 +897,25 @@ order. This preserves the caller's executor policy for small hierarchies. The 14
 hierarchies reproduced their recorded level, cluster, triangle, reduction and
 CRC values at 1, 2, 8 and 16 processors. Each run checked 3,068,405 refinement
 links with zero error decreases. [P12 reference rows](../tools/benchmarks/meshopt-compare/results/p12-hierarchy.tsv)
+
+### Crease and weld rework
+
+At `16dc193`, general crease normals use pre-P8 main’s range kernel with the
+supplied executor. Smooth grids keep the proven single-cone fast path. Tolerance
+weld runs its grid lookups inline below 131,072 vertices. Exact weld keeps direct
+XYZ keys serial and only distributes row preparation and hashing for layouts with
+at least 1,048,576 materialized attribute words. Both welds remap indices serially.
+
+On this revision, all six dragon CRCs above matched pre-P8 main in three fresh
+runs at each of 1, 2, 8 and 16 processors. The clean reactor passed all 380 tests,
+including the bake-16 goldens.
+
+These dispatch thresholds await a quiet-window comparison against each weld’s own
+serial path. On bunny and dragon, the 60° crease limit is 105% of matched main
+in both JVM configurations. Measure the changed JMH rows against alternating main
+controls, recheck the five dragon guards and report scaling at 1, 8 and 16 processors
+with the change against main in the default pool. Every operation must take at
+most its one-processor time at 16 processors. The timings below predate this rework.
 
 ### Paired measurements against B2 main
 
