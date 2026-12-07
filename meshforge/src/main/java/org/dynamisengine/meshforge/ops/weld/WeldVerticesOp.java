@@ -20,6 +20,8 @@ import java.util.List;
  * Only surviving representatives participate in later distance comparisons.
  */
 public final class WeldVerticesOp implements MeshOp {
+    // Below this size, the sorted-cell lookup is cheaper to run on the caller.
+    private static final int PARALLEL_LOOKUP_VERTICES = 1 << 17;
     private final float tolerance;
     private final boolean relativeToBounds;
     private static final ThreadLocal<java.lang.ref.WeakReference<WeldWorkBuffers>> WORK_BUFFERS = new ThreadLocal<>();
@@ -103,11 +105,15 @@ public final class WeldVerticesOp implements MeshOp {
             // Immutable cell lists, ascending by source ID. Find the first possible representative
             // independently, then resolve only non-transitive chains in source order.
             for (int v = vertexCount - 1; v >= 0; v--) grid.insert(v, true);
-            MeshRegions.run(context.executor(), blocks, r -> {
-                int start = r * MeshRegions.BLOCK;
-                int end = start + Math.min(MeshRegions.BLOCK, vertexCount - start);
-                for (int v = start; v < end; v++) representative[v] = grid.firstMatch(v, null, true);
-            });
+            if (vertexCount >= PARALLEL_LOOKUP_VERTICES && !MeshRegions.singleWorker(context.executor())) {
+                MeshRegions.run(context.executor(), blocks, r -> {
+                    int start = r * MeshRegions.BLOCK;
+                    int end = start + Math.min(MeshRegions.BLOCK, vertexCount - start);
+                    grid.findRepresentatives(representative, start, end);
+                });
+            } else {
+                grid.findRepresentatives(representative, 0, vertexCount);
+            }
             for (int v = 0; v < vertexCount; v++) {
                 int first = representative[v];
                 if (representative[first] != first) representative[v] = grid.firstMatch(v, representative, true);
@@ -139,11 +145,7 @@ public final class WeldVerticesOp implements MeshOp {
             }
         }
         int[] remapped = new int[indices.length];
-        var draws = MeshRegions.faces(mesh);
-        MeshRegions.run(context.executor(), draws.count(), r -> {
-            int end = r + 1 == draws.count() ? indices.length : 3 * draws.end(r);
-            for (int i = 3 * draws.start(r); i < end; i++) remapped[i] = oldToNew[representative[indices[i]]];
-        });
+        for (int i = 0; i < indices.length; i++) remapped[i] = oldToNew[representative[indices[i]]];
         MeshData compacted = CompactVerticesOp.reorderAndCompact(mesh, remapped, oldToNew, kept);
         compacted.setBounds(null);
         for (int vertex = 0; vertex < vertexCount; vertex++) {
@@ -180,6 +182,10 @@ public final class WeldVerticesOp implements MeshOp {
             this.work = work;
             this.mask = mask;
             this.seams = seams;
+        }
+
+        void findRepresentatives(int[] representative, int start, int end) {
+            for (int v = start; v < end; v++) representative[v] = firstMatch(v, null, true);
         }
 
         int firstMatch(int vertex, int[] survivors, boolean sorted) {

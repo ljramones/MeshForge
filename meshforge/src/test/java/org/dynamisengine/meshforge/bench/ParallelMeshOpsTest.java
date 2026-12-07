@@ -2,6 +2,7 @@ package org.dynamisengine.meshforge.bench;
 
 import java.util.List;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.CRC32C;
@@ -32,8 +33,34 @@ class ParallelMeshOpsTest {
                     executor.execute(task);
                 });
                 assertEquals(expected[i], fingerprint(mesh, operations.get(i), context), operations.get(i).identity());
-                assertTrue(submitted.get() > 0, operations.get(i).identity());
+                if (i < 2) assertEquals(0, submitted.get(), operations.get(i).identity());
+                if (i >= 3) assertTrue(submitted.get() > 0, operations.get(i).identity());
             }
+        }
+    }
+
+    @Test
+    void weldDispatchUsesTheAmountOfLookupAndAttributeWork() {
+        var largePositions = BenchmarkFixtures.createPositionGrid(364, 364);
+        var rich = BenchmarkFixtures.createRichGrid(256, 256);
+        var submissions = new AtomicInteger();
+        var counting = new MeshContext(task -> {
+            submissions.incrementAndGet();
+            task.run();
+        });
+        try (var worker = new ForkJoinPool(1)) {
+            var serial = new MeshContext(worker);
+            assertEquals(fingerprint(largePositions, Ops.weldExact(), serial),
+                fingerprint(largePositions, Ops.weldExact(), counting));
+            assertEquals(0, submissions.get(), "Direct XYZ exact weld");
+
+            assertEquals(fingerprint(largePositions, Ops.weld(1e-6f), serial),
+                fingerprint(largePositions, Ops.weld(1e-6f), counting));
+            assertTrue(submissions.getAndSet(0) > 0, "Large spatial lookup");
+
+            assertEquals(fingerprint(rich, Ops.weldExact(), serial),
+                fingerprint(rich, Ops.weldExact(), counting));
+            assertTrue(submissions.get() > 0, "Rich exact weld");
         }
     }
 

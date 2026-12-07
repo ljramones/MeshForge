@@ -30,29 +30,24 @@ final class VertexFaceRanges {
     /** Shared positions belong to their first draw region, so seams are accumulated just once. */
     static final class Owners {
         final int count;
-        private final int[] byPosition, sizes;
-        private final int vertices;
+        private final int[] byPosition;
 
         Owners(MeshData mesh, int[] shadow) {
-            vertices = shadow.length;
+            int vertices = shadow.length;
             var regions = mesh.submeshes().size() > 1 ? MeshRegions.faces(mesh) : null;
             if (regions == null || regions.count() == 1) {
                 count = Math.max(1, Math.ceilDiv(vertices, VERTICES_PER_RANGE));
-                byPosition = sizes = null;
+                byPosition = null;
                 return;
             }
             count = regions.count();
             byPosition = new int[vertices];
-            sizes = new int[count];
             Arrays.fill(byPosition, -1);
             int[] indices = mesh.indicesOrNull();
             for (int r = 0; r < count; r++) {
                 for (int c = 3 * regions.start(r); c < 3 * regions.end(r); c++) {
                     int pos = shadow[indices == null ? c : indices[c]];
-                    if (byPosition[pos] < 0) {
-                        byPosition[pos] = r;
-                        sizes[r]++;
-                    }
+                    if (byPosition[pos] < 0) byPosition[pos] = r;
                 }
             }
         }
@@ -60,10 +55,6 @@ final class VertexFaceRanges {
         int region(int position) {
             // Unused vertices read the fallback normal in group zero.
             return byPosition == null ? position / VERTICES_PER_RANGE : Math.max(0, byPosition[position]);
-        }
-
-        int vertices(int region) {
-            return sizes == null ? Math.min(VERTICES_PER_RANGE, vertices - region * VERTICES_PER_RANGE) : sizes[region];
         }
     }
 

@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
+import java.util.function.IntConsumer;
 import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
@@ -13,7 +14,18 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 
 /** First-reference remapping adapted from meshoptimizer v1.0 indexgenerator.cpp (Arseny Kapoulkine, MIT). */
 final class VertexIdentity {
+    // Materializing and hashing rich attribute rows amortizes dispatch; a direct XYZ key does not.
+    private static final int PARALLEL_ATTRIBUTE_WORDS = 1 << 20;
+
     private VertexIdentity() {}
+
+    private static void visitBlocks(Executor executor, int blocks, int materializedWords, IntConsumer job) {
+        if (materializedWords >= PARALLEL_ATTRIBUTE_WORDS && !MeshRegions.singleWorker(executor)) {
+            MeshRegions.run(executor, blocks, job);
+        } else {
+            for (int block = 0; block < blocks; block++) job.accept(block);
+        }
+    }
 
     static ExactWeldOp.Remap remap(MeshData mesh, boolean positionOnly, int[] shadow) {
         return remap(mesh, positionOnly, shadow, ForkJoinPool.commonPool());
@@ -39,7 +51,7 @@ final class VertexIdentity {
         int blocks = MeshRegions.vertexBlocks(vertices);
         if (blocks > 1 && !positionOnly) {
             int[] computed = new int[vertices];
-            MeshRegions.run(executor, blocks, r -> {
+            visitBlocks(executor, blocks, words.rows == null ? 0 : words.rows.length, r -> {
                 int start = r * MeshRegions.BLOCK;
                 int end = start + Math.min(MeshRegions.BLOCK, vertices - start);
                 for (int v = start; v < end; v++) computed[v] = words.hash(v);
@@ -104,7 +116,7 @@ final class VertexIdentity {
             int vertices = mesh.vertexCount();
             int[] rows = new int[Math.multiplyExact(vertices, width)];
             int blocks = MeshRegions.vertexBlocks(vertices);
-            MeshRegions.run(executor, blocks, r -> {
+            visitBlocks(executor, blocks, rows.length, r -> {
                 int start = r * MeshRegions.BLOCK;
                 int end = blocks == 1 ? vertices : start + Math.min(MeshRegions.BLOCK, vertices - start);
                 int offset = 0;

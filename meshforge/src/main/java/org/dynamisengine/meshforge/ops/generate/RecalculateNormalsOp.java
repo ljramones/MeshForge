@@ -64,6 +64,13 @@ public final class RecalculateNormalsOp implements MeshOp {
         int prefix = 64;
         if (!insideCone(points, stride, indices, 0, prefix, axis, threshold)
             || axis[0] == 0 && axis[1] == 0 && axis[2] == 0) return false;
+        // A folded surface can start with a flat patch. Sample across it before scheduling
+        // the full proof. Passing these samples alone is never enough to select smooth normals.
+        int faceCount = (indices == null ? mesh.vertexCount() : indices.length) / 3;
+        for (int i = 1; i <= 8; i++) {
+            int face = (int) ((long) i * (faceCount - 1) / 8);
+            if (!insideCone(points, stride, indices, face, face + 1, axis, threshold)) return false;
+        }
         var draws = MeshRegions.faces(mesh);
         var matches = new java.util.concurrent.atomic.AtomicBoolean(true);
         MeshRegions.run(executor, draws.count(), r -> {
