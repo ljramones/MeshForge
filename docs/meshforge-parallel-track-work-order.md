@@ -212,7 +212,7 @@ Every child-to-parent link must have nondecreasing error. Total clusters and tot
 triangles across all levels must each be within 10% of native. The average per-level
 triangle reduction must be within 10 percentage points of the reference for that mesh.
 Check CRCs at 1, 2, 8 and 16 threads. Report single-thread and all-core time against
-native meshoptimizer. Open a draft PR. Merge B1, then P8, then P11, then P12.
+native meshoptimizer. Merge after B1 and P11. P8 follows P12 when ready.
 
 ## Status (Codex 2 updates this table in each phase's pull request)
 
@@ -229,4 +229,4 @@ native meshoptimizer. Open a draft PR. Merge B1, then P8, then P11, then P12.
 | [P9](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-3: out-of-core processing and large meshes | — | Deferred | Resume when a consumer needs out-of-core processing. |
 | P10 | TOOL-2: partition and cluster LOD | [MeshForge #47](https://github.com/ljramones/MeshForge/pull/47) | Accepted | [10,176 partition groups](../tools/benchmarks/meshopt-compare/results/p10-partition.tsv) on 14 meshes. [151 hierarchy levels](../tools/benchmarks/meshopt-compare/results/p10-clod.tsv), with zero decreases across 3,016,004 child-to-parent error checks. |
 | P11 | CLOD-1: cluster partitioning | [MeshForge #48](https://github.com/ljramones/MeshForge/pull/48) | See linked merge record | All 157,935 assignments match P10’s native reference on the same inputs. All 14 meshes meet the timing and determinism gates. [Per-mesh results](../tools/benchmarks/meshopt-compare/results/p11-partition.tsv). |
-| P12 | CLOD-2: cluster hierarchy | [MeshForge #49](https://github.com/ljramones/MeshForge/pull/49) | Draft | Stacked on P11. Merge after B1, P8 and P11. |
+| P12 | CLOD-2: cluster hierarchy | [MeshForge #49](https://github.com/ljramones/MeshForge/pull/49) | See linked merge record | All 14 meshes passed the P10 geometry gates, with 0 decreases across 3,068,405 refinement links and identical CRCs at 1, 2, 8 and 16 threads. [Results](../tools/benchmarks/meshopt-compare/results/p12-hierarchy.tsv). |

@@ -32,7 +32,7 @@ uses the existing MeshForge meshlet builder and simplifier and the P11 partition
   Compare each implementation’s own mean, allowing a 10 percentage point difference.
 - Check every coarse cluster against every actual child in its refined group. CRC32C
   covers ordered group ranges, draws, topology, vertex counts, refinement IDs, levels,
-  and the raw float words of own and parent bounds/errors. Each corpus CRC must repeat
+  and the raw float words of own and parent bounds/errors, in little-endian order. Each corpus CRC must repeat
   in three fresh JVMs at each of 1, 2, 8 and 16 active processors.
 - Times are medians of three fresh JVMs per mesh and processor setting after one full
   warm-up on the same asset in each JVM. Both timed paths build the hierarchy and retain
@@ -60,4 +60,4 @@ done
 python3 "$tool/score-hierarchy.py" "$scratch"
 ```
 
-[Per-mesh acceptance results](results/p12-hierarchy.tsv)
+[Per-mesh acceptance results](results/p12-hierarchy.tsv) · [Twelve CRC runs in corpus order](results/p12-determinism.txt)
