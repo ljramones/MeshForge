@@ -647,7 +647,7 @@ Run `tools/benchmarks/meshopt-compare/run.sh shadow` under the shared benchmark 
 
 ## B1 heap-segment experiment
 
-The B1 prototype at `56a1143` is based directly on the P7 merge `a0389aa`. Each authored attribute and owned index array has one heap-backed memory segment. The prototype exercises typed component reads and writes, bulk attribute copies, normal generation, bounds, overdraw, weld position reads, and the input streams of both P7 operations. Several other kernels still use their original raw-array accessors. The full 64-bit API, off-heap arenas and caller-supplied packing destination are subsequent B1 work.
+The B1 prototype at `56a1143` is based directly on the P7 merge `a0389aa`. Each authored attribute and owned index array has one heap-backed memory segment. The prototype exercises typed component reads and writes, bulk attribute copies, normal generation, bounds, overdraw, weld position reads, and the input streams of both P7 operations. Several other kernels still use their original raw-array accessors. The owner subsequently retained heap arrays and int sizes and approved caller-supplied packing destinations.
 
 Measurements used Temurin 25.0.4+7 on the M4 Max under the shared benchmark lock. The unchanged baseline file has 40 rows. Thirty passed and seven RevitHouse rows are diagnostic. Three exceeded their limits. The complete grid-weld benchmark includes both generating the remap and compacting the mesh. [All 40 guard values](../tools/benchmarks/meshopt-compare/results/b1-heap-guards.tsv)
 
@@ -688,11 +688,11 @@ The large-pair exact-remap mean exceeded 2×. In a separate run with 20 warm-ups
 | Million-triangle sphere | 2.360 | 4.933 | 9.146 | 13.124 | 11.919 | 18.241 |
 | A Beautiful Game | 5.700 | 11.964 | 26.470 | 37.528 | 32.267 | 49.552 |
 
-The prototype passed all 359 reactor tests with BrainStem present, including P7, golden bakes and the new segment aliasing and copy-isolation test. B1 stops here under the issued storage rule. Bake 16 and MGI 2.1 still apply.
+The prototype passed all 359 reactor tests with BrainStem present, including P7, golden bakes and the new segment aliasing and copy-isolation test. The primitive-array implementation resumed after this prototype. Bake 16 and MGI 2.1 still apply.
 
 ## B1 single-backing experiments
 
-Both storage candidates exceeded the complete-weld limit and the large-mesh exact-remap limit. The B1 migration stopped at the storage experiment.
+Both storage candidates exceeded the complete-weld limit and the large-mesh exact-remap limit. The storage migration stopped here. B1 continued at the packing boundary.
 
 The exact-weld rich grid exercised two segment types at bytecode offset 115 of `VertexIdentity.Words.writeAttribute`. C2 compilation 917 profiled 604,870 float-backed reads and 264,196 int-backed reads, inlined both `getAtIndex` targets and inlined both backing-address accessors. The fixture exercised seven float or integer channels. Short and byte segments did not occur at this site. All segment accesses in the measured runtime use the JDK’s static-final `JAVA_FLOAT`, `JAVA_INT`, `JAVA_SHORT` or `JAVA_BYTE` at the call site. [HotSpot inlining output](../tools/benchmarks/meshopt-compare/results/b1-weld-inlining.txt)
 
@@ -722,3 +722,23 @@ Each grid result has two independent candidate forks and two interleaved P7 cont
 | Exact remap | Native >5 ms (5) | 1.514× | 2.551× | 2.108× |
 
 Both experiments matched every native shadow index and exact remap entry on all 14 meshes, as well as all 28 P7 output CRCs. The synthetic complete weld produced CRC32C `8a206157` and both normal modes produced `7b5b4f14` on all three backings tested in that grid comparison (P7 arrays, A and B). FIFO16 ACMR remained 0.693 / 0.678 / 0.679 / 0.676 on bunny, Lucy, dragon and Nefertiti. Cone-culling rates were 30.8% / 8.2% / 12.2% / 22.8%. [Per-mesh times and fingerprints](../tools/benchmarks/meshopt-compare/results/b1-backing-p7.tsv)
+
+## B1 caller-supplied packing
+
+The owner retained primitive-array working storage and int sizes. Source and destination checks on the six built-in presets cover the same vertex, index, LOD and descriptor writers used by the ByteBuffer path. All five packed bake goldens agreed on both destinations, including bake 16's OBJ CRC32C `c0356e37`. In the warmed allocation test, a mesh with half-float UVs and 16-bit joints wrote 3,145,740 bytes into the caller's arena, allocated 2,176 heap bytes of bookkeeping and added zero direct-buffer capacity. The packed buffers alias the caller's segment.
+
+At `fe8c934`, all 33 enforced JMH rows passed. The seven RevitHouse rows are diagnostic under [#31](https://github.com/ljramones/MeshForge/issues/31). Each benchmark ran under the shared lock on the M4 Max with Temurin 25.0.4+7, using two forks, five 500 ms warm-ups and ten 800 ms measurements per fork. [All JMH rows](../tools/benchmarks/meshopt-compare/results/b1-packing-guards.tsv)
+
+| Dragon operation | P7 (ms) | B1 (ms) | Limit (ms) |
+| --- | --- | --- | --- |
+| Normals at 180° | 2.338 | 2.387 | 3.3 |
+| Realtime fast | 3.377 | 3.443 | 4.29 |
+| Realtime | 84.036 | 83.248 | 90.2 |
+| Vertex cache | 67.8 | 68.3 | 72.05 |
+| Meshlets | 135.9 | 135.1 | 171.6 |
+
+FIFO16 ACMR on bunny, Lucy, dragon and Nefertiti was 0.693 / 0.678 / 0.679 / 0.676. Cone-culling rates were 30.8% / 8.2% / 12.2% / 22.8%. All 28 shadow and exact-remap arrays matched meshoptimizer and the P7 fingerprints. [Before and after timings](../tools/benchmarks/meshopt-compare/results/b1-packing-p7.tsv)
+
+The geometric mean of paired MeshForge/meshoptimizer times across all 14 meshes was 2.057× for shadow indices and 2.269× for exact remap. On the five pairs per operation where meshoptimizer took over 5 ms, the means were 1.319× and 1.539×. In the separate RevitHouse diagnostic, weld took 33.5 ms and the subsequent vertex-cache operation took 83.0 ms at LRU32 ACMR 0.683.
+
+The clean release-bundle build passed all 361 tests with BrainStem present. The packing change retains bake version 16 and MGI 2.1.

@@ -115,7 +115,7 @@ Codex 2 records these in the parallel-track work order's status table.
 
 | Phase | IDs | Session | PR | Merged | Notes |
 |---|---|---|---|---|---|
-| B1 | ARCH-1 | Codex 1 | [#45](https://github.com/ljramones/MeshForge/pull/45) | Open | Primitive-array storage and direct segment packing. [Experiment and guard evidence](performance-profile.md#b1-single-backing-experiments) |
+| B1 | ARCH-1 | Codex 1 | [#45](https://github.com/ljramones/MeshForge/pull/45) | See linked merge record | Caller-supplied segment packing from primitive arrays. Bake 16 goldens, allocation check and all performance guards pass. [B1 results](performance-profile.md#b1-caller-supplied-packing) |
 | B2 | ARCH-4 | Codex 1 | | | |
 | B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | | | |
 | B4 | 2.0.0 | Codex 1 | | | |
