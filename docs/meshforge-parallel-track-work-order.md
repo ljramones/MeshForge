@@ -35,7 +35,7 @@ from roughly 3–5 weeks to 2–3. The track covers:
 | **Branches** | Codex 1 uses `milestone/*` and Codex 2 uses `track/*`. Each rebases on `main` immediately before merging and merges only with green CI. |
 | **Ownership** | Codex 1 owns `ops/simplify` (new), `ops/optimize`, the meshlet code, the packers, `tools/corpus` and `tools/benchmarks/meshopt-compare`. Codex 2 owns normals, tangents, skinning, morphs, bounds, the loaders and `ops/weld`. To change a file the other session owns, ask the owner first. |
 | **Cross-session repairs** | A change that breaks a file the other session owns fixes that file in the same PR, keeps the fix minimal, and names it in the report. |
-| **Milestone B storage rework (ARCH-1)** | The owner verified that P2 and P3 have merged. Codex 1 can open ARCH-1 when Milestone B begins. |
+| **Milestone B storage rework (ARCH-1)** | P7 merges before Codex 1 opens B1. If B1 starts first, pause P7. P8 and P9 start after B1 merges. |
 | **`Pipelines.BAKE_VERSION`** | Set it during the rebase just before merging: one more than the value on `main`. Never pick a number in advance. Whoever merges second also refreshes the golden bake CRCs. |
 | **MGI** | The minor version is also set during the final rebase. Chunk IDs from `0x1200` are Codex 1's (LOD and clusters), and from `0x1300` are Codex 2's (animation and instancing). |
 | **Shared files** | `perf/baseline.csv`, `docs/performance-profile.md` and `NOTICE` only gain rows or sections. Resolve conflicts by keeping both sides. |
@@ -163,19 +163,9 @@ specifies, with these changes:
 
 ## Phase P7. Shadow index buffers and exact weld (OPT-3)
 
-Generate a secondary position-only index buffer over the original vertices. Weld exact
-attribute and morph rows by hashing their raw bits. Both operations assign representatives
-in first-reference order. STRM-5 will consume them later. This phase changes operations only.
-The presets, packing, MGI format and bake version stay on their existing milestones.
-
-Compare all 14 acceptance meshes with meshoptimizer’s `generateShadowIndexBuffer` and
-`generateVertexRemap`. Match unique counts on each mesh. Use A3’s single-thread timing
-rule and report each operation’s split at 5 ms of native time. The target is at most 2×
-meshoptimizer. Record short-mesh misses under ARCH-4 if the large-mesh gate passes.
-
-Codex 2 owns `ops/weld`. The approved change to Codex 1’s comparison tool adds
-`ShadowCompare.java` and registers it in `run.sh`. Merge before Codex 1 opens ARCH-1.
-If ARCH-1 starts first, pause P7.
+The [Milestone B work order](meshforge-milestone-b-work-order.md#codex-2s-phases) defines P7–P9.
+Merge P7 before Codex 1 opens B1. If P6 is waiting for A4 and P7 has merged, report the gap.
+P8 and P9 start after B1 merges.
 
 ## Status (Codex 2 updates this table in each phase's pull request)
 
@@ -187,4 +177,6 @@ If ARCH-1 starts first, pause P7.
 | P4 | STRM-2, ING-1 | [DynamisGltf #3](https://github.com/ljramones/DynamisGltf/pull/3), [MeshForge #40](https://github.com/ljramones/MeshForge/pull/40) | See linked merge records | [DynamisGltf 1.1.0](https://github.com/ljramones/DynamisGltf/releases/tag/v1.1.0), SHA-256 `be5593b9350f1742f4d933a6c49d1565e22d4cf8a05fc76187db61663d8a4866`. All three compressed glTF imports matched the scalar reference. All six stream throughput rows exceeded 1 GB/s. |
 | P5 | Report | — | — | Accepted 2026-12-06: the P4 report plus this table. |
 | P6 | Sponza showcase (DynamisProving) | [DynamisProving #1](https://github.com/ljramones/DynamisProving/pull/1) | Draft | Corrected material UVs and seven captures. Final cook and scorecard await A4. |
-| P7 | OPT-3 | [MeshForge #43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | Exact native output on all 14 meshes. Large-mesh ratios are 1.339× for shadow indices and 1.519× for exact remaps. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
+| [P7](meshforge-milestone-b-work-order.md#codex-2s-phases) | OPT-3 | [MeshForge #43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | Exact native output on all 14 meshes. Large-mesh ratios are 1.339× for shadow indices and 1.519× for exact remaps. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
+| [P8](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-2: weld, normals and tangents | — | Pending | Starts after B1 merges. |
+| [P9](meshforge-milestone-b-work-order.md#codex-2s-phases) | ARCH-3: out-of-core processing and large meshes | — | Pending | Starts after B1 merges. |
