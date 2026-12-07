@@ -862,3 +862,15 @@ Vertex cache, meshlet construction, simplification and P12 hierarchy groups use 
 The simplifier locks every exact position shared across regions, including distinct vertex IDs at attribute seams. At targets of 25% or more, its finishing pass gathers triangles touching the shared positions and unlocks the seam. A draw-wide pass handles any remaining reductions. At lower targets, the first pass retains at least 25% of the source geometry, leaving enough interior geometry for the draw-wide pass. Each pass uses the remaining absolute error budget and reports the accumulated error in the caller’s units.
 
 The Java 25 reactor at `cce7557` passed all 377 tests with BrainStem present. Multidraw regression tests cover executor submission, nested single-worker calls, draw ownership, gaps, explicit vertex protection, locked geometric borders and aliased output. TOOL-2 verified both the full Stanford dragon and the million-triangle sphere. All eight CRC32Cs matched across three fresh JVMs at each of 1, 2, 8 and 16 active processors. [TOOL-2 results](../tools/benchmarks/meshopt-compare/results/b3-determinism.tsv)
+
+The A1 surface and topology checks covered all 14 meshes at 50%, 10% and 1%. Nine comparisons contained a draw above the 262,144-triangle region threshold. These were both modes of the million-triangle sphere and the positions-only Stanford dragon at all three targets. The other 51 Java fingerprints matched A1. Every native fingerprint matched A1. Boundary and non-manifold counts compare against the shipped LWJGL binary. The flagged-face column uses A1’s instrumented native reference. [All 60 comparisons](../tools/benchmarks/meshopt-compare/results/b3-simplify-quality.tsv)
+
+| Simplifier quality | Regional draws, 9 pairs | Full corpus, 60 pairs | Limit |
+|---|---:|---:|---:|
+| Maximum Hausdorff, geometric mean of Java/native | 0.9754× | 0.9711× | 1.05× |
+| RMS Hausdorff, geometric mean of Java/native | 0.8231× | 0.9380× | 1.05× |
+| New boundary edges, Java / native | 38 / 37 | 125,791 / 122,451 | 1.10× |
+| New non-manifold edges, Java / native | 170 / 572 | 8,795 / 9,303 | 1.10× |
+| Flagged surviving faces, Java / native | 62 / 163 | 714 / 918 | 1.10× |
+
+The baseline XYZRGB dragon and ABeautifulGame (49 material draws) also matched B2 byte for byte for simplified geometry, cache ordering, clustered geometry and packed meshlet streams. ABeautifulGame exceeds the scheduling threshold in total while each of its draws stays below the region threshold.
