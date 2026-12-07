@@ -3,6 +3,10 @@ package org.dynamisengine.meshforge.bench;
 import org.dynamisengine.meshforge.api.Ops;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
+import org.dynamisengine.meshforge.ops.cluster.ClusterPartition;
+import org.dynamisengine.meshforge.ops.optimize.MeshletClusters;
+import org.dynamisengine.meshforge.pack.buffer.Meshlet;
+import java.util.List;
 import org.dynamisengine.meshforge.ops.generate.NormalWeighting;
 import org.dynamisengine.meshforge.ops.generate.RepairGeneratedTangentsOp;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
@@ -143,6 +147,25 @@ public class MeshOpsBenchmark {
     @Benchmark
     public int[] optimizeOverdraw(DrawOrderState state) {
         return state.op.optimizeOrder(state.mesh.indicesOrNull(), state.positions, 3, state.mesh.submeshes());
+    }
+
+    @State(Scope.Thread)
+    public static class ClusterPartitionState {
+        List<Meshlet> meshlets;
+        float[] positions;
+
+        @Setup(Level.Trial)
+        public void prepare() {
+            var grid = BenchmarkFixtures.createPositionGrid(256, 256);
+            positions = grid.attribute(AttributeSemantic.POSITION, 0).rawFloatArrayOrNull();
+            meshlets = MeshletClusters.buildMeshlets(grid, grid.indicesOrNull(), 64, 124);
+        }
+    }
+
+    @Benchmark
+    public ClusterPartition.Result partitionClusters(ClusterPartitionState state) {
+        return ClusterPartition.partitionMeshlets(state.meshlets, state.positions, state.positions.length / 3,
+            3, null, 16);
     }
 
     @State(Scope.Thread)
