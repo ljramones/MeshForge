@@ -188,3 +188,27 @@ python3 tools/benchmarks/meshopt-compare/score-a2.py tools/benchmarks/meshopt-co
 The table retains both original timing columns for the pre-profile run. Blank distance cells
 identify two empty outputs. The scorer prints the number of defined pairs and exits with
 status 1 when a threshold is exceeded, or 2 when only distance coverage is incomplete.
+
+### A3 analyzer parity
+
+Run `tools/benchmarks/meshopt-compare/run.sh analyzers` with the A corpus installed.
+The comparison checks both libraries on the same original draw using a 16-entry FIFO
+vertex cache, 32-byte vertices and three orthographic overdraw projections. Transform
+and fetch-byte counts must match exactly. The tolerance for the ratios and raster
+counts is 1%. The mode takes optional mesh paths and returns an error on a mismatch.
+[Fourteen-mesh comparison](results/a3-analyzers.tsv)
+
+### A3 optimizer comparison
+
+Run the `overdraw` and `meshlet-order` modes on the A corpus. Use a fresh JVM per
+mesh and mode under the shared benchmark lock for timing. Each time is the median of
+seven runs after three warm-ups. Asset loading, vertex-cache preparation, meshlet
+construction, input restoration and quality measurements are outside the timed blocks.
+
+The overdraw columns give Java and meshoptimizer milliseconds followed by FIFO-16 ACMR
+and overdraw for the cache-optimized input, the Java output and the native output.
+Both receive identical material draws and threshold 1.05. The locality columns give
+the two times, meshlet count, triangle count and FIFO-16 ACMR. The harness checks
+both output streams against meshoptimizer for every meshlet from the same partition
+and verifies first-use vertex numbering. Both modes emit an output CRC32C.
+Set `-Dordering.verifyOnly=true` to run the checks without collecting timings.

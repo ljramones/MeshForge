@@ -15,14 +15,14 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** Goldens from the owned packer on 9ca29ec, including descriptor, remap and triangle streams. */
+/** Owned packer goldens, including the A3 meshlet descriptors, first-use remap and triangle streams. */
 class PackingCorpusTest {
     @Test
     void ownedPlannedAndBorrowedPathsMatchTheReference() throws Exception {
         check(Path.of("../fixtures/baseline/stanford-bunny.obj"),
-            2246802929L, 2246802929L, 2246802929L, 2246802929L, 2752515824L);
+            2246802929L, 2246802929L, 2246802929L, 2246802929L, 482437482L);
         check(Path.of("../fixtures/sponza/sponza.obj"),
-            3047767870L, 348098104L, 500668456L, 1741646302L, 2384836864L);
+            3047767870L, 348098104L, 500668456L, 1741646302L, 64436717L);
         check(Path.of("../fixtures/khronos/SimpleSkin/SimpleSkin.gltf"),
             2480133578L, 3198314135L, 1369600714L, 3198314135L, 503240854L);
     }
@@ -33,7 +33,7 @@ class PackingCorpusTest {
         assumeTrue(brainStem != null && !brainStem.isBlank(),
             "Supply the licensed BrainStem fixture with -Dmeshforge.test.brainStem=<path>");
         check(Path.of(brainStem),
-            2014168657L, 3053203572L, 2676687232L, 3129040956L, 2107071109L);
+            2014168657L, 3053203572L, 2676687232L, 3129040956L, 2716681310L);
     }
 
     private static void check(Path file, long... goldens) throws Exception {

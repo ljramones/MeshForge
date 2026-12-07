@@ -16,7 +16,7 @@ import static org.dynamisengine.meshforge.core.attr.AttributeSemantic.*;
 /** Realtime preparation presets. Each preset returns independently editable geometry. */
 public final class Pipelines {
     /** Revision of the preparation and packing algorithms used in cooked asset stamps. */
-    public static final int BAKE_VERSION = 15;
+    public static final int BAKE_VERSION = 16;
 
     private Pipelines() {}
 
@@ -51,11 +51,12 @@ public final class Pipelines {
     static final Step TANGENTS = new Step(Condition.UV_WITHOUT_TANGENT, Ops.mikkTangents());
     static final Step REPAIR_GENERATED = new Step(Condition.UV_WITHOUT_TANGENT, new RepairGeneratedTangentsOp());
     static final Step SKIN = new Step(Condition.SKINNED, Ops.skinWeightsU8());
+    static final Step OVERDRAW = new Step(Ops.optimizeOverdraw(1.05f));
     static final Step BOUNDS = new Step(Ops.bounds());
     private static final List<Step> REALTIME = List.of(
         VALIDATE, SKIN, DEGENERATES, new Step(WeldVerticesOp.relativeToBounds(1e-6f)),
         new Step(Condition.MISSING_NORMAL, Ops.normals(60f)), REPAIR, TANGENTS, REPAIR_GENERATED,
-        new Step(Ops.optimizeVertexCache()), BOUNDS);
+        new Step(Ops.optimizeVertexCache()), OVERDRAW, BOUNDS);
     static final List<Step> FAST = List.of(VALIDATE, SKIN, DEGENERATES, SMOOTH_NORMALS, REPAIR, TANGENTS, REPAIR_GENERATED, BOUNDS);
     static final List<Step> TRUSTED = List.of(SKIN, SMOOTH_NORMALS, REPAIR, TANGENTS, REPAIR_GENERATED);
 

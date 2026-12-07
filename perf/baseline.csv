@@ -32,3 +32,8 @@ org.dynamisengine.meshforge.bench.MeshOpsBenchmark.skinWeightsFloat,2.153,15
 org.dynamisengine.meshforge.bench.MeshOpsBenchmark.skinWeightsU8,2.453,15
 org.dynamisengine.meshforge.bench.MeshOpsBenchmark.lodChain,75.244,15
 org.dynamisengine.meshforge.bench.MeshOpsBenchmark.simplifySloppy,5.278,15
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.optimizeMeshletLocality,0.006003,15
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.optimizeOverdraw,1.166643,15
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw,1.177997,20,stanford-bunny
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw,6.329751,20,xyzrgb_dragon
+org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw,7.008200,20,RevitHouse

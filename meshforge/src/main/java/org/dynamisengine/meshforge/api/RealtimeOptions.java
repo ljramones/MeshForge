@@ -48,7 +48,10 @@ public record RealtimeOptions(boolean trustPreprocessed, boolean trustedCanonica
     List<Pipelines.Step> withLods(List<Pipelines.Step> steps) {
         if (lodChain == null) return steps;
         var result = new ArrayList<>(steps);
+        // The LOD builder establishes a new cache order for its shared base vertices.
+        result.remove(Pipelines.OVERDRAW);
         result.add(new Pipelines.Step(Ops.lodChain(lodChain)));
+        result.add(Pipelines.OVERDRAW);
         return List.copyOf(result);
     }
 }

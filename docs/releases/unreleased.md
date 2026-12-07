@@ -1,5 +1,20 @@
 # Unreleased changes
 
+## Realtime draw order and meshlet locality
+
+Bake 16 orders cache-optimized indexed draws to reduce overdraw, then preserves
+each draw's material, winding and vertex attributes. Meshlet packing reorders
+local triangles and renumbers local vertices by first use. Recook assets to pick
+up the new order. The MGI revision remains 2.1.
+
+| Packed realtime fixture | Bake 15 CRC32C | Bake 16 CRC32C |
+|---|---:|---:|
+| Golden OBJ | `c0356e37` | `c0356e37` |
+| Sponza OBJ | `887b40d9` | `298b93cd` |
+| Holodeck OBJ | `e3fe8c99` | `51736b8b` |
+| SimpleSkin | `166a9b0f` | `166a9b0f` |
+| RiggedSimple | `acabc4a2` | `b2fcc830` |
+
 ## Material-preserving LOD chains
 
 Bake 15 adds opt-in index-only LODs to the realtime presets. MGI 2.1 stores their index
