@@ -21,7 +21,7 @@ final class CreaseNormals {
                              int count, double threshold, NormalWeighting weighting, Executor executor) {
         var pass = new CreaseNormals(mesh, points, stride, shadow, indices, count, threshold, weighting);
         pass.compute(executor);
-        return pass.finish(mesh);
+        return pass.finish(mesh, executor);
     }
 
     private CreaseNormals(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count, double threshold, NormalWeighting weighting) {
@@ -36,7 +36,7 @@ final class CreaseNormals {
         this.weighting = weighting;
         ranges = new Range[owners.count];
         for (int i = 0; i < ranges.length; i++)
-            ranges[i] = new Range(owners.vertices(i));
+            ranges[i] = new Range(i, owners.vertices(i));
         heads = new int[shadow.length];
         firstGroup = new int[shadow.length];
     }
@@ -61,7 +61,7 @@ final class CreaseNormals {
 
     private int vertex(int corner) { return indices == null ? corner : indices[corner]; }
 
-    private MeshData finish(MeshData mesh) {
+    private MeshData finish(MeshData mesh, Executor executor) {
         int splits = 0;
         for (var range : ranges) splits += range.splitCount;
         if (splits != 0) {
@@ -82,8 +82,13 @@ final class CreaseNormals {
         var normals = RecalculateNormalsOp.normals(mesh);
         float[] output = normals.rawFloatArrayOrNull();
         int width = normals.format().components();
-        for (int v = 0; v < shadow.length; v++)
-            ranges[owners.region(shadow[v])].writeNormal(output, v * width, firstGroup[v]);
+        int blocks = MeshRegions.vertexBlocks(shadow.length);
+        MeshRegions.run(executor, blocks, r -> {
+            int start = r * MeshRegions.BLOCK;
+            int end = blocks == 1 ? shadow.length : start + Math.min(MeshRegions.BLOCK, shadow.length - start);
+            for (int v = start; v < end; v++)
+                ranges[owners.region(shadow[v])].writeNormal(output, v * width, firstGroup[v]);
+        });
         for (var range : ranges) {
             for (int i = 0; i < range.splitCount; i++)
                 range.writeNormal(output, remapped[range.firstCorners[i]] * width, range.splitGroups[i]);
@@ -125,18 +130,21 @@ final class CreaseNormals {
     private void deliver(Range owner, int vertex, int corner, double nx, double ny, double nz,
                          double x, double y, double z) {
         int position = shadow[vertex];
-        Range target = ranges[owners.region(position)];
-        if (owner == null || target == owner)
-            target.corner(position, vertex, corner, nx, ny, nz, x, y, z);
+        int id = owners.region(position);
+        if (owner == null) owner = ranges[id];
+        else if (owner.id != id) return;
+        owner.corner(position, vertex, corner, nx, ny, nz, x, y, z);
     }
 
     private final class Range {
+        final int id;
         int[] next;
         double[] frames;
         int groupCount, splitCount;
         int[] firstCorners = new int[16], splitGroups = new int[16], splitNext = new int[16];
 
-        Range(int vertices) {
+        Range(int id, int vertices) {
+            this.id = id;
             int capacity = 1 + vertices + vertices / 8;
             next = new int[capacity];
             frames = new double[Math.multiplyExact(6, capacity)];
