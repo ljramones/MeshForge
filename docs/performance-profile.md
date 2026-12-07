@@ -638,4 +638,9 @@ The exact timing measures generation of the vertex remap on each side. The Java 
 
 Every large-mesh pair passed 2×. On cow, Suzanne and teapot both operations exceeded 2× with native times below 0.022 ms. ARCH-4 tracks these rows. The determinism checker ran the beast fixture three times at each of 1, 2, 8 and 16 active processors. Shadow indices, exact remap and welded geometry produced CRC32C `42933aab`, `48c0838b` and `865685a3` throughout.
 
+On the 256 × 256 rich grid, two-fork JMH calibration measured 0.844 ms/op for the shadow
+buffer and 4.227 ms/op for the complete welded mesh. A separate two-fork gate run measured
+0.834 and 4.241 ms/op against limits of 0.971 and 4.861 ms/op. Each fork used five warm-up
+iterations and ten measurements under the shared lock.
+
 Run `tools/benchmarks/meshopt-compare/run.sh shadow` under the shared benchmark lock.
