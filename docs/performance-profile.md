@@ -845,11 +845,12 @@ On the full Stanford dragon (7,219,045 triangles), each timing is the median of 
 
 | Builder | Workers | Median ms | Speed-up over one region worker | Meshlets |
 |---|---:|---:|---:|---:|
+| B2 serial builder | 1 | 4,624.381 | — | 75,579 |
 | MeshForge regions | 1 | 4,086.127 | 1.00× | 76,270 |
 | MeshForge regions | 8 | 736.811 | 5.55× | 76,270 |
 | MeshForge regions | 16 | 537.113 | 7.61× | 76,270 |
 | meshoptimizer | 1 | 2,119.487 | — | 74,256 |
 
-The B2 builder produced 75,579 meshlets on this input. Spatial grouping increased the count by 0.914%, within the 1% limit. An earlier trial that split the original triangle order produced 79,098 meshlets (+4.66%). The spatial builder's packed descriptors, vertex remaps and local triangles had CRC32C `43b028ec` at 1, 2, 8 and 16 workers. A separate two-worker audit tested two seeded camera positions per meshlet. Of 152,540 samples, cone culling rejected 42,012, and a triangle-facing check found zero false culls.
+With one worker, the region builder took 538.254 ms less than the B2 serial builder on the same input, an 11.64% reduction. The B2 builder produced 75,579 meshlets. Spatial grouping increased the count by 0.914%, within the 1% limit. An earlier trial that split the original triangle order produced 79,098 meshlets (+4.66%). The spatial builder's packed descriptors, vertex remaps and local triangles had CRC32C `43b028ec` at 1, 2, 8 and 16 workers. A separate two-worker audit tested two seeded camera positions per meshlet. Of 152,540 samples, cone culling rejected 42,012, and a triangle-facing check found zero false culls.
 
 On the one-million-triangle sphere, TOOL-2 ran three fresh JVMs at each of 1, 2, 8 and 16 active processors through the default pipeline. All twelve runs produced CRC32Cs `a863f297` for cache-ordered geometry, `d3b3d69f` for clustered geometry and `20c7ef8e` for packed meshlets. The clean reactor passed all 374 tests with BrainStem present, including the five bake goldens. Parallel vertex-cache optimization, simplification and scheduling across draws are still pending in B3. [Benchmark procedure](../tools/benchmarks/meshopt-compare/README.md#b3-meshlet-scaling)
