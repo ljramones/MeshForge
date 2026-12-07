@@ -58,6 +58,33 @@ public final class CacheMetrics {
         return atvr(indices, max + 1, cacheSize);
     }
 
+    /** Exact LRU for mesh-owned indices with a known, validated vertex domain. */
+    static double meshAcmr(int[] indices, int vertexCount, int cacheSize) {
+        if (vertexCount > indices.length) {
+            return acmr(indices, cacheSize);
+        }
+        // The last occurrence of each resident vertex lies at or after the eviction cursor.
+        // On eviction, skip any references superseded by a later hit. Each index is read at
+        // most twice, regardless of cache width.
+        int[] lastReference = new int[vertexCount];
+        int evictedThrough = 0;
+        int misses = 0;
+        for (int i = 0; i < indices.length; i++) {
+            int vertex = indices[i];
+            if (lastReference[vertex] <= evictedThrough) {
+                if (misses >= cacheSize) {
+                    int oldest;
+                    do {
+                        oldest = indices[evictedThrough++];
+                    } while (lastReference[oldest] != evictedThrough);
+                }
+                misses++;
+            }
+            lastReference[vertex] = i + 1;
+        }
+        return (double) misses / (indices.length / 3);
+    }
+
     private static int cacheMisses(int[] indices, int cacheSize) {
         int size = Math.max(1, cacheSize);
         int[] lru = new int[size];

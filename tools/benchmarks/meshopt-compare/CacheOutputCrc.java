@@ -4,6 +4,8 @@ import org.dynamisengine.meshforge.api.Ops;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
+import org.dynamisengine.meshforge.pack.buffer.MeshletBuffers;
+import org.dynamisengine.meshforge.pack.buffer.MeshletBufferView;
 
 /** Output fingerprint in index order followed by every attribute in the published schema order. */
 public class CacheOutputCrc {
@@ -36,6 +38,16 @@ public class CacheOutputCrc {
             MeshData source = MeshLoaders.defaults().load(Path.of(file));
             MeshData result = MeshPipeline.runOwned(source,Ops.optimizeVertexCache());
             System.out.printf("%s crc32c=%08x%n",file,crc(result));
+            if (Boolean.getBoolean("cache.verifyMeshlets")) {
+                MeshData clustered = MeshPipeline.runOwned(result, Ops.clusterizeMeshlets(64, 124));
+                var view = MeshletBufferView.of(clustered.meshletPartitionOrNull().meshlets());
+                var fingerprint = new CRC32C();
+                fingerprint.update(MeshletBuffers.packDescriptors(view, 1));
+                fingerprint.update(MeshletBuffers.packVertices(view));
+                fingerprint.update(MeshletBuffers.packTriangles(view));
+                System.out.printf("clustered geometry crc32c=%08x%n", crc(clustered));
+                System.out.printf("meshlet streams crc32c=%08x%n", fingerprint.getValue());
+            }
         }
     }
 }

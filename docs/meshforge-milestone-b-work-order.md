@@ -27,6 +27,7 @@ builder, and runs both on many cluster groups in parallel. Milestone B establish
    - The tracked rows (A1's simplifier outliers, the sloppy simplifier, small-mesh overdraw) use
      150 untimed calls on both sides before timing, as in A2's warm-up diagnostic. They are
      reported, not gated.
+   - If a guard misses on code that is byte-identical to main, run alternating main controls in the same session. The row passes if the PR's mean is within 5% of main's. Rows whose code changed keep their absolute limits.
 5. **Vector API.** Only where it measurably helps, with a scalar fallback. Output is byte-identical
    with it switched on and off.
 
@@ -116,7 +117,7 @@ Codex 2 records these in the parallel-track work order's status table.
 | Phase | IDs | Session | PR | Merged | Notes |
 |---|---|---|---|---|---|
 | B1 | ARCH-1 | Codex 1 | [#45](https://github.com/ljramones/MeshForge/pull/45) | See linked merge record | Caller-supplied segment packing from primitive arrays. Bake 16 goldens, allocation check and all performance guards pass. [B1 results](performance-profile.md#b1-caller-supplied-packing) |
-| B2 | ARCH-4 | Codex 1 | | | |
+| B2 | ARCH-4 | Codex 1 | [#50](https://github.com/ljramones/MeshForge/pull/50) | See linked merge record | Both dragon ratios, TOOL-2 and the performance guards pass. [Measurements](performance-profile.md#b2-single-thread-vertex-cache-and-meshlets) |
 | B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | | | |
 | B4 | 2.0.0 | Codex 1 | | | |
 | P7 | OPT-3 | Codex 2 | [#43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | All 14 shadow index buffers and exact remaps match. Large-mesh ratios are 1.318× and 1.525×. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |

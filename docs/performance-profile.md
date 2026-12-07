@@ -787,3 +787,52 @@ The Java build was 1.90× faster across the corpus at 16 processors than at one.
 The upstream native reference used its serial builder in both configurations. Each median
 covers three independent JVMs under the shared lock, with one warm-up on the same asset.
 [Timing protocol](../tools/benchmarks/meshopt-compare/hierarchy-compare.md)
+
+## B2 single-thread vertex cache and meshlets
+
+At `05a7eef`, the vertex-cache optimizer remembers the adjacency slot for each triangle corner. Removing a corner updates the slot of the corner moved into its place. This costs one additional temporary `int` per input index. Repeated corners retain first-match removal order. The operation remaps the owned index output in place. For dense meshes, the LRU metrics track each vertex’s last reference and evict from the index stream in one forward pass.
+
+Both gates use the baseline XYZRGB dragon, 125,066 vertices and 249,882 triangles. Times are single-thread medians of seven calls after three warm-ups on the M4 Max with Temurin 25.0.4+7 under the shared benchmark lock. The before run used the B1 runtime and the same measurement code. The cache row includes triangle order, vertex remapping, attribute compaction and the MeshForge operation’s two LRU metrics. The meshlet builders both received the MeshForge cache-ordered index and position arrays at the 64-vertex / 124-triangle limits.
+
+| Dragon operation | B1 Java / native (ms) | B2 Java / native (ms) | B1 ratio | B2 ratio | Limit |
+|---|---:|---:|---:|---:|---:|
+| Vertex cache and fetch | 66.6 / 30.7 | 59.4 / 29.8 | 2.169× | 1.993× | 2× |
+| Meshlet builder | 139.013 / 73.728 | 136.912 / 73.431 | 1.885× | 1.864× | 2× |
+
+The B2 run included bunny, Lucy, dragon and Nefertiti. Across the four paired meshes, the geometric means were 1.913× for vertex cache and 1.951× for meshlets. All four native medians exceeded 5 ms in both comparisons. [Paired baseline timings](../tools/benchmarks/meshopt-compare/results/b2-dragon-and-baseline.tsv)
+
+TOOL-2 ran the dragon in three fresh JVMs at each of 1, 2, 8 and 16 processors. All twelve runs matched B1 for cache-ordered geometry (`ada0cc3b`), clustered geometry (`4d682ffa`) and the concatenated meshlet descriptors, vertex remaps and local triangles (`4cf4a3df`). The clean Maven reactor with BrainStem passed 363 tests, including the five packed bake goldens.
+
+The rebased checkout at `2cc01ec` passed all 373 tests, including ten added by P11 and P12. All 241 pre-existing production classes in the core, loader and MGI modules matched the measured B2 build byte for byte. This comparison excludes module descriptors.
+
+The initial JMH run had 32 passes, two misses and seven RevitHouse diagnostics. The two rows that missed their limits received separate four-run checks under the shared benchmark lock.
+
+| Guard (ms/op) | Limit | Initial B2 | Control | B2 repeat 1 | B2 repeat 2 | Control | Outcome |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Dragon weld | 2.294400 | 2.422580 | 2.297132 | 2.228924 | 2.248933 | 2.249057 | Both repeats passed |
+| Cluster partition | 2.078050 | 2.244007 | 1.982249 | 2.158209 | 1.992520 | 2.045018 | Passed rule 4 |
+
+The weld control was B1 (`fe8c934`), and the partition control was P12 main (`3a54aa9`). The weld operation and the partition classes respectively matched their controls byte for byte. For partitioning, B2 averaged 2.07536 ms/op and main averaged 2.01363 ms/op. B2 was 3.07% slower, within the 5% allowance in Milestone B rule 4. [Partition investigation #52](https://github.com/ljramones/MeshForge/issues/52)
+
+The separate RevitHouse weld and subsequent cache operation took 35.4 and 65.4 ms, at LRU32 ACMR 0.683. Each JMH score used two forks with five warm-ups and ten measurements per fork. [All JMH rows](../tools/benchmarks/meshopt-compare/results/b2-guards.tsv)
+
+Dragon normals at 180°, realtimeFast, realtime, vertex cache and meshlets took 2.306, 3.749, 75.905, 59.4, 136.9 ms respectively. FIFO16 ACMR held at 0.693 / 0.678 / 0.679 / 0.676 on bunny, Lucy, dragon and Nefertiti. Cone-culling rates held at 30.8% / 8.2% / 12.2% / 22.8%.
+
+### B2 tracked comparisons
+
+Both implementations ran 150 untimed calls before seven timed calls in each fresh JVM. Ratios are geometric means of paired MeshForge/meshoptimizer times. The large subset uses the native median from the same run. Counts are in parentheses. [Per-mesh medians and output checks](../tools/benchmarks/meshopt-compare/results/b2-tracked.tsv)
+
+| Tracked operation and selection | All selected pairs | Native >5 ms |
+|---|---:|---:|
+| Simplifier, 50% positions-only outliers | 2.289× (2) | 2.236× (1) |
+| Simplifier, 50% sphere with normals and UV0 | 2.370× (1) | 2.370× (1) |
+| Sloppy simplifier, full A set | 2.951× (42) | 2.495× (16) |
+| Sloppy simplifier, full Stanford dragon at all three targets | 2.580× (3) | 2.580× (3) |
+| Overdraw, nine A3 small-mesh pairs | 1.836× (9) | — |
+| Meshlet locality, Suzanne | 2.234× (1) | — |
+| Shadow indices, 14 meshes | 1.494× (14) | 1.356× (5) |
+| Exact remap, 14 meshes | 1.812× (14) | 1.391× (5) |
+| Shadow indices, cow / Suzanne / teapot | 2.258× (3) | — |
+| Exact remap, cow / Suzanne / teapot | 3.304× (3) | — |
+
+All 42 sloppy simplifier pairs reproduced the recorded triangle counts. The shadow indices and exact remaps matched native output entry by entry and matched all 28 B1 fingerprints.

@@ -45,13 +45,13 @@ public class MilestoneCompare {
                 var input = new Groups(indices,groups);
                 switch (mode) {
                     case "simplify" -> {
-                        for (double ratio : new double[]{0.5,0.1,0.01}) {
+                        for (double ratio : targets("simplify.target")) {
                             reference.compareSimplifiers(input,ratio,"simplify");
                             if (reference.width > 0) reference.compareSimplifiers(input,ratio,"attributes");
                         }
                     }
                     case "sloppy" -> {
-                        for (double ratio : sloppyTargets()) reference.compareSloppy(input, ratio);
+                        for (double ratio : targets("sloppy.target")) reference.compareSloppy(input, ratio);
                     }
                     case "lod" -> {
                         if (Boolean.getBoolean("lod.verifyOnly"))
@@ -67,11 +67,11 @@ public class MilestoneCompare {
         }
     }
 
-    private static double[] sloppyTargets() {
-        String override = System.getProperty("sloppy.target");
+    private static double[] targets(String property) {
+        String override = System.getProperty(property);
         if (override == null) return new double[]{.5, .1, .01};
         double ratio = Double.parseDouble(override);
-        if (!(ratio > 0 && ratio <= 1)) throw new IllegalArgumentException("sloppy.target must be in (0, 1]");
+        if (!(ratio > 0 && ratio <= 1)) throw new IllegalArgumentException(property + " must be in (0, 1]");
         return new double[]{ratio};
     }
 

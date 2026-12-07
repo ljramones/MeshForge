@@ -10,6 +10,8 @@ import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.core.mesh.Submesh;
 import org.dynamisengine.meshforge.core.topology.Topology;
 import org.dynamisengine.meshforge.ops.optimize.CacheMetrics;
+import org.dynamisengine.meshforge.ops.optimize.OptimizeVertexCacheOp;
+import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.layout.VertexLayout;
@@ -24,6 +26,33 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MeshPerformanceAndIntegrationTest {
+
+    @Test
+    void repeatedCornersRetainTheirTriangleOrder() {
+        int[] indices = {
+            5, 1, 1, 0, 5, 5, 6, 0, 3, 2, 5, 2, 4, 5, 6,
+            0, 1, 6, 2, 3, 2, 1, 0, 6, 1, 3, 1, 6, 6, 0
+        };
+        int[] expected = {
+            5, 1, 1, 1, 3, 1, 0, 5, 5, 6, 0, 3, 1, 0, 6,
+            0, 1, 6, 6, 6, 0, 4, 5, 6, 2, 5, 2, 2, 3, 2
+        };
+        assertArrayEquals(expected, OptimizeVertexCacheOp.optimizeOrder(indices, 7, 9));
+    }
+
+    @Test
+    void vertexCachePublishesExactLruMetrics() {
+        MeshData mesh = createPositionGrid(12, 8);
+        int[] indices = mesh.indicesOrNull().clone();
+        shuffleTriangles(indices, 258L);
+        mesh.setIndices(indices);
+        for (int width : new int[]{3, 9, 32, mesh.vertexCount(), mesh.vertexCount() + 1}) {
+            MeshContext context = new MeshContext();
+            MeshData optimized = MeshPipeline.run(mesh, context, new OptimizeVertexCacheOp(width));
+            assertEquals(CacheMetrics.acmr(indices, width), context.get("optimizeVertexCache.acmrBefore"));
+            assertEquals(CacheMetrics.acmr(optimized.indicesOrNull(), width), context.get("optimizeVertexCache.acmrAfter"));
+        }
+    }
 
     @Test
     void optimizeVertexCacheImprovesAcmrOnShuffledGrid() {
