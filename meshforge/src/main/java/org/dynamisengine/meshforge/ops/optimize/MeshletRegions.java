@@ -11,23 +11,34 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.FutureTask;
 
-/** Input-order regions write disjoint index ranges and publish descriptors in draw order. */
+/** Spatial regions write disjoint index ranges and publish descriptors in draw order. */
 final class MeshletRegions {
     static final int MIN_DRAW_INDICES = 3 * 262_144;
     private static final int REGION_INDICES = 3 * 65_536;
+
+    private static final int CELL_BITS = 5;
+    private static final int CELLS = 1 << CELL_BITS;
+    private static final int[] INTERLEAVED = new int[CELLS];
+    static {
+        for (int coordinate = 0; coordinate < CELLS; coordinate++) {
+            for (int bit = 0; bit < CELL_BITS; bit++) {
+                INTERLEAVED[coordinate] |= ((coordinate >>> bit) & 1) << (3 * bit);
+            }
+        }
+    }
 
     private MeshletRegions() {}
 
     static void build(int[] indices, Submesh draw, int owner, float[] positions, int stride,
                       int maxVerts, int maxTris, Executor executor, List<Meshlet> meshlets, int[] ordered) {
         var jobs = new ArrayList<Job>();
-        int end = draw.firstIndex() + draw.indexCount();
+        int[] spatial = spatialOrder(indices, draw, positions, stride);
         try {
-            for (int cursor = draw.firstIndex(); cursor < end; ) {
+            for (int cursor = 0; cursor < spatial.length; ) {
                 int first = cursor;
-                int count = Math.min(REGION_INDICES, end - first);
-                var job = new Job(() -> buildRegion(indices, first, count, owner, positions, stride,
-                    maxVerts, maxTris, ordered));
+                int count = Math.min(REGION_INDICES, spatial.length - first);
+                var job = new Job(() -> buildRegion(spatial, first, count, owner, positions, stride,
+                    maxVerts, maxTris, ordered, draw.firstIndex() + first));
                 executor.execute(job);
                 jobs.add(job);
                 cursor += count;
@@ -51,8 +62,60 @@ final class MeshletRegions {
         }
     }
 
+    /** Stable counting sort by the 3D grid cell containing each triangle's centroid. */
+    private static int[] spatialOrder(int[] indices, Submesh draw, float[] positions, int stride) {
+        double[] min = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
+        double[] max = {Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
+        int first = draw.firstIndex();
+        int end = first + draw.indexCount();
+        for (int i = first; i < end; i++) {
+            int vertex = indices[i];
+            if (vertex < 0 || vertex >= positions.length / stride)
+                throw new IllegalArgumentException("Invalid meshlet vertex " + vertex);
+            int start = vertex * stride;
+            for (int axis = 0; axis < 3; axis++) {
+                float value = positions[start + axis];
+                if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite meshlet position");
+                min[axis] = Math.min(min[axis], value);
+                max[axis] = Math.max(max[axis], value);
+            }
+        }
+        double[] scale = new double[3];
+        for (int axis = 0; axis < 3; axis++) {
+            if (max[axis] > min[axis]) scale[axis] = CELLS / (3 * (max[axis] - min[axis]));
+            min[axis] *= 3;
+        }
+        int[] cursors = new int[CELLS * CELLS * CELLS];
+        short[] cells = new short[draw.indexCount() / 3];
+        for (int t = 0, i = first; i < end; t++, i += 3) {
+            int a = indices[i] * stride, b = indices[i + 1] * stride, c = indices[i + 2] * stride;
+            int cell = 0;
+            for (int axis = 0; axis < 3; axis++) {
+                double sum = (double) positions[a + axis] + positions[b + axis] + positions[c + axis];
+                int coordinate = Math.clamp((int) ((sum - min[axis]) * scale[axis]), 0, CELLS - 1);
+                cell |= INTERLEAVED[coordinate] << axis;
+            }
+            cells[t] = (short) cell;
+            cursors[cell] += 3;
+        }
+        int next = 0;
+        for (int i = 0; i < cursors.length; i++) {
+            int size = cursors[i];
+            cursors[i] = next;
+            next += size;
+        }
+        int[] spatial = new int[draw.indexCount()];
+        for (int t = 0; t < cells.length; t++) {
+            int cell = cells[t];
+            System.arraycopy(indices, first + 3 * t, spatial, cursors[cell], 3);
+            cursors[cell] += 3;
+        }
+        return spatial;
+    }
+
     private static List<Meshlet> buildRegion(int[] indices, int first, int count, int owner,
-                                             float[] positions, int stride, int maxVerts, int maxTris, int[] ordered) {
+                                             float[] positions, int stride, int maxVerts, int maxTris,
+                                             int[] ordered, int outputStart) {
         // Assign dense IDs in first-use order. Scratch size depends on the region, including
         // when adjacent source triangles address widely separated parts of the vertex stream.
         int capacity = 1;
@@ -77,7 +140,7 @@ final class MeshletRegions {
         }
         var result = new ArrayList<Meshlet>();
         new MeshletBuilder(local, 0, count, positions, stride, maxVerts, maxTris,
-            new MeshletBuilder.Workspace(vertices), original).build(owner, result, ordered, first);
+            new MeshletBuilder.Workspace(vertices), original).build(owner, result, ordered, outputStart);
         return result;
     }
 

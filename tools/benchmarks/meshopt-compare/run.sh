@@ -60,8 +60,9 @@ mvn -q "-Dmaven.repo.local=$M2" -pl :meshforge-loader -am compile \
 CP="$(cat "$classpath_file")$lwjgl_cp"
 
 if [[ "$mode" == "meshlet-scaling" ]]; then
-  exec java --enable-preview --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector \
+  java --enable-preview --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector \
     --source 25 -Xmx12g -cp "$CP" "$HERE/MeshletScaling.java" "$@"
+  exit
 fi
 
 if [[ "$milestone" == true ]]; then

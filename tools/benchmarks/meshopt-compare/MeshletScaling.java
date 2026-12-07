@@ -1,9 +1,11 @@
 import java.lang.management.ManagementFactory;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Random;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.zip.CRC32C;
+import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.ops.optimize.MeshletClusters;
@@ -58,8 +60,46 @@ public class MeshletScaling {
                 crc.update(MeshletBuffers.packVertices(view));
                 crc.update(MeshletBuffers.packTriangles(view));
                 System.out.printf("meshlets=%d crc32c=%08x%n", view.meshletCount(), crc.getValue());
+                if (Boolean.getBoolean("meshlet.auditCulling")) auditCulling(mesh, result);
             }
         }
+    }
+
+    private static void auditCulling(MeshData mesh, MeshletPartition partition) {
+        var attr = mesh.attribute(AttributeSemantic.POSITION, 0);
+        float[] positions = attr.rawFloatArrayOrNull();
+        int stride = attr.format().components();
+        int[] indices = partition.indices();
+        Random random = new Random(42);
+        int samples = 0, rejected = 0, falseCulls = 0;
+        for (var meshlet : partition.meshlets()) {
+            var bounds = meshlet.cullBounds();
+            for (double radius : new double[]{0.5, 4.0}) {
+                double x = random.nextGaussian(), y = random.nextGaussian(), z = random.nextGaussian();
+                double scale = radius * bounds.radius() / Math.sqrt(x*x + y*y + z*z);
+                float cx = (float) (bounds.centerX() + x * scale);
+                float cy = (float) (bounds.centerY() + y * scale);
+                float cz = (float) (bounds.centerZ() + z * scale);
+                samples++;
+                if (!bounds.rejectsCamera(cx, cy, cz)) continue;
+                rejected++;
+                int end = meshlet.firstIndex() + meshlet.indexCount();
+                for (int i = meshlet.firstIndex(); i < end; i += 3) {
+                    int a = indices[i] * stride, b = indices[i + 1] * stride, c = indices[i + 2] * stride;
+                    double ax = positions[a], ay = positions[a + 1], az = positions[a + 2];
+                    double ux = positions[b] - ax, uy = positions[b + 1] - ay, uz = positions[b + 2] - az;
+                    double vx = positions[c] - ax, vy = positions[c + 1] - ay, vz = positions[c + 2] - az;
+                    double facing = (uy*vz - uz*vy)*(cx - ax) + (uz*vx - ux*vz)*(cy - ay)
+                        + (ux*vy - uy*vx)*(cz - az);
+                    if (facing > 0) {
+                        falseCulls++;
+                        break;
+                    }
+                }
+            }
+        }
+        System.out.printf("camera_samples=%d rejected=%d false_culls=%d%n", samples, rejected, falseCulls);
+        if (rejected == 0 || falseCulls != 0) throw new AssertionError("Meshlet cone audit failed");
     }
 
     private static void printTime(long start) {
