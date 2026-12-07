@@ -491,7 +491,7 @@ destination and target. The time column is the median of seven calls after three
 warmups under the shared benchmark lock. Surface scoring runs separately.
 
 Across all 42 pairs, the geometric-mean time ratio fell from 4.410488×
-(`b2297fe`) to 3.697253× (`2df1e96`). The speed gate is 2×.
+(`b2297fe`) to 3.697253× (`2df1e96`). The speed gate is 2×. Across paired runs, Java time fell 15.2% and native time rose 1.2%.
 The full Stanford dragon measured 2.485× across its three targets, and Suzanne
 measured 24.538×. Each pair contributes equally to the gate.
 [All paired counts, times, distances and fingerprints](../tools/benchmarks/meshopt-compare/results/a2-sloppy.tsv)
@@ -534,3 +534,18 @@ acceptance table uses the original three warmups throughout.
 On the 256×256 synthetic grid, the new JMH rows measured 5.278 ms/op for
 50% sloppy simplification and 75.244 ms/op for the full four-level LOD chain.
 Both used two forks with five warmup and ten measurement iterations per fork.
+
+Encoding, decoding and re-encoding the four-level cooked payload produced identical
+MGI bytes for Suzanne (UINT16, 19,907 bytes, CRC32C `f4c792ff`), ToyCar (UINT32,
+4,108,433 bytes, `9bd612ba`) and the baseline dragon (UINT32, 7,309,445 bytes,
+`9ee66504`). Each read retained the base vertices, material ranges, level indices
+and accumulated errors.
+
+The 14 LOD chains cover 56 levels and 3,644 material draws. Every level kept
+its base draw order, used only vertices from its preceding draw, and reported
+nondecreasing accumulated error. Of those draws, 2,367 finished within 2% of
+their target and 1,277 recorded a stall. RevitHouse accounted for 889 stalls,
+Intel Sponza for 374, A Beautiful Game for 13, and ToyCar for one. These runs
+used the default four ratios and the attribute-aware simplifier. A separate
+regression exercises the optional grid fallback.
+[Per-level counts, errors and distances for both libraries](../tools/benchmarks/meshopt-compare/results/a2-lod.tsv)

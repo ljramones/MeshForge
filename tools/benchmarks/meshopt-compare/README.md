@@ -178,3 +178,13 @@ the evidence records how many material index hashes match.
 
 Recompute the A2 SIMP-2 gates with
 `python3 tools/benchmarks/meshopt-compare/score-a2.py tools/benchmarks/meshopt-compare/results/a2-sloppy.tsv`.
+
+Run the scorer from the repository root.
+
+```sh
+python3 tools/benchmarks/meshopt-compare/score-a2.py tools/benchmarks/meshopt-compare/results/a2-sloppy.tsv
+```
+
+The table retains both original timing columns for the pre-profile run. Blank distance cells
+identify two empty outputs. The scorer prints the number of defined pairs and exits with
+status 1 when a threshold is exceeded, or 2 when only distance coverage is incomplete.
