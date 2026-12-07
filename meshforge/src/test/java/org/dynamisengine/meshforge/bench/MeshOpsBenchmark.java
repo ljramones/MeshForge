@@ -81,6 +81,16 @@ public class MeshOpsBenchmark {
         }
     }
 
+    @Benchmark
+    public int[] shadowIndexBuffer(RichState state) {
+        return Ops.shadowIndexBuffer(state.template);
+    }
+
+    @Benchmark
+    public MeshData weldExact(RichState state) {
+        return MeshPipeline.runOwned(state.template, Ops.weldExact());
+    }
+
     @State(Scope.Thread)
     public static class DeformationState {
         MeshData mesh;

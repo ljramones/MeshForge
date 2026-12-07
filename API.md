@@ -53,6 +53,12 @@ diagonal. Explicit `Ops.weld(epsilon)` uses an absolute tolerance. The context e
 `weld.vertexRemap` and `optimizeVertexCache.vertexRemap` each map input vertices to output
 indices for that operation, with −1 for discarded vertices. Compose them in operation order.
 
+For an auxiliary depth pass, `Ops.shadowIndexBuffer(mesh)` returns positions' first
+referenced indices in the original vertex buffer. The primary material indices stay available.
+For binary deduplication, `Ops.weldExact()` compares every authoring attribute and morph
+delta by raw bits, compacts referenced rows in first-use order and publishes `weld.vertexRemap`.
+`ExactWeldOp.generateRemap(mesh)` exposes that mapping and the unique count directly.
+
 Use the mesh returned by `MeshPipeline.run`. Normal generation shares area-weighted face
 normals across exact position matches, including UV seams. A sharp crease can split a shared
 index. Tangent generation can also split indices at a mirrored UV boundary and writes F32x4.

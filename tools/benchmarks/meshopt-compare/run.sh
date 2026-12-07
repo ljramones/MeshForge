@@ -20,12 +20,12 @@ M2="${MAVEN_REPO:-${MAVEN_REPOSITORY:-$HOME/.m2/repository}}"
 mode="cache"
 case "${1:-}" in
   self-test) exec java "$HERE/MetricSelfTest.java" ;;
-  cache-crc|cache|weld|cone|stages|creases|simplify|sloppy|lod|analyzers|overdraw|meshlet-order|spatial)
+  cache-crc|cache|weld|shadow|cone|stages|creases|simplify|sloppy|lod|analyzers|overdraw|meshlet-order|spatial)
     mode="$1"; shift ;;
 esac
 milestone=false
 case "$mode" in
-  simplify|sloppy|lod|analyzers|overdraw|meshlet-order|spatial) milestone=true ;;
+  shadow|simplify|sloppy|lod|analyzers|overdraw|meshlet-order|spatial) milestone=true ;;
 esac
 
 case "$(uname -s)-$(uname -m)" in
@@ -63,6 +63,12 @@ if [[ "$milestone" == true ]]; then
   if [[ $# -eq 0 ]]; then
     "$ROOT/tools/corpus/fetch.sh" --list-a > "$scratch/models"
     while IFS= read -r path; do set -- "$@" "$path"; done < "$scratch/models"
+  fi
+  if [[ "$mode" == "shadow" ]]; then
+    for path in "$@"; do
+      java --enable-preview --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector --source 25 -Xmx12g -cp "$CP" "$HERE/ShadowCompare.java" "$path"
+    done
+    exit
   fi
   java --enable-preview --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector --source 25 -Xmx12g -cp "$CP" "$HERE/MilestoneCompare.java" "$mode" "$@"
   exit

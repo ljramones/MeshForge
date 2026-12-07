@@ -37,3 +37,5 @@ org.dynamisengine.meshforge.bench.MeshOpsBenchmark.optimizeOverdraw,1.166643,15
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw,1.177997,20,stanford-bunny
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw,6.329751,20,xyzrgb_dragon
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw,7.008200,20,RevitHouse
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.shadowIndexBuffer,0.844,15
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.weldExact,4.227,15

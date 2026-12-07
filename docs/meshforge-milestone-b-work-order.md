@@ -143,6 +143,6 @@ Codex 2 records these in the parallel-track work order's status table.
 | B2 | ARCH-4 | Codex 1 | | | |
 | B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | | | |
 | B4 | 2.0.0 | Codex 1 | | | |
-| P7 | OPT-3 | Codex 2 | | | |
+| P7 | OPT-3 | Codex 2 | [#43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | All 14 shadow index buffers and exact remaps match. Large-mesh ratios are 1.318× and 1.525×. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
 | P8 | ARCH-2: weld, normals, tangents | Codex 2 | | | |
 | P9 | ARCH-3 | Codex 2 | | | |

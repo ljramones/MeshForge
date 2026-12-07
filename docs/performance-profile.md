@@ -607,3 +607,40 @@ original fixtures. [All 38 guard measurements](../tools/benchmarks/meshopt-compa
 ## Milestone A release measurements
 
 The 2.0.0-alpha.3 preview packages the measured A3 implementation at bake 16. The release report brings together the A0 reference runs, A1 and A2 simplification errors, LOD checks, A3 ordering times and the determinism runs. It also distinguishes the 31 enforced JMH rows from the seven diagnostic RevitHouse rows. ARCH-4 carries forward the sloppy simplifier and small-mesh timing measurements. [A0–A4 results and per-mesh tables](releases/2.0.0-alpha.3.md#corpus-and-performance)
+
+## P7 shadow indices and exact weld
+
+Apple M4 Max, Temurin 25.0.4+7, rebased MeshForge implementation at `c02c1f1` (A3 bake 16), LWJGL 3.4.1 meshoptimizer. Each of the 14 original A-set meshes ran in a fresh JVM with three warm-ups and seven single-threaded measurements under the shared benchmark lock. Both operations matched every native output entry, including first-reference IDs and unused vertices in the remap. The counts below are common to both implementations. RevitHouse uses its imported triangle soup so the comparison exercises its duplicates.
+
+The exact timing measures generation of the vertex remap on each side. The Java time includes reading authoring attributes and morph rows. Native times start with input in direct buffers. The JMH weld guard includes rewriting the geometry.
+
+| Mesh | Shadow unique | Java / native (ms) | Exact unique | Java / native (ms) | Shadow / remap CRC32C |
+|---|---:|---:|---:|---:|---|
+| RevitHouse.obj | 252,101 | 10.82950 / 8.02513 | 252,101 | 10.11771 / 8.10746 | `1bced9ea` / `96694c90` |
+| beast.obj | 32,311 | 0.49000 / 0.30329 | 33,963 | 0.64275 / 0.34871 | `42933aab` / `48c0838b` |
+| cow.obj | 2,903 | 0.12171 / 0.01838 | 2,903 | 0.09058 / 0.01883 | `cf2388df` / `81f9aeae` |
+| lucy.obj | 49,987 | 1.14621 / 0.81746 | 49,987 | 1.20121 / 0.76388 | `1f3fc2f6` / `8a3bbc44` |
+| nefertiti.obj | 49,971 | 1.19854 / 0.82321 | 49,971 | 1.03317 / 0.86275 | `fe20c159` / `83f2aa50` |
+| stanford-bunny.obj | 34,834 | 0.65000 / 0.42071 | 34,834 | 0.65771 / 0.40963 | `0a758698` / `41f1eec9` |
+| suzanne.obj | 505 | 0.05746 / 0.00433 | 507 | 0.13267 / 0.00454 | `8e9b2f61` / `706b3d08` |
+| teapot.obj | 3,325 | 0.13483 / 0.02179 | 3,325 | 0.10313 / 0.02038 | `9d1bc426` / `07045625` |
+| xyzrgb_dragon.obj | 124,943 | 2.60683 / 1.92729 | 124,943 | 2.47213 / 1.76788 | `d53a9906` / `6011a11b` |
+| dragon.ply | 3,609,600 | 107.97988 / 85.46050 | 3,609,600 | 101.94350 / 80.67225 | `737b3727` / `518001f7` |
+| NewSponza_Main_glTF_003.gltf | 1,932,326 | 46.84196 / 36.99104 | 2,034,442 | 96.26908 / 63.02646 | `e31c974f` / `3c203148` |
+| ToyCar.glb | 56,394 | 1.43821 / 1.14296 | 77,429 | 1.93754 / 1.19917 | `b86caa36` / `3287fd6e` |
+| ABeautifulGame.glb | 749,176 | 17.31933 / 11.59875 | 942,684 | 32.42817 / 18.09529 | `cf5b9b98` / `e195d02b` |
+| sphere-1m.ply | 500,002 | 6.95554 / 5.63238 | 500,502 | 11.80504 / 6.17788 | `cde5ae6d` / `56261bc9` |
+
+| Geometric mean of Java / meshoptimizer | All 14 | Native >5 ms (5) | Native ≤5 ms (9) |
+|---|---:|---:|---:|
+| Position-only shadow indices | 2.020× | 1.318× | 2.560× |
+| Exact vertex remap | 2.227× | 1.525× | 2.749× |
+
+Every large-mesh pair passed 2×. On cow, Suzanne and teapot both operations exceeded 2× with native times below 0.022 ms. ARCH-4 tracks these rows. The determinism checker ran the beast fixture three times at each of 1, 2, 8 and 16 active processors. Shadow indices, exact remap and welded geometry produced CRC32C `42933aab`, `48c0838b` and `865685a3` throughout.
+
+On the 256 × 256 rich grid, two-fork JMH calibration measured 0.844 ms/op for the shadow
+buffer and 4.227 ms/op for the complete welded mesh. A separate two-fork gate run measured
+0.834 and 4.241 ms/op against limits of 0.971 and 4.861 ms/op. Each fork used five warm-up
+iterations and ten measurements under the shared lock.
+
+Run `tools/benchmarks/meshopt-compare/run.sh shadow` under the shared benchmark lock.
