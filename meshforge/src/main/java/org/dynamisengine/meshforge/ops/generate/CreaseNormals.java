@@ -1,6 +1,8 @@
 package org.dynamisengine.meshforge.ops.generate;
 
 import java.util.Arrays;
+import java.util.concurrent.Executor;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
 
 /** Positions in different ranges are independent. Within a position, visit faces in source order. */
@@ -13,13 +15,13 @@ final class CreaseNormals {
     final Range[] ranges;
 
     static MeshData generate(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices,
-                             int count, double threshold, NormalWeighting weighting) {
-        var pass = new CreaseNormals(points, stride, shadow, indices, count, threshold, weighting);
-        pass.compute();
+                             int count, double threshold, NormalWeighting weighting, Executor executor) {
+        var pass = new CreaseNormals(points, stride, shadow, indices, count, threshold, weighting, executor);
+        pass.compute(executor);
         return pass.finish(mesh);
     }
 
-    private CreaseNormals(float[] points, int stride, int[] shadow, int[] indices, int count, double threshold, NormalWeighting weighting) {
+    private CreaseNormals(float[] points, int stride, int[] shadow, int[] indices, int count, double threshold, NormalWeighting weighting, Executor executor) {
         this.positions = points;
         this.stride = stride;
         this.shadow = shadow;
@@ -28,7 +30,8 @@ final class CreaseNormals {
         this.threshold = threshold;
         this.weighting = weighting;
         // Coarse vertex ranges amortize task dispatch and keep neighboring triangle data local.
-        int tasks = Math.min(Runtime.getRuntime().availableProcessors(), Math.max(1, shadow.length / 8192));
+        int processors = MeshRegions.singleWorker(executor) ? 1 : Runtime.getRuntime().availableProcessors();
+        int tasks = Math.min(processors, Math.max(1, shadow.length / 8192));
         int block = Math.max(1, Math.ceilDiv(shadow.length, tasks));
         shift = 32 - Integer.numberOfLeadingZeros(block - 1);
         int size = 1 << shift;
@@ -41,7 +44,7 @@ final class CreaseNormals {
         remapped = indices == null ? null : indices.clone();
     }
 
-    private void compute() {
+    private void compute(Executor executor) {
         if (ranges.length == 1) {
             for (int k = 0; k + 2 < cornerCount; k += 3) ranges[0].face(k);
             ranges[0].normalize();
@@ -55,7 +58,8 @@ final class CreaseNormals {
             if (b != a) ranges[b].enqueue(k);
             if (c != a && c != b) ranges[c].enqueue(k);
         }
-        Arrays.stream(ranges).parallel().forEach(range -> {
+        MeshRegions.run(executor, ranges.length, i -> {
+            Range range = ranges[i];
             for (int f = 0; f < range.faceCount; f++) range.face(range.faces[f]);
             range.normalize();
         });

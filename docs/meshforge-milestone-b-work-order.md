@@ -36,8 +36,8 @@ builder, and runs both on many cluster groups in parallel. Milestone B establish
 | Step | Codex 1 | Codex 2 |
 |---|---|---|
 | Now | A4, then the A0–A4 review | P7: OPT-3. Merge before B1 opens. |
-| 1 | B1: ARCH-1, storage | Waits for B1. Report if idle. |
-| 2 | B2: ARCH-4, single thread | P8: ARCH-2 for weld, normals and tangents |
+| 1 | B1: ARCH-1, storage | Develop P8 from main alongside the packer-only B1. |
+| 2 | B2: ARCH-4, single thread | Merge P11, then P12, then P8 when ready. |
 | 3 | B3: ARCH-2 for vertex cache, meshlets and simplification | P9 deferred until a consumer needs out-of-core processing |
 | 4 | B4: MeshForge 2.0.0, after B1–B3 and P8 merge | — |
 
@@ -102,13 +102,16 @@ Codex 2 records these in the parallel-track work order's status table.
   - the comparison is a new `ShadowCompare.java`, registered in `run.sh`.
 - **Merge:** before B1 opens.
 
-**P8. ARCH-2 for weld, normals and tangents.** After B1 merges.
-- Same threading and region rules as B3.
+**P8. ARCH-2 for weld, normals and tangents.** Started from main alongside the packer-only B1. Merge after P11 and P12.
+- Same threading and region rules as B3. P8 and B3 share one executor runner in `ops/parallel` and one `MeshContext(Executor)` constructor. The second phase to merge adopts them at rebase. P8 also switches P12 hierarchy groups to the shared runner.
 - **Acceptance:**
   - identical CRCs at 1, 2, 8 and all threads;
   - golden bake CRCs unchanged;
-  - single-thread guard values hold;
-  - the speed-up at 8 and all threads is reported.
+  - retain the single-thread gains for tolerance weld, exact weld, shadow indices and grid normals, and retain the MikkTSpace speed-up;
+  - alternate changed JMH rows with pre-P8 main under the shared lock. Keep the published absolute guards and the five dragon guards;
+  - 60° crease normals take at most 105% of matched main time on both bunny and dragon, with one processor and with the default pool;
+  - use regions for each weld only where they beat that weld’s serial path. Each of the six operations takes at most its one-processor time at 16 processors;
+  - report speed-up at 8 and 16 processors and the default-pool change against main.
 
 **P9. ARCH-3 and the 100M-triangle target.** Deferred until a consumer needs out-of-core meshes.
 
@@ -121,5 +124,5 @@ Codex 2 records these in the parallel-track work order's status table.
 | B3 | ARCH-2: vertex cache, meshlets, simplification | Codex 1 | | | |
 | B4 | 2.0.0 | Codex 1 | | | |
 | P7 | OPT-3 | Codex 2 | [#43](https://github.com/ljramones/MeshForge/pull/43) | See linked merge record | All 14 shadow index buffers and exact remaps match. Large-mesh ratios are 1.318× and 1.525×. [Measurements](performance-profile.md#p7-shadow-indices-and-exact-weld) |
-| P8 | ARCH-2: weld, normals, tangents | Codex 2 | | | |
+| P8 | ARCH-2: weld, normals, tangents | Codex 2 | [#51](https://github.com/ljramones/MeshForge/pull/51) | | Rebased after B1, P11 and P12. Shared P12 runner verified. Restored main’s crease kernel and revised weld dispatch. [Final performance gates](performance-profile.md#crease-and-weld-rework) await a quiet host. |
 | P9 | ARCH-3 | Codex 2 | — | Deferred | When a consumer needs it. |

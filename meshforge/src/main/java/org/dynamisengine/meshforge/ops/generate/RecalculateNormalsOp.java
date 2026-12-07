@@ -4,6 +4,8 @@ import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
+import java.util.concurrent.Executor;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
@@ -43,15 +45,117 @@ public final class RecalculateNormalsOp implements MeshOp {
         int[] shadow = shadowIndices(points, n, stride);
         int[] indices = mesh.indicesOrNull();
         int count = indices == null ? n : indices.length;
-        if (cosine <= -1) return smooth(mesh, points, stride, shadow, indices, count);
+        if (cosine <= -1 || count / 3 >= MeshRegions.THRESHOLD && singleSmoothingCone(mesh, points, stride, indices, context.executor())) {
+            return smooth(mesh, points, stride, shadow, indices, count, context.executor());
+        }
 
-        return CreaseNormals.generate(mesh, points, stride, shadow, indices, count, cosine - 1e-12, weighting);
+        return CreaseNormals.generate(mesh, points, stride, shadow, indices, count, cosine - 1e-12, weighting, context.executor());
     }
 
-    private MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count) {
+    /**
+     * If all face normals fit in a cone of half the crease angle, every pair passes the crease
+     * test. The smooth kernel then performs the identical ordered sums without building groups.
+     * Reject near-boundary cases conservatively. Curved meshes can reject on the first outlier.
+     */
+    private boolean singleSmoothingCone(MeshData mesh, float[] points, int stride, int[] indices, Executor executor) {
+        double threshold = (1 + cosine) * 0.5 + 32 * Math.ulp(1.0);
+        double[] axis = new double[3];
+        // Reject folded input before dispatch. A degenerate prefix simply uses the general path.
+        int prefix = 64;
+        if (!insideCone(points, stride, indices, 0, prefix, axis, threshold)
+            || axis[0] == 0 && axis[1] == 0 && axis[2] == 0) return false;
+        // A folded surface can start with a flat patch. Sample across it before scheduling
+        // the full proof. Passing these samples alone is never enough to select smooth normals.
+        int faceCount = (indices == null ? mesh.vertexCount() : indices.length) / 3;
+        for (int i = 1; i <= 8; i++) {
+            int face = (int) ((long) i * (faceCount - 1) / 8);
+            if (!insideCone(points, stride, indices, face, face + 1, axis, threshold)) return false;
+        }
+        var draws = MeshRegions.faces(mesh);
+        var matches = new java.util.concurrent.atomic.AtomicBoolean(true);
+        MeshRegions.run(executor, draws.count(), r -> {
+            if (matches.get() && !insideCone(points, stride, indices, Math.max(prefix, draws.start(r)),
+                                              draws.end(r), axis, threshold)) matches.set(false);
+        });
+        return matches.get();
+    }
+
+    private static boolean insideCone(float[] points, int stride, int[] indices, int first, int end,
+                                      double[] axis, double halfCosineSquared) {
+        double sx = axis[0], sy = axis[1], sz = axis[2];
+        boolean seeded = sx != 0 || sy != 0 || sz != 0;
+        for (int f = first; f < end; f++) {
+            int k = 3 * f;
+            int a = (indices == null ? k : indices[k]) * stride;
+            int b = (indices == null ? k + 1 : indices[k + 1]) * stride;
+            int c = (indices == null ? k + 2 : indices[k + 2]) * stride;
+            double ux = (double) points[b] - points[a], uy = (double) points[b+1] - points[a+1], uz = (double) points[b+2] - points[a+2];
+            double vx = (double) points[c] - points[a], vy = (double) points[c+1] - points[a+1], vz = (double) points[c+2] - points[a+2];
+            double x = uy*vz - uz*vy, y = uz*vx - ux*vz, z = ux*vy - uy*vx;
+            double lengthSquared = x*x + y*y + z*z;
+            if (lengthSquared == 0) continue;
+            if (!Double.isFinite(lengthSquared)) return false;
+            if (!seeded) {
+                double length = Math.sqrt(lengthSquared);
+                axis[0] = sx = x / length;
+                axis[1] = sy = y / length;
+                axis[2] = sz = z / length;
+                seeded = true;
+            } else {
+                double projection = x*sx + y*sy + z*sz;
+                if (!(projection > 0 && projection*projection >= halfCosineSquared * lengthSquared)) return false;
+            }
+        }
+        return true;
+    }
+
+    private MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count, Executor executor) {
         double[] sums = new double[Math.multiplyExact(3, shadow.length)];
         boolean[] used = new boolean[shadow.length];
-        for (int i = 0; i + 2 < count; i += 3) {
+        // Area weights need only a cross product. Streaming the sums avoids routing whole
+        // triangles to several owners; normalize their independent positions in parallel.
+        var owners = weighting == NormalWeighting.AREA ? null : new VertexFaceRanges.Owners(mesh, shadow);
+        var draws = MeshRegions.faces(mesh);
+        if (owners == null || owners.count == 1 || MeshRegions.singleWorker(executor)) {
+            for (int r = 0; r < draws.count(); r++)
+                sumFaces(points, stride, shadow, indices, sums, used, null, draws.start(r), draws.end(r), -1, owners);
+        } else {
+            var incident = new VertexFaceRanges(shadow, indices, count, owners, draws);
+            MeshRegions.run(executor, owners.count, r ->
+                sumFaces(points, stride, shadow, indices, sums, used, incident.faces(r), 0, incident.sizes[r], r, owners));
+        }
+        var normals = normals(mesh);
+        int blocks = MeshRegions.vertexBlocks(shadow.length);
+        if (weighting == NormalWeighting.AREA && blocks > 1) {
+            MeshRegions.run(executor, blocks, r -> {
+                int start = r * MeshRegions.BLOCK;
+                int end = start + Math.min(MeshRegions.BLOCK, shadow.length - start);
+                for (int v = start; v < end; v++) if (shadow[v] == v) normalize(sums, 3 * v);
+            });
+            MeshRegions.run(executor, blocks, r -> {
+                int start = r * MeshRegions.BLOCK;
+                int end = start + Math.min(MeshRegions.BLOCK, shadow.length - start);
+                for (int v = start; v < end; v++) writeNormal(normals, v, sums, 3 * shadow[v], used[v]);
+            });
+        } else {
+            for (int v = 0; v < shadow.length; v++) {
+                int p = 3 * shadow[v];
+                if (shadow[v] == v) normalize(sums, p);
+                writeNormal(normals, v, sums, p, used[v]);
+            }
+        }
+        return mesh;
+    }
+
+    private static void writeNormal(VertexAttributeView normals, int v, double[] sums, int p, boolean used) {
+        if (used) normals.set3f(v, (float) sums[p], (float) sums[p + 1], (float) sums[p + 2]);
+        else normals.set3f(v, 0, 1, 0);
+    }
+
+    private void sumFaces(float[] points, int stride, int[] shadow, int[] indices, double[] sums,
+                          boolean[] used, int[] faces, int first, int end, int region, VertexFaceRanges.Owners owners) {
+        for (int f = first; f < end; f++) {
+            int i = faces == null ? 3 * f : faces[f];
             int va = indices == null ? i : indices[i], vb = indices == null ? i+1 : indices[i+1],
                 vc = indices == null ? i+2 : indices[i+2];
             int a = va*stride, b = vb*stride, c = vc*stride;
@@ -59,30 +163,28 @@ public final class RecalculateNormalsOp implements MeshOp {
             double vx = (double)points[c]-points[a], vy = (double)points[c+1]-points[a+1], vz = (double)points[c+2]-points[a+2];
             double x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
             if (x == 0 && y == 0 && z == 0) continue;
-            used[va] = used[vb] = used[vc] = true;
             if (weighting == NormalWeighting.AREA) {
+                used[va] = used[vb] = used[vc] = true;
                 accumulate(sums, 3*shadow[va], x,y,z);
                 accumulate(sums, 3*shadow[vb], x,y,z);
                 accumulate(sums, 3*shadow[vc], x,y,z);
             } else {
+                boolean ownA = region < 0 || owners.region(shadow[va]) == region;
+                boolean ownB = region < 0 || owners.region(shadow[vb]) == region;
+                boolean ownC = region < 0 || owners.region(shadow[vc]) == region;
+                if (ownA) used[va] = true;
+                if (ownB) used[vb] = true;
+                if (ownC) used[vc] = true;
                 double length = Math.sqrt(x*x + y*y + z*z);
                 double dot = ux*vx + uy*vy + uz*vz;
                 double sa = weighting.cornerScale(length, dot);
                 double sb = weighting.cornerScale(length, ux*ux + uy*uy + uz*uz - dot);
                 double sc = weighting.cornerScale(length, vx*vx + vy*vy + vz*vz - dot);
-                accumulate(sums, 3*shadow[va], sa*x, sa*y, sa*z);
-                accumulate(sums, 3*shadow[vb], sb*x, sb*y, sb*z);
-                accumulate(sums, 3*shadow[vc], sc*x, sc*y, sc*z);
+                if (ownA) accumulate(sums, 3*shadow[va], sa*x, sa*y, sa*z);
+                if (ownB) accumulate(sums, 3*shadow[vb], sb*x, sb*y, sb*z);
+                if (ownC) accumulate(sums, 3*shadow[vc], sc*x, sc*y, sc*z);
             }
         }
-        var normals = normals(mesh);
-        for (int i = 0; i < shadow.length; i++) {
-            int p = 3*shadow[i];
-            if (shadow[i] == i) normalize(sums, p);
-            if (used[i]) normals.set3f(i, (float)sums[p], (float)sums[p+1], (float)sums[p+2]);
-            else normals.set3f(i, 0, 1, 0);
-        }
-        return mesh;
     }
 
     private static void normalize(double[] sums, int p) {

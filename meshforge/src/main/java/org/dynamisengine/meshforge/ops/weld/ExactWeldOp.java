@@ -24,7 +24,7 @@ public final class ExactWeldOp implements MeshOp {
 
     @Override
     public MeshData apply(MeshData mesh, MeshContext context) {
-        Remap remap = generateRemap(mesh);
+        Remap remap = VertexIdentity.remap(mesh, false, null, context.executor());
         int[] source = mesh.indicesOrNull();
         int[] indices = new int[source == null ? mesh.vertexCount() : source.length];
         for (int i = 0; i < indices.length; i++) {

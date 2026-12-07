@@ -836,3 +836,126 @@ Both implementations ran 150 untimed calls before seven timed calls in each fres
 | Exact remap, cow / Suzanne / teapot | 3.304× (3) | — |
 
 All 42 sloppy simplifier pairs reproduced the recorded triangle counts. The shadow indices and exact remaps matched native output entry by entry and matched all 28 B1 fingerprints.
+
+## P8 parallel weld, normals and tangents
+
+The baseline dragon has 249,882 triangles. Weld uses a position tolerance of 1e-6.
+The normal rows use 60° area weighting and 180° area-angle weighting. Tangent inputs
+use smooth normals and XY UVs generated before timing. The scalar control uses one
+active processor and one common-pool worker. The 8- and 16-processor runs set both
+values to the indicated count. All runs use Temurin 25.0.4+7 on the M4 Max.
+
+Every index and attribute fingerprint, draw range and weld remap matched the pre-P8
+dragon result and repeated in three fresh JVMs at each of 1, 2, 8 and 16 processors.
+The six CRC32Cs in operation order were `aabf5474` (tolerance weld), `5310a43f`
+(exact weld), `f5a13448` (crease normals), `1b8a6224` (smooth normals), `7b53bddc`
+(MikkTSpace) and `fb70bbaa` (Lengyel). [Reproduction](../tools/benchmarks/parallel-ops/README.md)
+
+Independent vertex passes start at 16,384 vertices and use blocks of 8,192.
+Face passes start at 16,384 triangles and split each draw into at most 8,192
+triangles per region. Smooth normal accumulation assigns a shared position to its
+first draw region. A single draw uses 16,384-position ranges. Each position
+receives faces in source order. The single-worker path delivers corners directly to
+the same owners. Group claims, weld survivors and split numbering keep source order
+across draw boundaries. A conservative half-angle cone test can prove all face
+pairs pass the crease threshold. In that case the smooth kernel performs the same
+ordered sums without allocating crease groups.
+
+At kernel commit `3877395`, before the hierarchy adopted the shared runner, each JVM ran three warm-ups and seven measured calls. The table gives the median of three fresh-JVM medians per cell. [Individual samples](../tools/benchmarks/parallel-ops/scaling.tsv)
+
+| Operation | 1 processor (ms) | 8 processors (ms) | 16 processors (ms) | Speed-up at 8 | Speed-up at 16 |
+|---|---:|---:|---:|---:|---:|
+| Tolerance weld | 2.735 | 2.592 | 2.504 | 1.06× | 1.09× |
+| Exact weld | 3.307 | 3.205 | 4.052 | 1.03× | 0.82× |
+| Crease normals | 8.285 | 4.530 | 6.642 | 1.83× | 1.25× |
+| Smooth area-angle normals | 14.176 | 5.491 | 5.691 | 2.58× | 2.49× |
+| MikkTSpace | 70.747 | 34.103 | 34.530 | 2.07× | 2.05× |
+| Lengyel tangents | 6.627 | 4.038 | 4.008 | 1.64× | 1.65× |
+
+All six Sponza fingerprints also matched the pre-P8 control with both one and 16
+processors. This exercises shared vertices across authored material draws.
+
+Using the historical phase-5 measurement, the dragon took 2.579 ms for smooth area
+normals (limit 3.3 ms), 3.817 ms for realtimeFast (4.29 ms) and 87.466 ms for realtime
+(90.2 ms). Three fresh cache comparisons gave 72.8, 69.9 and 70.6 ms, with a median of
+70.6 ms (72.05 ms). Building meshlets on the original input took 147.3 ms (171.6 ms).
+FIFO16 ACMR was 0.693 / 0.678 / 0.679 / 0.676, and cone-culling rates were
+30.8% / 8.2% / 12.2% / 22.8% on bunny, Lucy, dragon and Nefertiti respectively.
+The RevitHouse diagnostic measured 26.6 ms for weld followed by 88.9 ms for the
+vertex-cache operation at LRU32 ACMR 0.683.
+
+The JMH sweep covered all 41 published rows. Of the 34 enforced rows, 32 passed
+on the initial sweep. The bunny crease and grid angle rows initially took 1.4114
+and 1.9156 ms/op, respectively. The pre-rework kernel passed both on the focused
+normals runs below. All seven RevitHouse rows were recorded as diagnostics.
+[Guard measurements](../tools/benchmarks/parallel-ops/guards.tsv)
+
+P8 and B3 share the indexed runner in `ops/parallel`. The P8 region operations
+keep their inline path for a single small region. The hierarchy submits even a
+single group to its supplied executor, then publishes every level in partition
+order. This preserves the caller's executor policy for small hierarchies. The 14 accepted
+hierarchies reproduced their recorded level, cluster, triangle, reduction and
+CRC values at 1, 2, 8 and 16 processors. Each run checked 3,068,405 refinement
+links with zero error decreases. [P12 reference rows](../tools/benchmarks/meshopt-compare/results/p12-hierarchy.tsv)
+
+### Crease and weld rework
+
+At `16dc193`, general crease normals use pre-P8 main’s range kernel with the
+supplied executor. Smooth grids keep the proven single-cone fast path. Tolerance
+weld runs its grid lookups inline below 131,072 vertices. Exact weld keeps direct
+XYZ keys serial and only distributes row preparation and hashing for layouts with
+at least 1,048,576 materialized attribute words. Both welds remap indices serially.
+
+On this revision, all six dragon CRCs above matched pre-P8 main in three fresh
+runs at each of 1, 2, 8 and 16 processors. The clean reactor passed all 380 tests,
+including the bake-16 goldens.
+
+These dispatch thresholds await a quiet-window comparison against each weld’s own
+serial path. On bunny and dragon, the 60° crease limit is 105% of matched main
+in both JVM configurations. Measure the changed JMH rows against alternating main
+controls, recheck the five dragon guards and report scaling at 1, 8 and 16 processors
+with the change against main in the default pool. Every operation must take at
+most its one-processor time at 16 processors. The timings below predate this rework.
+
+### Paired measurements against B2 main
+
+Both revisions used the harness and fixtures from main `f5efa90`, alternating
+two forks per side in main/P8/P8/main order under the shared benchmark lock.
+The table identifies the P8 revision, JVM processor setting, four fork means,
+percentage change and the existing row tolerance. The absolute-limit column
+applies to the published JVM configuration. [Paired measurements](../tools/benchmarks/parallel-ops/matched.tsv)
+
+At `9e1dde1`, the one-processor run covered all 16 selected rows. All 14
+enforced rows fell within their existing percentage tolerances of main. The
+bunny and dragon crease rows were 14.6% and 12.7% slower. RevitHouse crease
+was 22.5% slower and remains diagnostic.
+
+The shared-runner measurements at `7ffba2b` encountered host contention.
+In the published configuration, the bunny took 5.151 ms/op on main and
+6.134 ms/op on P8 against a 1.3944 ms/op limit. The dragon took 14.550 and
+16.499 ms/op against 4.5420. The grid angle row took 8.260 and 8.664 ms/op
+against 1.8906. On one processor, the dragon's two main forks
+were 10.579 and 33.670 ms/op. These runs do not establish a passing final
+absolute guard. The original thresholds are still in force.
+
+### One-processor guard control
+
+The published normals guards predate P8. The original implementation selects its
+number of crease-normal workers using the JVM's available processor count. A locked
+control on `1907204` with one active processor, two JMH forks, five warm-ups and ten
+measurement iterations per fork gave these times. The B1, P11 and P12 merges retained
+the control's normal-generation code and all five published limits.
+
+The pre-migration P8 kernel used the same two CPU settings. With one JMH caller and the
+default pool, it passed each absolute limit. With the whole JVM restricted to
+one processor, main and P8 both exceeded those limits. Against the matched
+one-processor main control, all five P8 results fell within the published
+percentage tolerances (15% on grids and 20% on real meshes).
+
+| Fixture and operation | Published limit (ms/op) | P8, default pool | Pre-P8, one processor | P8, one processor | P8 change on one processor |
+|---|---:|---:|---:|---:|---:|
+| 256 × 256 grid, area | 1.4157 | 1.0911 | 1.9885 | 1.4511 | −27.0% |
+| 256 × 256 grid, angle | 1.8906 | 1.7023 | 3.7816 | 3.4478 | −8.8% |
+| 256 × 256 grid, area-angle | 1.9573 | 1.6616 | 3.6630 | 3.3570 | −8.4% |
+| Stanford bunny, 60° | 1.3944 | 1.3911 | 1.5017 | 1.7775 | +18.4% |
+| Baseline dragon, 60° | 4.5420 | 3.8637 | 5.9520 | 7.0112 | +17.8% |

@@ -9,6 +9,9 @@ import org.dynamisengine.meshforge.ops.pipeline.MeshContext;
 import org.dynamisengine.meshforge.ops.pipeline.MeshOp;
 
 import java.util.Arrays;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
+import org.dynamisengine.meshforge.ops.parallel.MeshRegions;
 
 /** Builds a tangent frame per vertex, splitting shared vertices at changes of handedness. */
 public final class RecalculateTangentsOp implements MeshOp {
@@ -26,6 +29,8 @@ public final class RecalculateTangentsOp implements MeshOp {
         // A valid face can have a derivative larger than Float.MAX_VALUE when its U span is tiny.
         private double[] sums = new double[0];
         private byte[] signs = new byte[0];
+        private double[] faceDirections = new double[0];
+        private byte[] cornerSigns = new byte[0];
         private int[] duplicates;
         private int[] originals;
         private int[] remapped;
@@ -81,15 +86,15 @@ public final class RecalculateTangentsOp implements MeshOp {
 
     /** Generates tangents using caller-owned scratch, or thread-local scratch when workspace is null. */
     public MeshData applyWithWorkspace(MeshData mesh, MeshContext context, Workspace workspace) {
-        return generate(mesh, workspace == null ? LOCAL.get() : workspace);
+        return generate(mesh, workspace == null ? LOCAL.get() : workspace, context.executor());
     }
 
     /** Generates tangents with caller-owned, thread-confined scratch. */
     public MeshData applyRuntime(MeshData mesh, Workspace workspace) {
-        return generate(mesh, java.util.Objects.requireNonNull(workspace, "workspace"));
+        return generate(mesh, java.util.Objects.requireNonNull(workspace, "workspace"), ForkJoinPool.commonPool());
     }
 
-    private static MeshData generate(MeshData mesh, Workspace work) {
+    private static MeshData generate(MeshData mesh, Workspace work, Executor executor) {
         if (mesh.has(TANGENT) && mesh.attribute(TANGENT).format() != VertexFormat.F32x4) {
             throw new IllegalStateException("TANGENT[0] must be F32x4");
         }
@@ -114,7 +119,61 @@ public final class RecalculateTangentsOp implements MeshOp {
         work.begin(mesh.vertexCount());
         int[] indices = mesh.indicesOrNull();
         int corners = indices == null ? mesh.vertexCount() : indices.length;
-        for (int corner = 0; corner + 2 < corners; corner += 3) {
+        var regions = MeshRegions.faces(mesh);
+        // Uniform normals require only one handedness classification per face.
+        // Stream that inexpensive case directly into the ordered accumulator.
+        boolean stage = !uniformNormal && regions.count() > 1;
+        if (stage && work.faceDirections.length < corners) {
+            work.faceDirections = new double[corners];
+            work.cornerSigns = new byte[corners];
+        }
+        float[] coordinates = uv;
+        if (!stage) {
+            directions(work, indices, pos, positionWidth, normals, normalWidth, coordinates, uvWidth,
+                uniformNormal, 0, corners - corners % 3, false);
+        } else {
+            MeshRegions.run(executor, regions.count(), r -> directions(work, indices, pos, positionWidth,
+                normals, normalWidth, coordinates, uvWidth, false, regions.start(r) * 3,
+                regions.end(r) * 3, true));
+            // Handedness splits and floating-point sums are numbered in original corner order.
+            for (int corner = 0; corner + 2 < corners; corner += 3) {
+                if (work.cornerSigns[corner] == 2) continue;
+                int a = indices == null ? corner : indices[corner];
+                int b = indices == null ? corner + 1 : indices[corner + 1];
+                int c = indices == null ? corner + 2 : indices[corner + 2];
+                sumFace(work, indices, corner, a, b, c, work.cornerSigns[corner], work.cornerSigns[corner + 1],
+                    work.cornerSigns[corner + 2], work.faceDirections[corner], work.faceDirections[corner + 1],
+                    work.faceDirections[corner + 2]);
+            }
+        }
+
+        if (work.splitCount > 0) {
+            mesh = CornerGroups.duplicateVertices(mesh, work.remapped, Arrays.copyOf(work.originals, work.splitCount));
+            work.remapped = null;
+        }
+        var tangent = mesh.has(TANGENT) ? mesh.attribute(TANGENT) : mesh.addAttribute(AttributeSemantic.TANGENT, 0, VertexFormat.F32x4);
+        float[] out = tangent.rawFloatArrayOrNull();
+        int vertexCount = mesh.vertexCount();
+        int blocks = MeshRegions.vertexBlocks(vertexCount);
+        MeshRegions.run(executor, blocks, r -> {
+            int start = r * MeshRegions.BLOCK;
+            int end = blocks == 1 ? vertexCount : start + Math.min(MeshRegions.BLOCK, vertexCount - start);
+            for (int v = start; v < end; v++) {
+                int original = v < work.vertexCount ? v : work.originals[v - work.vertexCount];
+                int sign = work.signs[original];
+                int n = original * normalWidth, t = v * 3;
+                TangentFrame.write(out, v * 4, normals[n], normals[n + 1], normals[n + 2],
+                    work.sums[t], work.sums[t + 1], work.sums[t + 2]);
+                out[v * 4 + 3] = (v < work.vertexCount ? sign : -sign) < 0 ? -1f : 1f;
+            }
+        });
+        return mesh;
+    }
+
+    private static void directions(Workspace work, int[] indices, float[] pos, int positionWidth,
+                                   float[] normals, int normalWidth, float[] uv, int uvWidth,
+                                   boolean uniformNormal, int start, int end, boolean stage) {
+        for (int corner = start; corner < end; corner += 3) {
             int a = indices == null ? corner : indices[corner];
             int b = indices == null ? corner + 1 : indices[corner + 1];
             int c = indices == null ? corner + 2 : indices[corner + 2];
@@ -123,7 +182,10 @@ public final class RecalculateTangentsOp implements MeshOp {
             double t1 = (double) uv[uvB + 1] - uv[uvA + 1], t2 = (double) uv[uvC + 1] - uv[uvA + 1];
             double det = s1 * t2 - s2 * t1;
             double uvScale = Math.max(Math.abs(s1), Math.abs(s2)) * Math.max(Math.abs(t1), Math.abs(t2));
-            if (Math.abs(det) <= UV_RELATIVE_EPSILON * uvScale) continue;
+            if (Math.abs(det) <= UV_RELATIVE_EPSILON * uvScale) {
+                if (stage) work.cornerSigns[corner] = 2;
+                continue;
+            }
 
             int posA = a * positionWidth, posB = b * positionWidth, posC = c * positionWidth;
             double x1 = (double) pos[posB] - pos[posA], x2 = (double) pos[posC] - pos[posA];
@@ -139,29 +201,27 @@ public final class RecalculateTangentsOp implements MeshOp {
             byte signA = handedness(normals, a * normalWidth, fx, fy, fz, det);
             byte signB = uniformNormal ? signA : handedness(normals, b * normalWidth, fx, fy, fz, det);
             byte signC = uniformNormal ? signA : handedness(normals, c * normalWidth, fx, fy, fz, det);
-            a = work.vertexFor(a, signA, indices, corner);
-            b = work.vertexFor(b, signB, indices, corner + 1);
-            c = work.vertexFor(c, signC, indices, corner + 2);
-            accumulate(work.sums, a, tx, ty, tz);
-            accumulate(work.sums, b, tx, ty, tz);
-            accumulate(work.sums, c, tx, ty, tz);
+            if (stage) {
+                work.faceDirections[corner] = tx;
+                work.faceDirections[corner + 1] = ty;
+                work.faceDirections[corner + 2] = tz;
+                work.cornerSigns[corner] = signA;
+                work.cornerSigns[corner + 1] = signB;
+                work.cornerSigns[corner + 2] = signC;
+            } else {
+                sumFace(work, indices, corner, a, b, c, signA, signB, signC, tx, ty, tz);
+            }
         }
+    }
 
-        if (work.splitCount > 0) {
-            mesh = CornerGroups.duplicateVertices(mesh, work.remapped, Arrays.copyOf(work.originals, work.splitCount));
-            work.remapped = null;
-        }
-        var tangent = mesh.has(TANGENT) ? mesh.attribute(TANGENT) : mesh.addAttribute(AttributeSemantic.TANGENT, 0, VertexFormat.F32x4);
-        float[] out = tangent.rawFloatArrayOrNull();
-        for (int v = 0; v < mesh.vertexCount(); v++) {
-            int original = v < work.vertexCount ? v : work.originals[v - work.vertexCount];
-            int sign = work.signs[original];
-            int n = original * normalWidth, t = v * 3;
-            TangentFrame.write(out, v * 4, normals[n], normals[n + 1], normals[n + 2],
-                work.sums[t], work.sums[t + 1], work.sums[t + 2]);
-            out[v * 4 + 3] = (v < work.vertexCount ? sign : -sign) < 0 ? -1f : 1f;
-        }
-        return mesh;
+    private static void sumFace(Workspace work, int[] indices, int corner, int a, int b, int c,
+                                byte signA, byte signB, byte signC, double tx, double ty, double tz) {
+        a = work.vertexFor(a, signA, indices, corner);
+        b = work.vertexFor(b, signB, indices, corner + 1);
+        c = work.vertexFor(c, signC, indices, corner + 2);
+        accumulate(work.sums, a, tx, ty, tz);
+        accumulate(work.sums, b, tx, ty, tz);
+        accumulate(work.sums, c, tx, ty, tz);
     }
 
     private static boolean hasUniformNormal(float[] normals, int width) {

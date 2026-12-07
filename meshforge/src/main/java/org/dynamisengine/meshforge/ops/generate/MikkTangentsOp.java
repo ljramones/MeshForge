@@ -36,7 +36,7 @@ public final class MikkTangentsOp implements MeshOp {
         if (mesh.topology() != Topology.TRIANGLES) throw new IllegalArgumentException("MikkTSpace requires triangles");
         if (mesh.has(TANGENT, 0) && mesh.attribute(TANGENT, 0).format() != VertexFormat.F32x4)
             throw new IllegalStateException("TANGENT[0] must be F32x4");
-        var pass = new MikkTSpace(mesh);
+        var pass = new MikkTSpace(mesh, context.executor());
         float[] frames = pass.generate();
         return indexFrames(mesh, frames);
     }

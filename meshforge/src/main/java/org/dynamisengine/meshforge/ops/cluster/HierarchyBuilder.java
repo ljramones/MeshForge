@@ -4,14 +4,9 @@ package org.dynamisengine.meshforge.ops.cluster;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.FutureTask;
-import java.util.function.Supplier;
 import java.util.concurrent.Executor;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
+import org.dynamisengine.meshforge.ops.parallel.ParallelTasks;
 import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
 import static org.dynamisengine.meshforge.ops.cluster.HierarchyGeometry.*;
@@ -49,16 +44,15 @@ final class HierarchyBuilder {
             var partitions = partition(active, remap, xyz);
             byte[] locks = lockBoundary(partitions, remap, permanent);
             boolean last = active.size() == 1;
-            var results = new ArrayList<Supplier<Step>>(partitions.size());
-            for (var children : partitions) {
-                int id = groups.size() + results.size();
-                results.add(submit(() -> simplify(children, id, xyz, attrs, locks, last)));
-            }
+            int firstGroup = groups.size();
+            Step[] results = new Step[partitions.size()];
+            ParallelTasks.run(executor, results.length, i ->
+                results[i] = simplify(partitions.get(i), firstGroup + i, xyz, attrs, locks, last));
             var next = new ArrayList<Piece>();
             // Publish only after computing refinement IDs in partition order.
             for (int i = 0; i < partitions.size(); i++) {
                 var children = partitions.get(i);
-                var step = results.get(i).get();
+                var step = results[i];
                 int group = groups.size();
                 groups.add(new Group(level, range.draw(), clusters.size(), children.size(), step.parent));
                 for (var c : children) {
@@ -71,24 +65,6 @@ final class HierarchyBuilder {
             active = next;
             level++;
         }
-    }
-
-    private Supplier<Step> submit(Callable<Step> job) {
-        if (executor instanceof ForkJoinPool pool) return pool.submit(job)::join;
-        var task = new FutureTask<>(job);
-        executor.execute(task);
-        return () -> {
-            // Also make progress if build itself was invoked on the only worker of this executor.
-            task.run();
-            try {
-                return task.get();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new CompletionException(e);
-            } catch (ExecutionException e) {
-                throw new CompletionException(e.getCause());
-            }
-        };
     }
 
     private static List<List<Piece>> partition(List<Piece> active, int[] remap, float[] xyz) {

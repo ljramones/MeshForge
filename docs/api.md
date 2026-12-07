@@ -25,6 +25,11 @@ The 2.0.0-alpha.3 preview loads, processes and packs geometry on the CPU. Applic
 - `MeshPipeline`
 - `MeshContext`
 
+Weld, normals and tangents use the common `ForkJoinPool` by default. Pass a
+`new MeshContext(executor)` to `MeshPipeline.run` or `runOwned` to supply an executor.
+The pipeline returns after all regions finish. A coordinator inside a bounded executor
+can help finish outstanding work. The caller owns the executor’s lifetime.
+
 Common operation families:
 - validate/repair
 - generate (normals, tangents, bounds)
