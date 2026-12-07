@@ -45,9 +45,44 @@ public final class RecalculateNormalsOp implements MeshOp {
         int[] shadow = shadowIndices(points, n, stride);
         int[] indices = mesh.indicesOrNull();
         int count = indices == null ? n : indices.length;
-        if (cosine <= -1) return smooth(mesh, points, stride, shadow, indices, count, context.executor());
+        if (cosine <= -1 || count / 3 >= MeshRegions.THRESHOLD && singleSmoothingCone(points, stride, indices, count)) {
+            return smooth(mesh, points, stride, shadow, indices, count, context.executor());
+        }
 
         return CreaseNormals.generate(mesh, points, stride, shadow, indices, count, cosine - 1e-12, weighting, context.executor());
+    }
+
+    /**
+     * If all face normals fit in a cone of half the crease angle, every pair passes the crease
+     * test. The smooth kernel then performs the identical ordered sums without building groups.
+     * Reject near-boundary cases conservatively. Curved meshes can reject on the first outlier.
+     */
+    private boolean singleSmoothingCone(float[] points, int stride, int[] indices, int count) {
+        double halfCosineSquared = (1 + cosine) * 0.5 + 32 * Math.ulp(1.0);
+        double sx = 0, sy = 0, sz = 0;
+        boolean seeded = false;
+        for (int k = 0; k + 2 < count; k += 3) {
+            int a = (indices == null ? k : indices[k]) * stride;
+            int b = (indices == null ? k + 1 : indices[k + 1]) * stride;
+            int c = (indices == null ? k + 2 : indices[k + 2]) * stride;
+            double ux = (double) points[b] - points[a], uy = (double) points[b+1] - points[a+1], uz = (double) points[b+2] - points[a+2];
+            double vx = (double) points[c] - points[a], vy = (double) points[c+1] - points[a+1], vz = (double) points[c+2] - points[a+2];
+            double x = uy*vz - uz*vy, y = uz*vx - ux*vz, z = ux*vy - uy*vx;
+            double lengthSquared = x*x + y*y + z*z;
+            if (lengthSquared == 0) continue;
+            if (!Double.isFinite(lengthSquared)) return false;
+            if (!seeded) {
+                double length = Math.sqrt(lengthSquared);
+                sx = x / length;
+                sy = y / length;
+                sz = z / length;
+                seeded = true;
+            } else {
+                double projection = x*sx + y*sy + z*sz;
+                if (!(projection > 0 && projection*projection >= halfCosineSquared * lengthSquared)) return false;
+            }
+        }
+        return true;
     }
 
     private MeshData smooth(MeshData mesh, float[] points, int stride, int[] shadow, int[] indices, int count, Executor executor) {

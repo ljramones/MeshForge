@@ -38,6 +38,14 @@ class ParallelMeshOpsTest {
     }
 
     @Test
+    void shallowCurvedSurfacePreservesEveryWeightingWithoutCreaseSplits() {
+        var mesh = BenchmarkFixtures.createRichGrid(192, 192);
+        assertEquals(4062419724L, fingerprint(mesh, Ops.normals(60, NormalWeighting.AREA), new MeshContext()));
+        assertEquals(1388300864L, fingerprint(mesh, Ops.normals(60, NormalWeighting.ANGLE), new MeshContext()));
+        assertEquals(2546183083L, fingerprint(mesh, Ops.normals(60, NormalWeighting.AREA_ANGLE), new MeshContext()));
+    }
+
+    @Test
     void varyingNormalsKeepSerialHandednessAcrossDraws() {
         var mesh = fixture();
         mesh.attribute(NORMAL, 0).set3f(8192, 0, 0, -1);
