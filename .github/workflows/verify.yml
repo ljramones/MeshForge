@@ -35,15 +35,15 @@ jobs:
           echo 'ec7321e0e8c98859a84167aec7307f6880d1246f1b096841cee627be6c47abc8  vectrix.zip' | sha256sum --check
           unzip -q vectrix.zip
           cp -R vectrix-4.1.0/repository/. "$MAVEN_REPOSITORY/"
-      - name: Install DynamisGltf 1.0.0
+      - name: Install DynamisGltf 1.1.0
         shell: bash
         run: |
           cd "$(mktemp -d "$RUNNER_TEMP/dynamis-gltf.XXXXXXXX")"
-          archive=dynamis-gltf-1.0.0-maven.zip
-          curl -fsSL --retry 3 -o "$archive" "https://github.com/ljramones/DynamisGltf/releases/download/v1.0.0/$archive"
-          echo "6c239ee7862b53bf3b43cc148c55f2c6e20c10a9f54e7791ac6ef855c2c94468  $archive" | sha256sum --check
+          archive=dynamis-gltf-1.1.0-maven.zip
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/ljramones/DynamisGltf/releases/download/v1.1.0/$archive"
+          echo "be5593b9350f1742f4d933a6c49d1565e22d4cf8a05fc76187db61663d8a4866  $archive" | sha256sum --check
           unzip -q "$archive"
-          sh dynamis-gltf-1.0.0/install.sh "-Dmaven.repo.local=$MAVEN_REPOSITORY"
+          sh dynamis-gltf-1.1.0/install.sh "-Dmaven.repo.local=$MAVEN_REPOSITORY"
       - name: Build and test the reactor
         run: mvn -B -ntp clean install
       - name: Install ripgrep for the source import check
