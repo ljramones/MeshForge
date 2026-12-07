@@ -903,6 +903,10 @@ The first two timing columns use the 249,882-triangle XYZRGB dragon. The initial
 
 On bunny, Lucy, the baseline dragon and Nefertiti, FIFO16 ACMR remained 0.693 / 0.678 / 0.679 / 0.676 and the cone-culled shares remained 30.8% / 8.2% / 12.2% / 22.8%. The RevitHouse diagnostic took 52.3 ms to weld and a further 91.9 ms to optimize the vertex cache, with LRU32 ACMR 0.683.
 
+All 34 gated JMH rows passed. Eleven met their absolute limits in the first run and 21 in repeats. The two remaining rows qualified under Milestone B rule 4. All 37 compiled classes in the packing package and its subpackages matched main byte for byte. The packing controls alternated main, B3, main and B3 under a single lock per row. Grid realtime packing averaged 1.67% above main and bunny packing averaged 2.87% above main. The other seven rows are RevitHouse diagnostics. Each JMH result used two forks with five warm-up and ten measurement iterations per fork. [Initial scores, controls and repeats](../tools/benchmarks/meshopt-compare/results/b3-guards.tsv)
+
+The default `MeshContext` constructor changed to select an executor. Every benchmark that constructs this context inside its timed call had to meet its absolute limit, including rows whose geometry kernel matched main. The realtime pipeline initially took 31.460 ms/op and passed on repeat at 14.438 ms/op against a limit of 22.136 ms/op.
+
 ### B3 tracked simplifier comparisons
 
 On A1’s two tracked meshes, both implementations ran 150 untimed calls before the seven timed calls. The table gives the median time at a 50% target. MeshForge used its default executor and meshoptimizer ran on one thread.
