@@ -153,16 +153,18 @@ final class MeshletBuilder {
         double length = Math.sqrt(sumNx*sumNx + sumNy*sumNy + sumNz*sumNz);
         double scale = length == 0 ? 0 : 1/length;
         double nx = sumNx*scale, ny = sumNy*scale, nz = sumNz*scale;
-        for (int i = 0; i < candidates; i++) {
+        int count = candidates;
+        for (int i = 0; i < count; i++) {
             int t = frontier[i];
             if (emitted[t]) {
-                frontier[i--] = frontier[--candidates];
+                frontier[i--] = frontier[--count];
                 continue;
             }
             int p = t*3;
             int a = indices[start+p], b = indices[start+p+1], c = indices[start+p+2];
-            int added = (local[a] < 0 ? 1 : 0) + (local[b] < 0 && b != a ? 1 : 0)
-                + (local[c] < 0 && c != a && c != b ? 1 : 0);
+            // A negative local ID marks a vertex missing from this meshlet.
+            int newA = local[a] >>> 31, newB = local[b] >>> 31, newC = local[c] >>> 31;
+            int added = newA + (a == b ? 0 : newB) + (c == a || c == b ? 0 : newC);
             if (vertexCount + added > vertices.length) continue;
             int twoRemaining = (remaining[a] == 2 ? 1 : 0) + (remaining[b] == 2 ? 1 : 0) + (remaining[c] == 2 ? 1 : 0);
             int priority = added == 0 ? 0 : remaining[a] == 1 || remaining[b] == 1 || remaining[c] == 1 ? 1 : added
@@ -178,6 +180,7 @@ final class MeshletBuilder {
                 bestDistance = distance;
             }
         }
+        candidates = count;
         return best;
     }
 }

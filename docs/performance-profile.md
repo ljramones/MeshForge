@@ -580,3 +580,19 @@ independent membership, winding, draw, stream, limit and sphere checks with zero
 culls in 100,000 camera tests. On Suzanne and ToyCar, TOOL-2 reproduced both output
 CRCs three times at each of 1, 2, 8 and 16 threads.
 [All 14 locality comparisons](../tools/benchmarks/meshopt-compare/results/a3-meshlet-order.tsv)
+
+The first A3 full-builder measurement on the baseline dragon was 175.0 ms against
+the existing 171.6 ms ceiling. In one locked A2/A3/A3/A2 session the medians were
+166.0, 172.6, 174.6 and 166.8 ms. JFR attributed 440 of 837 MeshForge execution
+samples to three lines of frontier-candidate scanning and 163 to centroid-tree
+selection. The final builder counts missing local vertices from their signs and
+partitions on integer keys that preserve `Float.compare` order, including signed
+zero. In the same alternating check, A2 measured 165.2 and 169.8 ms, and the
+final A3 builder measured **134.2 and 135.0 ms**. Every production partition kept
+its previous A3 descriptor, vertex remap, local triangle and global index CRC.
+[Production partition fingerprints](../tools/benchmarks/meshopt-compare/results/a3-partition-crc.tsv)
+
+The new JMH overdraw baselines are 1.178 ms/op for bunny and 6.330 ms/op for the
+baseline dragon. Welded RevitHouse measured 7.008 ms/op and remains diagnostic.
+The synthetic cache-ordered grid took 1.167 ms/op and the local 124-triangle
+ordering case took 0.006003 ms/op. [JMH gates](../perf/baseline.csv)

@@ -10,6 +10,7 @@ import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 import org.dynamisengine.meshforge.pack.buffer.PackedMesh;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.openjdk.jmh.annotations.*;
+import org.openjdk.jmh.infra.BenchmarkParams;
 
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MILLISECONDS)
@@ -23,11 +24,13 @@ public class RealMeshBenchmark {
     private MeshData source, input;
 
     @Setup(Level.Trial)
-    public void load() throws Exception {
+    public void load(BenchmarkParams params) throws Exception {
         Path fixtures = Path.of("fixtures/baseline");
         if (!Files.isDirectory(fixtures)) fixtures = Path.of("../fixtures/baseline");
         source = MeshLoaders.defaults().load(fixtures.resolve(fixture + ".obj"));
         if (fixture.equals("RevitHouse")) source = MeshPipeline.runOwned(source, Ops.weld(1e-6f));
+        if (params.getBenchmark().endsWith(".optimizeOverdraw"))
+            source = MeshPipeline.runOwned(source, Ops.optimizeVertexCache());
     }
 
     @Setup(Level.Invocation)
@@ -45,6 +48,7 @@ public class RealMeshBenchmark {
     }
 
     @Benchmark public MeshData vertexCache() { return MeshPipeline.runOwned(input, Ops.optimizeVertexCache()); }
+    @Benchmark public MeshData optimizeOverdraw() { return MeshPipeline.runOwned(input, Ops.optimizeOverdraw(1.05f)); }
     @Benchmark public MeshData normals60() { return MeshPipeline.runOwned(input, Ops.normals(60)); }
     @Benchmark public MeshData weld() { return MeshPipeline.runOwned(input, Ops.weld(1e-6f)); }
     @Benchmark public MeshData meshlets() { return MeshPipeline.runOwned(input, Ops.clusterizeMeshlets(64, 124)); }

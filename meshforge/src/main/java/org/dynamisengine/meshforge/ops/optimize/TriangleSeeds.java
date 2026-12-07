@@ -19,28 +19,38 @@ final class TriangleSeeds {
         live = new int[count];
         axes = new byte[count];
         for (int i = 0; i < count; i++) order[i] = i;
-        build(0, count, -1, 0);
+        // Build-only keys preserve Float.compare order, including signed zero. The selection
+        // loop scans one dense axis and performs one integer comparison per visited face.
+        int[][] coordinates = new int[3][count];
+        for (int axis = 0; axis < 3; axis++) {
+            int[] keys = coordinates[axis];
+            for (int i = 0; i < count; i++) {
+                int bits = Float.floatToIntBits(centers[3*i + axis]);
+                keys[i] = bits ^ ((bits >> 31) & 0x7fffffff);
+            }
+        }
+        build(0, count, -1, 0, coordinates);
     }
 
-    private void build(int lo, int hi, int ancestor, int axis) {
+    private void build(int lo, int hi, int ancestor, int axis, int[][] coordinates) {
         if (lo == hi) return;
         int mid = (lo + hi) >>> 1;
-        select(lo, hi - 1, mid, axis);
+        select(lo, hi - 1, mid, coordinates[axis]);
         axes[mid] = (byte)axis;
         node[order[mid]] = mid;
         parent[mid] = ancestor;
         live[mid] = hi - lo;
-        build(lo, mid, mid, (axis + 1) % 3);
-        build(mid + 1, hi, mid, (axis + 1) % 3);
+        build(lo, mid, mid, (axis + 1) % 3, coordinates);
+        build(mid + 1, hi, mid, (axis + 1) % 3, coordinates);
     }
 
-    private void select(int lo, int hi, int k, int axis) {
+    private void select(int lo, int hi, int k, int[] keys) {
         while (lo < hi) {
-            float pivot = centers[order[(lo + hi) >>> 1] * 3 + axis];
+            int pivot = keys[order[(lo + hi) >>> 1]];
             int left = lo, right = hi;
             while (left <= right) {
-                while (Float.compare(centers[order[left]*3 + axis], pivot) < 0) left++;
-                while (Float.compare(centers[order[right]*3 + axis], pivot) > 0) right--;
+                while (keys[order[left]] < pivot) left++;
+                while (keys[order[right]] > pivot) right--;
                 if (left <= right) {
                     int item = order[left];
                     order[left++] = order[right];
