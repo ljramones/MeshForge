@@ -39,3 +39,4 @@ org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw,6.32
 org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.optimizeOverdraw,7.008200,20,RevitHouse
 org.dynamisengine.meshforge.bench.MeshOpsBenchmark.shadowIndexBuffer,0.844,15
 org.dynamisengine.meshforge.bench.MeshOpsBenchmark.weldExact,4.227,15
+org.dynamisengine.meshforge.bench.MeshOpsBenchmark.partitionClusters,1.807,15

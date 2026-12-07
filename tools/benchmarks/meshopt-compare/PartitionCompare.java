@@ -167,6 +167,8 @@ public class PartitionCompare {
                     double[] ms = timing ? times(draws, fn) : new double[]{Double.NaN, Double.NaN};
                     System.out.printf(Locale.ROOT, "%s\t%d\t%d\t%.1f\t%.1f\t%d\t%d\tcrc32c=%08x\t%.6f\t%.6f\t%.4f%n",
                         name, javaGroups, nativeGroups, jm, nm, matches, clusters, crc.getValue(), ms[0], ms[1], ms[0]/ms[1]);
+                    if (timing && ms[0] > 2 * ms[1])
+                        throw new AssertionError("P11 Java/native timing ratio exceeds 2 on " + name);
                 }
             }
         }

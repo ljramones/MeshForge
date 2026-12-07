@@ -53,3 +53,36 @@ refined group. `links_checked` counts those pairs and `violations` counts decrea
 Monotonicity and reduction are inapplicable on the leaf row. The histogram is over the new
 clusters at that depth. CRC32C covers ordered membership and topology in partition mode and
 group boundaries, terminal markers, refinement IDs, errors and topology at each CLOD depth.
+
+## Comparing the P11 port
+
+The following commands use a scratch directory for draw-local inputs. Preparation reruns
+P10 and checks its complete TSV, including its topology CRCs, against the committed table.
+It saves the exact positions, canonical corners and cluster lengths passed to native
+`partitionClusters`. Both timed kernels take those same arrays. The MeshForge API also
+reads existing `Meshlet` descriptors, preserving draw boundaries and accepting an optional
+position-representative map for attribute seams.
+
+```sh
+scratch=$(mktemp -d)
+tools/benchmarks/meshopt-compare/partition-compare.sh prepare "$scratch"
+tools/benchmarks/meshopt-compare/partition-compare.sh check "$scratch"
+tools/benchmarks/meshopt-compare/partition-compare.sh determinism "$scratch"
+# Run this command under the shared benchmark lock on the M4 Max.
+tools/benchmarks/meshopt-compare/partition-compare.sh time "$scratch"
+```
+
+The runner verifies the native histogram against P10 for each mesh, then checks Java’s
+group count (2% tolerance), median group size (exact) and time (at most 2× native).
+For an even number of groups, the median averages the middle two sizes. The exact-match
+column counts equal numeric group IDs at the same meshlet index within each draw. The
+CRC32C covers the global group ID of every meshlet, as little-endian 32-bit words, with
+successive draws offset by the previous draws’ group counts. TOOL-2 checks these CRCs
+three times per processor count in fresh JVMs.
+
+Each timing starts in a fresh JVM per asset, on one worker. Kernels include producing
+the assignments. Reading the fixture, building the meshlets, crossing attribute seams
+and validating the returned IDs are outside the timed region. After at least three
+warm-ups and 700 ms, the runner alternates kernel order and takes the median of seven
+batches per side. Short inputs use repeated calls within a batch.
+[Per-mesh results](results/p11-partition.tsv)

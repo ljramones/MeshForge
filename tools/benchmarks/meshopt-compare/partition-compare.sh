@@ -29,8 +29,10 @@ case "$mode" in
   check) exec "${java_cmd[@]}" check "$library" "$ref" "${fixtures[@]}" ;;
   time)
     printf 'asset\tjava_groups\tp10_groups\tjava_median\tp10_median\texact_ids\tclusters\tassignment_crc32c\tjava_ms\tnative_ms\tratio\n'
+    status=0
     for fixture in "${fixtures[@]}"; do
-      "${java_cmd[@]}" time "$library" "$ref" "$fixture"
-    done ;;
+      "${java_cmd[@]}" time "$library" "$ref" "$fixture" || status=1
+    done
+    exit "$status" ;;
   *) echo "Expected prepare, check, determinism or time" >&2; exit 2 ;;
 esac
