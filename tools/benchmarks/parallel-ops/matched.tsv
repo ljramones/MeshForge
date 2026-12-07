@@ -1,0 +1,24 @@
+p8_revision	jvm	benchmark	fixture	main_fork1_ms	p8_fork1_ms	p8_fork2_ms	main_fork2_ms	main_mean_ms	p8_mean_ms	change_pct	tolerance_pct	matched_comparison	published_limit_ms	published_result
+9e1dde1	one	org.dynamisengine.meshforge.bench.MeshOpsBenchmark.angleNormals		3.893349	3.477665	3.450911	3.787713	3.840531	3.464288	-9.796656	15	within	1.890600	n/a
+9e1dde1	one	org.dynamisengine.meshforge.bench.MeshOpsBenchmark.areaAngleNormals		3.710697	3.320260	3.325579	3.692496	3.701596	3.322919	-10.230102	15	within	1.957300	n/a
+9e1dde1	one	org.dynamisengine.meshforge.bench.MeshOpsBenchmark.lengyelTangents		1.100465	1.038151	1.029326	1.102261	1.101363	1.033739	-6.140032	15	within	1.291450	n/a
+9e1dde1	one	org.dynamisengine.meshforge.bench.MeshOpsBenchmark.recalculateNormals		2.049683	1.463596	1.446124	2.032936	2.041309	1.454860	-28.729060	15	within	1.415650	n/a
+9e1dde1	one	org.dynamisengine.meshforge.bench.MeshOpsBenchmark.recalculateTangents		20.298458	20.816250	20.866608	20.212960	20.255709	20.841429	2.891627	15	within	23.164450	n/a
+9e1dde1	one	org.dynamisengine.meshforge.bench.MeshOpsBenchmark.repairGeneratedTangents		0.405159	0.413191	0.406017	0.403417	0.404288	0.409604	1.314830	15	within	0.464600	n/a
+9e1dde1	one	org.dynamisengine.meshforge.bench.MeshOpsBenchmark.shadowIndexBuffer		0.846619	0.692421	0.696032	0.844124	0.845372	0.694227	-17.879108	15	within	0.970600	n/a
+9e1dde1	one	org.dynamisengine.meshforge.bench.MeshOpsBenchmark.weld		2.736245	0.572648	0.553620	2.718150	2.727197	0.563134	-79.351170	15	within	2.971600	n/a
+9e1dde1	one	org.dynamisengine.meshforge.bench.MeshOpsBenchmark.weldExact		4.004312	3.422984	3.515885	4.113948	4.059130	3.469434	-14.527649	15	within	4.861050	n/a
+9e1dde1	one	org.dynamisengine.meshforge.bench.MeshPipelineBenchmark.realtimePipeline		12.627142	11.680368	12.030276	13.227850	12.927496	11.855322	-8.293747	15	within	22.136350	n/a
+9e1dde1	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	RevitHouse	12.933192	15.875821	15.794588	12.924768	12.928980	15.835205	22.478374	20	diagnostic	7.340400	diagnostic
+9e1dde1	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	stanford-bunny	1.525084	1.785854	1.720147	1.533033	1.529058	1.753000	14.645770	20	within	1.394400	n/a
+9e1dde1	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	xyzrgb_dragon	6.251897	6.827415	7.011052	6.023048	6.137473	6.919233	12.737500	20	within	4.542000	n/a
+9e1dde1	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.weld	RevitHouse	5.750705	4.450161	4.459446	6.026672	5.888689	4.454804	-24.349816	20	diagnostic	6.906000	diagnostic
+9e1dde1	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.weld	stanford-bunny	3.793917	0.652352	0.689814	3.890754	3.842335	0.671083	-82.534512	20	within	4.525200	n/a
+9e1dde1	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.weld	xyzrgb_dragon	1.998522	1.837154	1.785783	2.242649	2.120586	1.811469	-14.576965	20	within	2.294400	n/a
+9e1dde1	published	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	RevitHouse	6.336644	7.641279	7.904526	6.250944	6.293794	7.772903	23.501068	20	diagnostic	7.340400	diagnostic
+7ffba2b	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	RevitHouse	23.333612	28.504269	28.782078	23.428992	23.381302	28.643173	22.504611	20	diagnostic	7.340400	diagnostic
+7ffba2b	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	stanford-bunny	2.365106	2.848173	2.939810	2.634408	2.499757	2.893991	15.770920	20	within	1.394400	n/a
+7ffba2b	one	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	xyzrgb_dragon	10.579210	17.178535	41.970324	33.669608	22.124409	29.574430	33.673311	20	over	4.542000	n/a
+7ffba2b	published	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	RevitHouse	22.133175	28.164385	27.211979	30.620891	26.377033	27.688182	4.970796	20	diagnostic	7.340400	diagnostic
+7ffba2b	published	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	stanford-bunny	5.158307	6.132220	6.136541	5.144117	5.151212	6.134381	19.086167	20	within	1.394400	over
+7ffba2b	published	org.dynamisengine.meshforge.loader.bench.RealMeshBenchmark.normals60	xyzrgb_dragon	13.475439	16.631901	16.366399	15.625351	14.550395	16.499150	13.393143	20	within	4.542000	over
