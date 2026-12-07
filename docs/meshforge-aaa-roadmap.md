@@ -242,6 +242,10 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
     150 additional warm-ups reduced Suzanne's ratio from 32.0× to 7.7× and Cow's
     from 11.0× to 2.8×. [A2 measurements](performance-profile.md#a2-grid-simplification-and-lod-chains)
 
+  - track OPT-3’s short-mesh timings on cow, Suzanne and teapot. The nine native ≤5 ms
+    rows measured 2.545× for shadow indices and 2.614× for exact remaps. The five native >5 ms
+    rows measured 1.339× and 1.519×. [P7 measurements](performance-profile.md#p7-shadow-indices-and-exact-weld)
+
   - every Part 2 guard value holds.
 
 **OPT-3: Shadow index buffers and exact weld (review M5).**
