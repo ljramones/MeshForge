@@ -1,5 +1,8 @@
 # Unreleased changes
 
+Mesh packers now write directly into caller-owned memory segments. Use `MeshPacker.packedByteSize(mesh, spec)` to size the staging region, then `MeshPacker.packInto(mesh, spec, destination)`. Working geometry uses primitive arrays with int sizes and a per-attribute limit of 2³¹−1 scalar elements per mesh. [API and lifetime](../../API.md#caller-supplied-packing-destinations)
+
+
 The 2.0 preview through bake 16 is tagged. The release notes give its verified bundle, installation prerequisites and A0–A4 results. [MeshForge 2.0.0-alpha.3](2.0.0-alpha.3.md)
 ## Realtime draw order and meshlet locality
 

@@ -63,13 +63,24 @@
                         </path>
                     </annotationProcessorPaths>
                 </configuration>
+                <executions>
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compilerArgs combine.children="append">
+                                <arg>--add-modules=jdk.management,jdk.incubator.vector</arg>
+                                <arg>--add-reads=org.dynamisengine.meshforge=jdk.management,java.management</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.2</version>
                 <configuration>
-                    <argLine>--enable-preview --add-modules jdk.incubator.vector</argLine>
+                    <argLine>--enable-preview --add-modules jdk.incubator.vector,jdk.management</argLine>
                 </configuration>
             </plugin>
             <plugin>

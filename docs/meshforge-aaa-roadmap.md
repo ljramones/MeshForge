@@ -63,7 +63,7 @@ Reference measurements on the M4 Max at `223db1e`.
 | ID | Decision | Recommended default | Owner |
 |---|---|---|---|
 | RD1 | Native code | Published modules stay pure Java. meshoptimizer through LWJGL is used only in `tools/`, for comparison. | OK |
-| RD2 | Storage for large meshes | Hybrid, behind one attribute-storage interface: heap arrays stay the default below the Java array limit, and off-heap `MemorySegment` storage is used for large meshes, streaming and zero-copy packing. The breaking parts land in 2.0.0, together with the D5b removals. | OK |
+| RD2 | Storage for large meshes | Heap arrays are the working storage. Off-heap memory segments are used only at boundaries: packing destinations now, memory-mapped pages in D. Measured 2026-12-07: segment-backed kernels cost 24–80%. | OK |
 | RD3 | Compression format | Bit-compatible with meshoptimizer's vertex and index codec and its filters, so that one decoder serves `EXT_meshopt_compression` glTF (and its KHR successor) and MeshForge pages, and `gltfpack` output is readable. Keep the MIT attribution, as for the vertex-cache optimizer. | OK |
 | RD4 | Who runs the LOD hierarchy | MeshForge builds the hierarchy and page layouts, and provides a CPU reference for choosing detail levels, used by tests and tools. DynamisGPU owns GPU decoding, culling and level selection at runtime. | OK |
 | RD5 | FBX and USD | Convert offline in DynamisAssetPipeline, for example FBX to glTF. MeshForge stays glTF-first and gets no FBX or USD parser. | OK |
@@ -92,7 +92,7 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
 **Why this order:**
 - A gives the one feature that unblocks everything else (simplification), plus the measuring
   tools.
-- B changes internal storage, so it comes before the large features are built on top of it.
+- B establishes staging-buffer packing and the threading model for the larger features.
 - C is the feature that separates modern AAA geometry from everything else.
 - D makes C deliverable at open-world scale.
 
@@ -192,15 +192,10 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
 
 ## B. Scale architecture
 
-**ARCH-1: Attribute storage and zero-copy packing.**
-- One storage interface with heap and off-heap (`MemorySegment`) implementations, and 64-bit
-  sizes everywhere.
-- The packers write directly into a `MemorySegment` the caller supplies, such as a DynamisGPU
-  staging buffer.
-- **Acceptance:**
-  - every existing test passes on both implementations;
-  - packing into a segment is byte-identical to the `ByteBuffer` path;
-  - an allocation test shows no intermediate copies.
+**ARCH-1: Direct packing into caller storage.**
+- MeshData and its kernels use primitive arrays and int counts. Each attribute has at most 2³¹−1 scalar elements per mesh. Its component count sets the corresponding vertex limit.
+- Packers write from those arrays into a caller-supplied memory segment, including a DynamisGPU staging buffer.
+- Acceptance requires byte parity with the ByteBuffer path, an allocation test for intermediate payload copies, unchanged golden bakes and all performance guards. [Storage experiments](performance-profile.md#b1-single-backing-experiments)
 
 **ARCH-2: Parallel and deterministic.**
 - Parallel versions of weld, normals, tangents, vertex cache (per draw), meshlets (per draw and
@@ -211,7 +206,7 @@ E, STRM-2 and ING-1. The execution table records the dependencies between the tr
     cores;
   - wall-clock time at least as fast as meshoptimizer single-threaded.
 
-**ARCH-3: Out-of-core processing and large meshes.**
+**ARCH-3: Out-of-core processing and large meshes. Deferred until a consumer needs it.**
 - Loaders stream into off-heap storage.
 - Limits are configurable, with defaults sized for 100M triangles.
 - **Acceptance:** Lucy at full resolution and the synthetic 100M-triangle mesh go through load,
@@ -422,7 +417,7 @@ request. Single-thread figures compare against meshoptimizer's single-thread tim
 | Meshlets and simplification, all cores | — | ≥ 3× speed-up on 8+ cores; faster than meshoptimizer single-threaded | B |
 | Cluster hierarchy build | — | Within 10% of the reference on cluster and triangle totals; parallel | C |
 | Decoding | — | ≥ 1 GB/s per core; within 5% of meshoptimizer's ratio | D |
-| Largest mesh | 50M vertices | 100M+ triangles out of core under `-Xmx4g` | B |
+| Largest mesh | 50M vertices | 100M+ triangles out of core under `-Xmx4g` | When a consumer needs it |
 | Activating cached data | MGI fast path | Memory-mapped and zero-copy, limited by I/O | D |
 | Quality guards | ACMR within 1.5%; cone culling within 2.5% | Equal or better throughout | All |
 | Determinism | Single-threaded, deterministic | Identical bytes at any thread count | B onward |
@@ -441,7 +436,7 @@ request. Single-thread figures compare against meshoptimizer's single-thread tim
 
 | Milestone | Work order | Release | State |
 |---|---|---|---|
-| A. Measure and simplify | [Work order](meshforge-milestone-a-work-order.md) | [2.0.0-alpha.3](releases/2.0.0-alpha.3.md) | In owner review |
+| A. Measure and simplify | [Work order](meshforge-milestone-a-work-order.md) | [2.0.0-alpha.3](releases/2.0.0-alpha.3.md) | Accepted |
 | B. Scale architecture | [Work order](meshforge-milestone-b-work-order.md) | 2.0.0 | Issued |
 | C. Virtualized geometry | | 2.1.0 | Not started |
 | D. Streaming | | 2.2.0 | Not started |

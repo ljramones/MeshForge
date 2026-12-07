@@ -1,5 +1,6 @@
 package org.dynamisengine.meshforge.pack.packer;
 
+import java.lang.foreign.MemorySegment;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
 import org.dynamisengine.meshforge.core.attr.VertexFormat;
 import org.dynamisengine.meshforge.core.mesh.MeshData;
@@ -22,6 +23,28 @@ public final class RuntimeMeshPacker {
 
     public static PackedMeshView packInto(MeshData mesh, PackSpec spec, RuntimePackWorkspace workspace) {
         return packPlannedInto(prepare(mesh, spec, workspace, false, null), workspace);
+    }
+
+    /** Packs directly into caller storage. Returned buffers borrow the supplied segment. */
+    public static PackedMeshView packInto(MeshData mesh, PackSpec spec, MemorySegment destination) {
+        var workspace = new RuntimePackWorkspace(destination);
+        return writeToSegment(prepare(mesh, spec, workspace, false, null), destination, workspace);
+    }
+
+    /** Packs an existing snapshot plan directly into caller storage. */
+    public static PackedMeshView packPlannedInto(RuntimePackPlan plan, MemorySegment destination) {
+        return writeToSegment(plan, destination, new RuntimePackWorkspace(destination));
+    }
+
+    static long packedByteSize(MeshData mesh, PackSpec spec) {
+        return prepare(mesh, spec, new RuntimePackWorkspace(), false, null).packedByteSize();
+    }
+
+    private static PackedMeshView writeToSegment(RuntimePackPlan plan, MemorySegment destination, RuntimePackWorkspace workspace) {
+        long required = plan.packedByteSize();
+        if (destination.byteSize() < required)
+            throw new IllegalArgumentException("Packing needs " + required + " bytes, destination has " + destination.byteSize());
+        return packPlannedInto(plan, workspace);
     }
 
     public static PackedMeshView packIntoProfiled(MeshData mesh, PackSpec spec, RuntimePackWorkspace workspace,
@@ -114,7 +137,9 @@ public final class RuntimeMeshPacker {
         float[] positionData = floatSource(position, spec.targetFormat(POSITION_0), 3);
         float[] normalData = floatSource(normal, spec.targetFormat(NORMAL_0), 3);
         float[] tangentData = floatSource(tangent, spec.targetFormat(TANGENT_0), 4);
-        float[] uvData = floatSource(uv0, spec.targetFormat(UV_0), 2);
+        boolean readPackedUv = !snapshot && uv0 != null &&
+            (uv0.format() == VertexFormat.F16x2 || uv0.format() == VertexFormat.UNORM16x2);
+        float[] uvData = readPackedUv ? null : floatSource(uv0, spec.targetFormat(UV_0), 2);
         float[] colorData = floatSource(color0, spec.targetFormat(COLOR_0), 4);
         int[] jointsData = joints0 == null ? null : joints0.rawIntArrayOrNull();
         float[] weightsData = floatSource(weights0, spec.targetFormat(WEIGHTS_0), 4);
@@ -161,6 +186,7 @@ public final class RuntimeMeshPacker {
             tangentData,
             tangentEntry,
             uvData,
+            readPackedUv ? uv0 : null,
             uvEntry,
             colorData,
             colorEntry,
@@ -240,8 +266,7 @@ public final class RuntimeMeshPacker {
 
     public static void packIndexPayloadInto(RuntimePackPlan plan, RuntimePackWorkspace workspace) {
         writeIndices(plan.indices, plan.indexPolicy, workspace);
-        workspace.setMeshlets(plan);
-        workspace.setLodLevels(plan.lodLevels);
+        workspace.setExtras(plan);
     }
 
     public static void packIndexPayloadInto(MeshData mesh, PackSpec spec, RuntimePackWorkspace workspace) {

@@ -17,53 +17,50 @@ final class IndexPacker {
     }
 
     static void packIndicesInto(int[] indices, PackSpec.IndexPolicy policy, RuntimePackWorkspace workspace) {
-        if (indices.length == Integer.MAX_VALUE) {
-            throw new IllegalStateException("indexCount exceeds supported limit: " + indices.length);
-        }
-        boolean canUse16 = canUse16Bit(indices);
-        if (indices.length > 0 && policy == PackSpec.IndexPolicy.FORCE_32) {
-            canUse16 = false;
-        }
-
-        if (canUse16) {
-            final ByteBuffer data;
-            try {
-                data = workspace.ensureIndexBufferCapacity(Math.multiplyExact(indices.length + (indices.length & 1), 2));
-            } catch (ArithmeticException ex) {
-                throw new IllegalStateException("Index buffer size overflow for UINT16 with indexCount=" + indices.length, ex);
-            }
-            data.position(0);
-            for (int value : indices) {
-                data.putShort((short) value);
-            }
+        var type = type(indices, policy);
+        int bytes = byteSize(indices.length, type);
+        var data = workspace.ensureIndexBufferCapacity(bytes);
+        if (type == PackedMesh.IndexType.UINT16) {
+            for (int value : indices) data.putShort((short) value);
             if ((indices.length & 1) != 0) data.putShort((short) 0);
-            workspace.setIndexPayload(PackedMesh.IndexType.UINT16, indices.length, data.position());
-            return;
+        } else {
+            data.asIntBuffer().put(indices);
         }
-
-        final ByteBuffer data;
-        try {
-            data = workspace.ensureIndexBufferCapacity(Math.multiplyExact(indices.length, 4));
-        } catch (ArithmeticException ex) {
-            throw new IllegalStateException("Index buffer size overflow for UINT32 with indexCount=" + indices.length, ex);
-        }
-        data.position(0);
-        data.asIntBuffer().put(indices);
-        workspace.setIndexPayload(PackedMesh.IndexType.UINT32, indices.length, indices.length * Integer.BYTES);
+        workspace.setIndexPayload(type, indices.length, bytes);
     }
 
     static PackedLodLevel packLevel(LodLevel level, PackSpec.IndexPolicy policy) {
+        var type = type(level, policy);
+        return packLevel(level, type, ByteBuffer.allocateDirect(byteSize(level.indexCount(), type)).order(ByteOrder.LITTLE_ENDIAN));
+    }
+
+    static PackedMesh.IndexType type(int[] indices, PackSpec.IndexPolicy policy) {
+        boolean narrow = canUse16Bit(indices) && (indices.length == 0 || policy != PackSpec.IndexPolicy.FORCE_32);
+        return narrow ? PackedMesh.IndexType.UINT16 : PackedMesh.IndexType.UINT32;
+    }
+
+    static PackedMesh.IndexType type(LodLevel level, PackSpec.IndexPolicy policy) {
         boolean narrow = policy != PackSpec.IndexPolicy.FORCE_32;
         for (int i = 0; narrow && i < level.indexCount(); i++) narrow = level.index(i) < 0xffff;
-        int width = narrow ? 2 : 4;
-        int size = Math.toIntExact((width * (long)level.indexCount() + 3) & ~3L);
-        var data = ByteBuffer.allocateDirect(size).order(ByteOrder.LITTLE_ENDIAN);
-        if (narrow) {
+        return narrow ? PackedMesh.IndexType.UINT16 : PackedMesh.IndexType.UINT32;
+    }
+
+    static int byteSize(int count, PackedMesh.IndexType type) {
+        int width = type == PackedMesh.IndexType.UINT16 ? 2 : 4;
+        long bytes = (width * (long) count + 3) & ~3L;
+        if (bytes > Integer.MAX_VALUE)
+            throw new IllegalStateException("Index buffer size overflow for " + type + " with indexCount=" + count);
+        return (int) bytes;
+    }
+
+    static PackedLodLevel packLevel(LodLevel level, PackedMesh.IndexType type, ByteBuffer data) {
+        if (type == PackedMesh.IndexType.UINT16) {
             for (int i = 0; i < level.indexCount(); i++) data.putShort(i * 2, (short)level.index(i));
         } else {
             for (int i = 0; i < level.indexCount(); i++) data.putInt(i * 4, level.index(i));
         }
-        var type = narrow ? PackedMesh.IndexType.UINT16 : PackedMesh.IndexType.UINT32;
+        if ((level.indexCount() & 1) != 0 && type == PackedMesh.IndexType.UINT16)
+            data.putShort(data.limit() - Short.BYTES, (short) 0);
         var indices = PackedMesh.IndexBufferView.takeOwnership(type, data, level.indexCount());
         return new PackedLodLevel(indices, level.error(), level.draws());
     }

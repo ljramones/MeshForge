@@ -17,18 +17,17 @@ final class VertexWriteOps {
     private VertexWriteOps() {
     }
 
-    static void writeUv(ByteBuffer out, int base, VertexLayout.Entry entry, float[] data, int vertex) {
+    static void writeUv(ByteBuffer out, int base, VertexLayout.Entry entry, float u, float v) {
         int offset = base + entry.offsetBytes();
-        int src = vertex * 2;
         if (entry.format() == VertexFormat.F32x2) {
-            out.putFloat(offset, data[src]);
-            out.putFloat(offset + 4, data[src + 1]);
+            out.putFloat(offset, u);
+            out.putFloat(offset + 4, v);
         } else if (entry.format() == VertexFormat.UNORM16x2) {
-            out.putShort(offset, (short) Math.round(data[src] * 65535f));
-            out.putShort(offset + 2, (short) Math.round(data[src + 1] * 65535f));
+            out.putShort(offset, (short) Math.round(u * 65535f));
+            out.putShort(offset + 2, (short) Math.round(v * 65535f));
         } else {
-            out.putShort(offset, Half.pack(data[src]));
-            out.putShort(offset + 2, Half.pack(data[src + 1]));
+            out.putShort(offset, Half.pack(u));
+            out.putShort(offset + 2, Half.pack(v));
         }
     }
 
@@ -66,10 +65,10 @@ final class VertexWriteOps {
         return first | ((second - first) << 8) | ((third - second) << 16) | ((255 - third) << 24);
     }
 
-    private static void writeJoints(ByteBuffer out, int base, VertexLayout.Entry entry, int[] data, int vertex) {
+    private static void writeJoints(ByteBuffer out, int base, VertexLayout.Entry entry, RuntimePackPlan plan, int vertex) {
         int offset = base + entry.offsetBytes();
         for (int c = 0; c < 4; c++) {
-            int joint = data[vertex * 4 + c];
+            int joint = plan.jointsData == null ? plan.jointsView.getInt(vertex, c) : plan.jointsData[vertex * 4 + c];
             switch (entry.format()) {
                 case I32x4 -> out.putInt(offset + 4 * c, joint);
                 case U16x4 -> {
@@ -147,7 +146,9 @@ final class VertexWriteOps {
                 }
             }
             if (p.uvEntry != null) {
-                writeUv(out, base, p.uvEntry, p.uvData, i);
+                float u = p.uvData == null ? p.uvView.getFloat(i, 0) : p.uvData[2 * i];
+                float v = p.uvData == null ? p.uvView.getFloat(i, 1) : p.uvData[2 * i + 1];
+                writeUv(out, base, p.uvEntry, u, v);
                 if (sample) {
                     long end = System.nanoTime();
                     profile.setUvPackNs(profile.uvPackNs() + end - mark);
@@ -163,7 +164,7 @@ final class VertexWriteOps {
                 }
             }
             if (p.jointsEntry != null) {
-                writeJoints(out, base, p.jointsEntry, p.jointsData, i);
+                writeJoints(out, base, p.jointsEntry, p, i);
                 if (sample) {
                     long end = System.nanoTime();
                     profile.setSkinPackNs(profile.skinPackNs() + end - mark);

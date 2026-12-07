@@ -1,5 +1,7 @@
 package org.dynamisengine.meshforge.pack.packer;
 
+import java.lang.foreign.MemorySegment;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.core.attr.AttributeKey;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.core.attr.VertexAttributeView;
@@ -148,6 +150,16 @@ public final class MeshPacker {
         var workspace = new RuntimePackWorkspace();
         RuntimeMeshPacker.packOwned(mesh, spec, workspace, profile);
         return workspace.takeOwnership();
+    }
+
+    /** Size of the contiguous packed streams in bytes, including their format padding. */
+    public static long packedByteSize(MeshData mesh, PackSpec spec) {
+        return RuntimeMeshPacker.packedByteSize(mesh, spec);
+    }
+
+    /** Writes at segment offset zero. The caller owns the storage and its lifetime. */
+    public static PackedMeshView packInto(MeshData mesh, PackSpec spec, MemorySegment destination) {
+        return RuntimeMeshPacker.packInto(mesh, spec, destination);
     }
 
     // -- Shared utilities used by RuntimeMeshPacker and RuntimePackWorkspace --
