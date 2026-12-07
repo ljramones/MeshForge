@@ -644,3 +644,48 @@ buffer and 4.227 ms/op for the complete welded mesh. A separate two-fork gate ru
 iterations and ten measurements under the shared lock.
 
 Run `tools/benchmarks/meshopt-compare/run.sh shadow` under the shared benchmark lock.
+
+## B1 heap-segment experiment
+
+The B1 prototype at `56a1143` is based directly on the P7 merge `a0389aa`. Each authored attribute and owned index array has one heap-backed memory segment. The prototype exercises typed component reads and writes, bulk attribute copies, normal generation, bounds, overdraw, weld position reads, and the input streams of both P7 operations. Several other kernels still use their original raw-array accessors. The full 64-bit API, off-heap arenas and caller-supplied packing destination are subsequent B1 work.
+
+Measurements used Temurin 25.0.4+7 on the M4 Max under the shared benchmark lock. The unchanged baseline file has 40 rows. Thirty passed and seven RevitHouse rows are diagnostic. Three exceeded their limits. The complete grid-weld benchmark includes both generating the remap and compacting the mesh. [All 40 guard values](../tools/benchmarks/meshopt-compare/results/b1-heap-guards.tsv)
+
+| JMH operation | Baseline ms/op | Limit ms/op | Segments ms/op |
+|---|---:|---:|---:|
+| Grid normals at 60°, area weighting | 1.231 | 1.415650 | 1.427723 |
+| Grid normals at 60°, angle weighting | 1.644 | 1.890600 | 1.945317 |
+| Complete exact weld | 4.227 | 4.861050 | 7.669415 |
+| Position-only shadow indices | 0.844 | 0.970600 | 0.883931 |
+
+The main forked JMH run used five warm-ups and ten measurements per fork, with two forks. In a separate, alternating four-JVM comparison, the area-weighted grid normal took 1.204 and 1.166 ms/op on P7, and 1.434 and 1.390 on segments. One segment repeat fell below the gate. On the same fixture, timing the stages separately located most of the difference in processing faces and normalizing their groups. That phase took 0.362–0.425 ms/op on P7 and 0.568–0.571 on segments. The position-matching pass took 0.370–0.394 and 0.407–0.417 ms/op, respectively. Enqueuing faces took 0.256–0.259 ms/op throughout. The stage measurements locate the overhead in the face loop. They do not identify an individual JVM instruction as its cause.
+
+| Dragon guard | P7 ms | Segments ms | Limit ms |
+|---|---:|---:|---:|
+| Normals at 180° | 2.338 | 2.892 | 3.300 |
+| Realtime fast | 3.377 | 4.232 | 4.290 |
+| Realtime | 84.036 | 84.832 | 90.200 |
+| Vertex cache | 67.8 | 68.7 | 72.05 |
+| Meshlet builder | 135.9 | 134.7 | 171.6 |
+
+FIFO16 ACMR on bunny, Lucy, dragon and Nefertiti was 0.693, 0.678, 0.679 and 0.676 in both runs. Cone-culled shares were 30.8%, 8.2%, 12.2% and 22.8%. The diagnostic RevitHouse vertex-cache pass following weld measured 83.6 ms on P7 and 80.3 ms on segments.
+
+### P7 operations on the new storage
+
+Shadow-index generation and exact weld now read source indices and attribute keys from the segments, including the raw float bit patterns that distinguish signed zero and NaN payloads. All 28 outputs matched meshoptimizer entry-for-entry, including first-reference IDs and unused entries. All output fingerprints also matched unmodified P7. Each mesh ran in a fresh JVM at three warm-ups and seven measured calls. Large pairs are those for which native time exceeded 5 ms. [All paired results, unique counts and CRCs](../tools/benchmarks/meshopt-compare/results/b1-heap-shadow.tsv)
+
+| MeshForge time / meshoptimizer time | P7 all 14 | Segments all 14 | P7 large (5) | Segments large (5) | P7 small (9) | Segments small (9) |
+|---|---:|---:|---:|---:|---:|---:|
+| Shadow indices | 2.002× | 3.524× | 1.285× | 1.831× | 2.562× | 5.069× |
+| Exact remap | 2.136× | 3.798× | 1.516× | 2.543× | 2.584× | 4.746× |
+
+The full weld on the rich grid reproduced in alternating fresh JVMs at 4.206 and 4.273 ms/op on P7, versus 7.614 and 7.726 ms/op on segments. A separate JFR run sampled both identity generation and attribute compaction on each build. Of 897 sampled benchmark-worker stacks on segments, 460 included the remap path and 405 included compaction or attribute access. On P7 these counts were 498 and 364 out of 890. The sample counts describe where the benchmark worker spent its time during each run.
+
+The large-pair exact-remap mean exceeded 2×. In a separate run with 20 warm-ups and 31 measured calls per mesh, key construction and hash-table processing both grew. The following are independently measured stage medians in milliseconds. Total also includes initialization of the output remap.
+
+| Exact remap fixture | P7 keys | Segment keys | P7 table | Segment table | P7 total | Segment total |
+|---|---:|---:|---:|---:|---:|---:|
+| Million-triangle sphere | 2.360 | 4.933 | 9.146 | 13.124 | 11.919 | 18.241 |
+| A Beautiful Game | 5.700 | 11.964 | 26.470 | 37.528 | 32.267 | 49.552 |
+
+The prototype passed all 359 reactor tests with BrainStem present, including P7, golden bakes and the new segment aliasing and copy-isolation test. B1 stops here under the issued storage rule. Bake 16 and MGI 2.1 still apply.

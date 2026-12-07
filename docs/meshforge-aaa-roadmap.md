@@ -441,7 +441,7 @@ request. Single-thread figures compare against meshoptimizer's single-thread tim
 
 | Milestone | Work order | Release | State |
 |---|---|---|---|
-| A. Measure and simplify | [Work order](meshforge-milestone-a-work-order.md) | [2.0.0-alpha.3](releases/2.0.0-alpha.3.md) | In owner review |
+| A. Measure and simplify | [Work order](meshforge-milestone-a-work-order.md) | [2.0.0-alpha.3](releases/2.0.0-alpha.3.md) | Accepted |
 | B. Scale architecture | [Work order](meshforge-milestone-b-work-order.md) | 2.0.0 | Issued |
 | C. Virtualized geometry | | 2.1.0 | Not started |
 | D. Streaming | | 2.2.0 | Not started |
