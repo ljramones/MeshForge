@@ -67,6 +67,8 @@ final class MeshletGeometry {
         }
         var cull = new MeshletCullBounds(x,y,z,radius, (float)(x-ax*distance),(float)(y-ay*distance),
             (float)(z-az*distance), ax,ay,az,cutoff);
+        // Fit exactly the builder's original cone before changing local traversal order.
+        MeshletLocality.optimize(vertices, triangles);
         return new Meshlet(first/3, triangles.length/3, first, triangles.length, vertices.length,
             box, owner, cull, vertices, triangles);
     }

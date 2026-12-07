@@ -8,6 +8,8 @@ import org.dynamisengine.meshforge.loader.MeshLoaders;
 import org.dynamisengine.meshforge.ops.pipeline.MeshPipeline;
 import org.dynamisengine.meshforge.ops.lod.LodOptions;
 import org.dynamisengine.meshforge.ops.optimize.MeshAnalyzers;
+import org.dynamisengine.meshforge.ops.optimize.MeshletLocality;
+import org.dynamisengine.meshforge.ops.optimize.OptimizeOverdrawOp;
 import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SloppySimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SimplifyOptions;
@@ -489,26 +491,49 @@ public class MilestoneCompare {
             return Math.abs(actual - reference) <= .01 * reference;
         }
 
+        static double measureOrdering(Compare.Job setup, Compare.Job job) throws Exception {
+            if (!Boolean.getBoolean("ordering.verifyOnly")) return Compare.medianMs(setup, job);
+            setup.run();
+            job.run();
+            return Double.NaN;
+        }
+
         void overdraw(Groups input) throws Exception {
-            var original=Compare.ib(input.indices);
-            var cached=MemoryUtil.memAllocInt(input.indices.length);
-            var out=MemoryUtil.memAllocInt(input.indices.length);
-            try (var coverage=MeshoptCoverageStatistics.calloc()) {
-                for (var g : input.ranges)
-                    meshopt_optimizeVertexCache(cached.slice(g.firstIndex(),g.indexCount()),
-                        original.slice(g.firstIndex(),g.indexCount()),vc);
-                double ms=Compare.medianMs(() -> {
-                    for (var g : input.ranges) meshopt_optimizeOverdraw(out.slice(g.firstIndex(),g.indexCount()),
-                        cached.slice(g.firstIndex(),g.indexCount()),pos,vc,12,1.05f);
+            var original = Compare.ib(input.indices);
+            var cached = Compare.ib(input.indices);
+            var out = Compare.ib(input.indices);
+            try {
+                for (var g : input.ranges) if (g.indexCount() > 0)
+                    meshopt_optimizeVertexCache(cached.slice(g.firstIndex(), g.indexCount()),
+                        original.slice(g.firstIndex(), g.indexCount()), vc);
+                int[] before = new int[input.indices.length];
+                cached.get(0, before);
+                var op = new OptimizeOverdrawOp(1.05f);
+                int[][] javaResult = new int[1][];
+                double javaMs = measureOrdering(() -> {}, () ->
+                    javaResult[0] = op.optimizeOrder(before, source.positions(), 3, input.ranges));
+                double nativeMs = measureOrdering(() -> {}, () -> {
+                    for (var g : input.ranges) if (g.indexCount() > 0)
+                        meshopt_optimizeOverdraw(out.slice(g.firstIndex(), g.indexCount()),
+                            cached.slice(g.firstIndex(), g.indexCount()), pos, vc, 12, 1.05f);
                 });
-                meshopt_analyzeCoverage(out,pos,vc,12,coverage);
-                int[] indices = new int[input.indices.length];
-                out.get(0,indices);
-                float[] views = new float[coverage.coverage().remaining()];
-                coverage.coverage().get(views);
-                System.out.printf(Locale.ROOT,"not implemented | ms=%.3f %s extent=%.7g coverage=%s%n",
-                    ms,Compare.analyze(indices,source.positions(),vc),coverage.extent(),Arrays.toString(views));
-            } finally { MemoryUtil.memFree(out); MemoryUtil.memFree(cached); MemoryUtil.memFree(original); }
+                int[] nativeResult = new int[before.length];
+                out.get(0, nativeResult);
+                // Score all three orders with the same analyzer; rasterization is outside timing.
+                int[][] orders = {before, javaResult[0], nativeResult};
+                System.out.printf(Locale.ROOT, "overdraw_result\t%.6f\t%.6f", javaMs, nativeMs);
+                for (int[] order : orders) {
+                    var cache = MeshAnalyzers.vertexCache(order, vc, 16, 0, 0);
+                    var od = MeshAnalyzers.overdraw(order, source.positions());
+                    System.out.printf(Locale.ROOT, "\t%.9f\t%.9f", cache.acmr(), od.overdraw());
+                }
+                var output = new SurfaceMetrics.Surface(source.positions(), javaResult[0], source.normals(), source.uv());
+                System.out.printf(" crc32c=%08x%n", SurfaceMetrics.crc(output));
+            } finally {
+                MemoryUtil.memFree(out);
+                MemoryUtil.memFree(cached);
+                MemoryUtil.memFree(original);
+            }
         }
 
         void meshlets(Groups input, boolean spatial) throws Exception {
@@ -518,10 +543,27 @@ public class MilestoneCompare {
             try {
                 for (var g : input.ranges) if (g.indexCount()>0)
                     jobs.add(new MeshletGroup(input.indices,g,spatial));
-                double time=Compare.medianMs(() -> {
-                    if (!spatial) for (var job : jobs) job.restore();
-                }, () -> {
-                    for (var job : jobs) job.run(spatial);
+                if (!spatial) {
+                    var partitions = new ArrayList<LocalMeshlet>();
+                    for (var job : jobs) for (int i = 0; i < job.count; i++)
+                        partitions.add(new LocalMeshlet(job, job.meshlets.get(i)));
+                    double javaMs = measureOrdering(() -> partitions.forEach(LocalMeshlet::restore),
+                        () -> partitions.forEach(LocalMeshlet::order));
+                    double nativeMs = measureOrdering(() -> jobs.forEach(MeshletGroup::restore),
+                        () -> jobs.forEach(job -> job.run(false)));
+                    var crc = new java.util.zip.CRC32C();
+                    for (var part : partitions) {
+                        part.verify(crc);
+                        tris += part.local.length / 3;
+                        misses += fifo16(part.job.triangles, part.descriptor);
+                    }
+                    System.out.printf(Locale.ROOT,
+                        "locality_result\t%.6f\t%.6f\t%d\t%d\t%.9f crc32c=%08x%n",
+                        javaMs, nativeMs, partitions.size(), tris, (double)misses / tris, crc.getValue());
+                    return;
+                }
+                double time = Compare.medianMs(() -> {
+                    for (var job : jobs) job.run(true);
                 });
                 for (var job : jobs) for (int i=0; i<job.count; ++i) {
                     var m=job.meshlets.get(i);
@@ -532,6 +574,46 @@ public class MilestoneCompare {
                 System.out.printf(Locale.ROOT,"not implemented | ms=%.3f meshlets=%d triangles=%d fifo16_acmr=%.6f summed_aabb_area=%.8g%n",
                     time,count,tris,(double)misses/tris,area);
             } finally { for (var job : jobs) job.close(); }
+        }
+
+        final class LocalMeshlet {
+            final MeshletGroup job;
+            final MeshoptMeshlet descriptor;
+            final int[] vertices;
+            final byte[] local;
+
+            LocalMeshlet(MeshletGroup job, MeshoptMeshlet descriptor) {
+                this.job = job;
+                this.descriptor = descriptor;
+                vertices = new int[descriptor.vertex_count()];
+                local = new byte[3 * descriptor.triangle_count()];
+            }
+
+            void restore() {
+                System.arraycopy(job.originalVertices, descriptor.vertex_offset(), vertices, 0, vertices.length);
+                System.arraycopy(job.originalTriangles, descriptor.triangle_offset(), local, 0, local.length);
+            }
+
+            void order() { MeshletLocality.optimize(vertices, local); }
+
+            void verify(java.util.zip.CRC32C crc) {
+                // Equality of both streams implies identical oriented triangles and FIFO-16 misses per meshlet.
+                int next = 0;
+                for (int i = 0; i < local.length; i++) {
+                    int v = Byte.toUnsignedInt(local[i]);
+                    if (local[i] != job.triangles.get(descriptor.triangle_offset() + i) || v > next)
+                        throw new AssertionError("Meshlet triangle order or first-use order differs");
+                    if (v == next) next++;
+                }
+                if (next != vertices.length) throw new AssertionError("Unreferenced local vertex");
+                crc.update(local);
+                for (int i = 0; i < vertices.length; i++) {
+                    int id = vertices[i];
+                    if (id != job.vertices.get(descriptor.vertex_offset() + i))
+                        throw new AssertionError("Meshlet vertex order differs");
+                    for (int shift = 0; shift < 32; shift += 8) crc.update(id >>> shift);
+                }
+            }
         }
 
         final class MeshletGroup implements AutoCloseable {

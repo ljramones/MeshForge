@@ -197,3 +197,18 @@ vertex cache, 32-byte vertices and three orthographic overdraw projections. Tran
 and fetch-byte counts must match exactly. The tolerance for the ratios and raster
 counts is 1%. The mode takes optional mesh paths and returns an error on a mismatch.
 [Fourteen-mesh comparison](results/a3-analyzers.tsv)
+
+### A3 optimizer comparison
+
+Run the `overdraw` and `meshlet-order` modes on the A corpus. Use a fresh JVM per
+mesh and mode under the shared benchmark lock for timing. Each time is the median of
+seven runs after three warm-ups. Asset loading, vertex-cache preparation, meshlet
+construction, input restoration and quality measurements are outside the timed blocks.
+
+The overdraw columns give Java and meshoptimizer milliseconds followed by FIFO-16 ACMR
+and overdraw for the cache-optimized input, the Java output and the native output.
+Both receive identical material draws and threshold 1.05. The locality columns give
+the two times, meshlet count, triangle count and FIFO-16 ACMR. The harness checks
+both output streams against meshoptimizer for every meshlet from the same partition
+and verifies first-use vertex numbering. Both modes emit an output CRC32C.
+Set `-Dordering.verifyOnly=true` to run the checks without collecting timings.

@@ -225,3 +225,10 @@ triangle draw without modifying it. Call it separately for draws whose caches re
   depth-passing fragments and their ratio, using both face orientations on three 256×256 views.
 
 `CacheMetrics.acmr` remains available for measuring LRU cache behaviour.
+
+`Ops.optimizeOverdraw(1.05f)` reorders oriented triangles within each indexed material
+draw. The full realtime preset applies it after vertex-cache optimization. Realtime
+presets with an optional LOD chain apply it after the chain establishes the base cache
+order. The fast preset without LODs keeps its existing short preparation path.
+Meshlet construction orders triangles for local reuse and numbers vertices in order of
+first reference. Sphere and cone fitting still use the original partition.

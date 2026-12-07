@@ -32,3 +32,7 @@ See the bundled META-INF/LICENSE-meshoptimizer.txt.
 
 MeshAnalyzers and OverdrawRasterizer adapt indexanalyzer.cpp and rasterizer.cpp from meshoptimizer v1.0
 (copyright Arseny Kapoulkine, MIT).
+
+OptimizeOverdrawOp and MeshletLocality adapt overdrawoptimizer.cpp and the meshlet-local
+optimizer in clusterizer.cpp from meshoptimizer v1.0 (Arseny Kapoulkine, MIT).
+The MIT license is included in META-INF/LICENSE-meshoptimizer.txt.

@@ -7,6 +7,8 @@ import org.dynamisengine.meshforge.ops.generate.NormalWeighting;
 import org.dynamisengine.meshforge.ops.generate.RepairGeneratedTangentsOp;
 import org.dynamisengine.meshforge.core.attr.AttributeSemantic;
 import org.dynamisengine.meshforge.ops.lod.LodOptions;
+import org.dynamisengine.meshforge.ops.optimize.OptimizeOverdrawOp;
+import org.dynamisengine.meshforge.ops.optimize.MeshletLocality;
 import org.dynamisengine.meshforge.ops.simplify.MeshSimplifier;
 import org.dynamisengine.meshforge.ops.simplify.SloppySimplifier;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -113,6 +115,56 @@ public class MeshOpsBenchmark {
     @Benchmark
     public void deformingBounds(DeformationState state, Blackhole bh) {
         bh.consume(MeshPipeline.runOwned(state.mesh, Ops.bounds()).boundsOrNull());
+    }
+
+    @State(Scope.Thread)
+    public static class DrawOrderState {
+        MeshData mesh;
+        OptimizeOverdrawOp op = new OptimizeOverdrawOp(1.05f);
+        float[] positions;
+
+        @Setup(Level.Trial)
+        public void prepare() {
+            mesh = MeshPipeline.runOwned(BenchmarkFixtures.createPositionGrid(256, 256), Ops.optimizeVertexCache());
+            positions = mesh.attribute(AttributeSemantic.POSITION, 0).rawFloatArrayOrNull();
+        }
+    }
+
+    @Benchmark
+    public int[] optimizeOverdraw(DrawOrderState state) {
+        return state.op.optimizeOrder(state.mesh.indicesOrNull(), state.positions, 3, state.mesh.submeshes());
+    }
+
+    @State(Scope.Thread)
+    public static class MeshletOrderState {
+        int[] vertices = new int[64];
+        byte[] local = new byte[124 * 3];
+        byte[] source = new byte[local.length];
+
+        @Setup(Level.Trial)
+        public void prepare() {
+            var random = new java.util.Random(42);
+            // Deterministic shuffled faces from an 8x8 patch.
+            for (int i = 0; i < source.length; i += 3) {
+                int first = 8 * random.nextInt(7) + random.nextInt(7);
+                source[i] = (byte)first;
+                source[i+1] = (byte)(first + 1);
+                source[i+2] = (byte)(first + 8);
+            }
+        }
+
+        @Setup(Level.Invocation)
+        public void restore() {
+            for (int i = 0; i < vertices.length; i++) vertices[i] = i;
+            System.arraycopy(source, 0, local, 0, source.length);
+        }
+    }
+
+    @Benchmark
+    public void optimizeMeshletLocality(MeshletOrderState state, Blackhole bh) {
+        MeshletLocality.optimize(state.vertices, state.local);
+        bh.consume(state.vertices);
+        bh.consume(state.local);
     }
 
     @State(Scope.Thread)

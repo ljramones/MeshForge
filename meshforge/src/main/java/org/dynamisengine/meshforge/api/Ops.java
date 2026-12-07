@@ -1,6 +1,7 @@
 package org.dynamisengine.meshforge.api;
 
 import org.dynamisengine.meshforge.ops.optimize.OptimizeVertexCacheOp;
+import org.dynamisengine.meshforge.ops.optimize.OptimizeOverdrawOp;
 import org.dynamisengine.meshforge.ops.optimize.ClusterizeMeshletsOp;
 import org.dynamisengine.meshforge.ops.optimize.OptimizeMeshletOrderOp;
 import java.util.List;
@@ -48,6 +49,11 @@ public final class Ops {
      */
     public static MeshOp optimizeVertexCache() {
         return new OptimizeVertexCacheOp();
+    }
+
+    /** Orders triangles within cache-optimized material draws. A typical threshold is 1.05. */
+    public static MeshOp optimizeOverdraw(float threshold) {
+        return new OptimizeOverdrawOp(threshold);
     }
 
     public static MeshOp clusterizeMeshlets() {
