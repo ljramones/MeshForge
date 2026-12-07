@@ -875,6 +875,20 @@ The A1 surface and topology checks covered all 14 meshes at 50%, 10% and 1%. Nin
 
 The baseline XYZRGB dragon and ABeautifulGame (49 material draws) also reproduced B2’s four fingerprints for simplified geometry, cache ordering, clustered geometry and packed meshlet streams. ABeautifulGame exceeds the scheduling threshold in total while each of its draws stays below the region threshold.
 
+### B3 full-dragon scaling
+
+All runs used the same 7,219,045-triangle Stanford dragon and normal 16-processor JVMs. Each cell is the median of three fresh JVMs. Each JVM warmed the operation once. The denominator is the same region implementation running on a one-worker executor. [Individual samples and fingerprints](../tools/benchmarks/meshopt-compare/results/b3-full-dragon-scaling.tsv)
+
+| Operation | 1 worker ms | 8 workers ms | 16 workers ms | 8-worker speed-up | 16-worker speed-up | Native 1 thread ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Meshlet construction | 5,946.852 | 1,286.992 | 1,084.883 | 4.62× | 5.48× | 2,954.028 |
+| Simplification to 50% | 1,634.655 | 356.659 | 262.840 | 4.58× | 6.22× | 1,391.395 |
+| Vertex cache and fetch | 1,009.286 | 301.186 | 245.080 | 3.35× | 4.12× | — |
+
+The meshlet samples above include the external VM workload that was active during the rerun. The earlier accepted meshlet run and B2 serial measurement appear in the preceding meshlet table. The raw meshlet stream retained CRC32C `43b028ec` in both sessions. The final culling audit again found zero false culls in 42,012 rejections.
+
+The final simplifier returned 3,609,523 triangles at every worker count with index CRC32C `2b47704e`. Its sixteen-worker wall time was 18.9% of meshoptimizer’s one-thread time. Vertex-cache optimization, including remapping, attribute compaction and cache metrics, reduced LRU32 ACMR from 1.076823 to 0.677681. Its geometry CRC32C was `df55d8d0` at every worker count.
+
 ### B3 baseline dragon guards
 
 The first two timing columns use the 249,882-triangle XYZRGB dragon. The initial run overlapped another project's heavy VM workload. After that workload joined the shared lock, all five absolute guards passed. The vertex-cache and meshlet rows used the same comparison run. Java and native took 59.1 / 31.5 ms for vertex cache and 138.555 / 72.784 ms for the meshlet builder.
