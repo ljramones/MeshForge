@@ -857,18 +857,32 @@ triangles per region. Normal accumulation assigns a shared position to its
 first draw region. A single draw uses 16,384-position ranges. Each position
 receives faces in source order. The single-worker path delivers corners directly to
 the same owners. Group claims, weld survivors and split numbering keep source order
-across draw boundaries.
+across draw boundaries. A conservative half-angle cone test can prove all face
+pairs pass the crease threshold. In that case the smooth kernel performs the same
+ordered sums without allocating crease groups.
 
-The timings below are medians of seven measured calls after three warm-ups at kernel commit `413d2cf`.
+At kernel commit `f7de241`, each JVM ran three warm-ups and seven measured calls. The table gives the median of three fresh-JVM medians per cell. [Individual samples](../tools/benchmarks/parallel-ops/scaling.tsv)
 
 | Operation | 1 processor (ms) | 8 processors (ms) | 16 processors (ms) | Speed-up at 8 | Speed-up at 16 |
 |---|---:|---:|---:|---:|---:|
-| Tolerance weld | 2.292 | 3.047 | 2.679 | 0.75× | 0.86× |
-| Exact weld | 3.317 | 3.417 | 4.173 | 0.97× | 0.79× |
-| Crease normals | 9.134 | 4.639 | 6.805 | 1.97× | 1.34× |
-| Smooth area-angle normals | 14.571 | 5.564 | 5.534 | 2.62× | 2.63× |
-| MikkTSpace | 72.716 | 36.209 | 33.519 | 2.01× | 2.17× |
-| Lengyel tangents | 6.922 | 4.682 | 3.741 | 1.48× | 1.85× |
+| Tolerance weld | 2.460 | 2.424 | 2.507 | 1.02× | 0.98× |
+| Exact weld | 3.536 | 3.546 | 4.143 | 1.00× | 0.85× |
+| Crease normals | 8.912 | 5.395 | 6.669 | 1.65× | 1.34× |
+| Smooth area-angle normals | 15.232 | 5.607 | 5.805 | 2.72× | 2.62× |
+| MikkTSpace | 72.577 | 37.135 | 35.175 | 1.95× | 2.06× |
+| Lengyel tangents | 6.811 | 4.850 | 4.421 | 1.40× | 1.54× |
+
+All six Sponza fingerprints also matched the pre-P8 control with both one and 16
+processors. This exercises shared vertices across authored material draws.
+
+Using the historical phase-5 measurement, the dragon took 2.579 ms for smooth area
+normals (limit 3.3 ms), 3.817 ms for realtimeFast (4.29 ms) and 87.466 ms for realtime
+(90.2 ms). Three fresh cache comparisons gave 72.8, 69.9 and 70.6 ms, with a median of
+70.6 ms (72.05 ms). Building meshlets on the original input took 147.3 ms (171.6 ms).
+FIFO16 ACMR was 0.693 / 0.678 / 0.679 / 0.676, and cone-culling rates were
+30.8% / 8.2% / 12.2% / 22.8% on bunny, Lucy, dragon and Nefertiti respectively.
+The RevitHouse diagnostic measured 26.6 ms for weld followed by 88.9 ms for the
+vertex-cache operation at LRU32 ACMR 0.683.
 
 ### One-processor guard control
 

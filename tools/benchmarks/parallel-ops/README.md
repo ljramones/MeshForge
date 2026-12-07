@@ -17,8 +17,9 @@ python3 tools/benchmarks/meshopt-compare/determinism.py -- "$tool" check "$scrat
 
 For timings, invoke the command below through the shared bounded benchmark lock on
 the M4 Max. Each operation runs in a fresh JVM. Load, copy, attribute preparation and
-fingerprinting are outside the timer. Report the median of seven runs after three
-warm-ups. An optional asset path after the scratch directory selects a different mesh.
+fingerprinting are outside the timer. Record the median of seven calls after three warm-ups in each JVM. Repeat the
+loop in three fresh JVMs per operation and worker count, then use the median of
+those three samples. An optional asset path after the scratch directory selects a different mesh.
 
 ```sh
 for processors in 1 8 16; do
