@@ -1,11 +1,13 @@
 package org.dynamisengine.meshforge.loader;
 
+import java.lang.foreign.Arena;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.zip.CRC32C;
 import org.dynamisengine.meshforge.api.Packers;
 import org.dynamisengine.meshforge.api.Pipelines;
+import org.dynamisengine.meshforge.pack.buffer.PackedMeshView;
 import org.dynamisengine.meshforge.pack.packer.MeshPacker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,7 +36,17 @@ class PackedBakeGoldenTest {
     }
 
     private static long packedCrc(Path source) throws Exception {
-        var packed = MeshPacker.pack(Pipelines.realtime(MeshLoaders.defaults().load(source)), Packers.realtime());
+        var mesh = Pipelines.realtime(MeshLoaders.defaults().load(source));
+        var spec = Packers.realtime();
+        long golden = crc(MeshPacker.pack(mesh, spec));
+        try (var arena = Arena.ofConfined()) {
+            var destination = arena.allocate(MeshPacker.packedByteSize(mesh, spec));
+            assertEquals(golden, crc(MeshPacker.packInto(mesh, spec, destination)), source.toString());
+        }
+        return golden;
+    }
+
+    private static long crc(PackedMeshView packed) {
         var crc = new CRC32C();
         crc.update(packed.vertexBuffer());
         crc.update(packed.indexBytes());
