@@ -121,7 +121,10 @@ Pair the two implementations by asset and fraction. Use all 42 pairs for the geo
 each speed, sampled maximum and sampled RMS ratio. Keep asset-level results with the gate.
 For timing only, pass `-Dsloppy.timingsOnly=true` to the JVM and hold the shared benchmark
 lock. Use `-Dsloppy.qualityOnly=true` in a separate JVM for the seeded surface measurements.
-Both switches use the same draw-local vertices, targets and output buffers.
+Both switches use the same draw-local vertices, targets and output buffers. For a diagnostic at a
+single requested fraction, set `-Dsloppy.target=FRACTION`. The default runs all three targets.
+For a separate JIT warmup diagnostic, `-Dsloppy.extraWarmups=N` adds N untimed calls to both
+implementations. Leave it at zero for acceptance.
 
 If the aggregate time exceeds 2×, run a separate JVM with `-Dsloppy.allocations=true`.
 It reports Java thread allocations and bytes requested by the shipped native library's allocator

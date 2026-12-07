@@ -26,7 +26,13 @@ def ratios(row):
         sys.exit(f"Unmatched resolution on {row['asset']} at {row['target']}: {counts}")
     result = []
     for metric in ("ms", "max", "rms"):
-        a, b = (float(row[f"{impl}_{metric}"]) for impl in ("java", "native"))
+        values = [row[f"{impl}_{metric}"] for impl in ("java", "native")]
+        if counts == [0, 0] and metric != "ms" and values == ["", ""]:
+            result.append(None)
+            continue
+        if not all(values):
+            sys.exit(f"Missing {metric} for a nonempty comparison on {row['asset']}")
+        a, b = map(float, values)
         if not all(math.isfinite(x) and x >= 0 for x in (a, b)) or (metric == "ms" and min(a, b) <= 0):
             sys.exit(f"Invalid {metric} measurement on {row['asset']}")
         # A pair of exact outputs has unit relative error.
@@ -35,8 +41,18 @@ def ratios(row):
 
 
 def means(rows):
-    columns = zip(*(ratios(row) for row in rows))
-    return [math.inf if math.inf in col else 0.0 if 0 in col else geometric_mean(col) for col in columns]
+    result = []
+    for column in zip(*(ratios(row) for row in rows)):
+        values = [value for value in column if value is not None]
+        if not values:
+            result.append(math.nan)
+        elif math.inf in values:
+            result.append(math.inf)
+        elif 0 in values:
+            result.append(0)
+        else:
+            result.append(geometric_mean(values))
+    return result
 
 
 if __name__ == "__main__":
@@ -46,4 +62,12 @@ if __name__ == "__main__":
         print(asset, *(f"{x:.6f}" for x in means([r for r in rows if r["asset"] == asset])), sep="\t")
     scores = means(rows)
     print("ALL", *(f"{x:.6f}" for x in scores), sep="\t")
-    sys.exit(0 if all(value <= limit for value, limit in zip(scores, (2, 1.2, 1.2))) else 1)
+    defined = sum(ratios(r)[1] is not None for r in rows)
+    print(f"Speed pairs {len(rows)}. Defined surface-distance pairs {defined} of {len(rows)}.")
+    for row in rows:
+        if ratios(row)[1] is None:
+            print(f"Undefined surface distance on {row['asset']} at {row['target']} (both returned zero triangles).")
+    if not all(value <= limit for value, limit in zip(scores, (2, 1.2, 1.2))):
+        sys.exit(1)
+    # A complete pass requires a defined distance for every requested pair.
+    sys.exit(0 if defined == len(rows) else 2)

@@ -48,8 +48,7 @@ public class MilestoneCompare {
                         }
                     }
                     case "sloppy" -> {
-                        for (double ratio : new double[]{0.5,0.1,0.01})
-                            reference.compareSloppy(input, ratio);
+                        for (double ratio : sloppyTargets()) reference.compareSloppy(input, ratio);
                     }
                     case "lod" -> {
                         if (Boolean.getBoolean("lod.verifyOnly"))
@@ -62,6 +61,14 @@ public class MilestoneCompare {
                 }
             }
         }
+    }
+
+    private static double[] sloppyTargets() {
+        String override = System.getProperty("sloppy.target");
+        if (override == null) return new double[]{.5, .1, .01};
+        double ratio = Double.parseDouble(override);
+        if (!(ratio > 0 && ratio <= 1)) throw new IllegalArgumentException("sloppy.target must be in (0, 1]");
+        return new double[]{ratio};
     }
 
     private static float[] attribute(MeshData m, AttributeSemantic semantic, int width) {
@@ -152,6 +159,8 @@ public class MilestoneCompare {
                         run.run();
                         ms = Double.NaN;
                     } else {
+                        for (int i = 0, warmups = Integer.getInteger("sloppy.extraWarmups", 0); i < warmups; i++)
+                            run.run();
                         ms = Compare.medianMs(run);
                     }
                     if (Boolean.getBoolean("sloppy.timingsOnly")) {
@@ -436,7 +445,8 @@ public class MilestoneCompare {
             var output = new SurfaceMetrics.Surface(source.positions(),r.groups.indices,source.normals(),source.uv());
             String base = String.format(Locale.ROOT,"triangles=%d ms=%.3f error=%.7g ",
                 output.indices().length/3,r.milliseconds,priorError+r.error);
-            if (output.indices().length == 0) return base+"empty surface";
+            if (output.indices().length == 0) return base + String.format(Locale.ROOT,
+                "empty surface crc32c=%08x", SurfaceMetrics.crc(output));
             var m = SurfaceMetrics.measure(source,output);
             var edges = SurfaceMetrics.edgeChanges(source, output);
             return base+String.format(Locale.ROOT,"hausdorff_max=%.7g hausdorff_rms=%.7g normal_degrees_rms=%.7g uv_rms=%.7g new_boundary_edges=%d new_nonmanifold_edges=%d crc32c=%08x",

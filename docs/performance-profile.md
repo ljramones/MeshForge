@@ -481,3 +481,56 @@ with SIMD and floating-point contraction disabled. Across the three glTF assets 
 largest M4 Max NEON difference was one signed-normal quantization step. In the filter
 vectors, octahedral and colour outputs differed by at most one step, quaternion by
 zero steps, and exponential by zero ULPs. [Comparison tool](https://github.com/ljramones/DynamisGltf/tree/v1.1.0/tools/meshopt-reference)
+
+### A2 grid simplification and LOD chains
+
+The M4 Max comparison uses Temurin 25.0.4, meshoptimizer v1.0 from LWJGL 3.4.1,
+and the 14 A-set meshes at 50%, 10% and 1%. Each mesh starts in a fresh JVM.
+Both implementations get the same compacted draw, vertex order, preallocated
+destination and target. The time column is the median of seven calls after three
+warmups under the shared benchmark lock. Surface scoring runs separately.
+
+Across all 42 pairs, the geometric-mean time ratio fell from 4.410488×
+(`b2297fe`) to 3.697253× (`2df1e96`). The speed gate is 2×.
+The full Stanford dragon measured 2.485× across its three targets, and Suzanne
+measured 24.538×. Each pair contributes equally to the gate.
+[All paired counts, times, distances and fingerprints](../tools/benchmarks/meshopt-compare/results/a2-sloppy.tsv)
+
+Profiling both implementations showed that ordinary calls write straight to the
+destination. Both create normalized position scratch. On the bunny at 50%, Java
+allocated 2,264,824 bytes of scratch in total, compared with 2,106,840
+bytes requested by the native allocator. Java used two full hash-table arrays
+to number cells, then allocated a separate array for the chosen vertices.
+It also scanned the entire index stream to recount surviving triangles after
+the grid search had already counted them.
+
+On welded RevitHouse, 54 of 148 Java execution samples were in the survivor count,
+39 were on the quadric accumulation loop and 13 were in grid encoding. At
+`2df1e96`, the grid search passes its survivor count to the output filter.
+A single table refers to original grid keys and the representative map reuses
+the grid key array. The 50% bunny now takes 2,073,880 scratch bytes. At all
+nine profiled points, Java scratch is within 5% of native. All 42 Java output
+fingerprints matched the preceding implementation.
+[Per-call Java and native scratch measurements](../tools/benchmarks/meshopt-compare/results/a2-grid-allocations.tsv)
+
+All 42 requested points produced identical triangle counts in both libraries.
+At Suzanne's 1% target both outputs were empty, so the distance to the source
+surface is undefined. The other 41 pairs gave geometric means of 0.997689× for
+maximum and 1.001114× for RMS distance. Raising Suzanne's target from 10 to 12
+triangles produced 12 triangles in both libraries with the same index and vertex
+CRC32C (`da025e95`). Using that diagnostic point yields 42-pair means of
+0.997744× maximum and 1.001087× RMS.
+
+A separate diagnostic added 150 untimed calls to each library before measuring
+the 50% target. Java warmup explains part of the gap on small draws. The
+acceptance table uses the original three warmups throughout.
+
+| Asset | Three warmups, Java / native ms | 150 additional warmups, Java / native ms |
+|---|---:|---:|
+| Suzanne | 0.5033 / 0.0157 | 0.0975 / 0.0127 |
+| Cow | 0.9688 / 0.0881 | 0.2206 / 0.0799 |
+| Stanford bunny | 7.2064 / 1.9735 | 4.6082 / 1.8458 |
+
+On the 256×256 synthetic grid, the new JMH rows measured 5.278 ms/op for
+50% sloppy simplification and 75.244 ms/op for the full four-level LOD chain.
+Both used two forks with five warmup and ten measurement iterations per fork.
