@@ -45,7 +45,7 @@ public final class RecalculateNormalsOp implements MeshOp {
         int[] shadow = shadowIndices(points, n, stride);
         int[] indices = mesh.indicesOrNull();
         int count = indices == null ? n : indices.length;
-        if (cosine <= -1 || count / 3 >= MeshRegions.THRESHOLD && singleSmoothingCone(points, stride, indices, count)) {
+        if (cosine <= -1 || count / 3 >= MeshRegions.THRESHOLD && singleSmoothingCone(mesh, points, stride, indices, context.executor())) {
             return smooth(mesh, points, stride, shadow, indices, count, context.executor());
         }
 
@@ -57,11 +57,28 @@ public final class RecalculateNormalsOp implements MeshOp {
      * test. The smooth kernel then performs the identical ordered sums without building groups.
      * Reject near-boundary cases conservatively. Curved meshes can reject on the first outlier.
      */
-    private boolean singleSmoothingCone(float[] points, int stride, int[] indices, int count) {
-        double halfCosineSquared = (1 + cosine) * 0.5 + 32 * Math.ulp(1.0);
-        double sx = 0, sy = 0, sz = 0;
-        boolean seeded = false;
-        for (int k = 0; k + 2 < count; k += 3) {
+    private boolean singleSmoothingCone(MeshData mesh, float[] points, int stride, int[] indices, Executor executor) {
+        double threshold = (1 + cosine) * 0.5 + 32 * Math.ulp(1.0);
+        double[] axis = new double[3];
+        // Reject folded input before dispatch. A degenerate prefix simply uses the general path.
+        int prefix = 64;
+        if (!insideCone(points, stride, indices, 0, prefix, axis, threshold)
+            || axis[0] == 0 && axis[1] == 0 && axis[2] == 0) return false;
+        var draws = MeshRegions.faces(mesh);
+        var matches = new java.util.concurrent.atomic.AtomicBoolean(true);
+        MeshRegions.run(executor, draws.count(), r -> {
+            if (matches.get() && !insideCone(points, stride, indices, Math.max(prefix, draws.start(r)),
+                                              draws.end(r), axis, threshold)) matches.set(false);
+        });
+        return matches.get();
+    }
+
+    private static boolean insideCone(float[] points, int stride, int[] indices, int first, int end,
+                                      double[] axis, double halfCosineSquared) {
+        double sx = axis[0], sy = axis[1], sz = axis[2];
+        boolean seeded = sx != 0 || sy != 0 || sz != 0;
+        for (int f = first; f < end; f++) {
+            int k = 3 * f;
             int a = (indices == null ? k : indices[k]) * stride;
             int b = (indices == null ? k + 1 : indices[k + 1]) * stride;
             int c = (indices == null ? k + 2 : indices[k + 2]) * stride;
@@ -73,9 +90,9 @@ public final class RecalculateNormalsOp implements MeshOp {
             if (!Double.isFinite(lengthSquared)) return false;
             if (!seeded) {
                 double length = Math.sqrt(lengthSquared);
-                sx = x / length;
-                sy = y / length;
-                sz = z / length;
+                axis[0] = sx = x / length;
+                axis[1] = sy = y / length;
+                axis[2] = sz = z / length;
                 seeded = true;
             } else {
                 double projection = x*sx + y*sy + z*sz;
